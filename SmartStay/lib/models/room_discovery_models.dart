@@ -11,6 +11,7 @@ class RoomDiscoveryListing {
   final String description;
   final List<String> amenities;
   final bool isOpenForRent;
+  final bool isFeatured;
   final int viewCount;
   final double rating;
   final List<String> imageUrls;
@@ -30,6 +31,7 @@ class RoomDiscoveryListing {
     required this.description,
     required this.amenities,
     required this.isOpenForRent,
+    this.isFeatured = false,
     required this.viewCount,
     required this.rating,
     required this.imageUrls,
@@ -56,6 +58,7 @@ class RoomDiscoveryListing {
     String? description,
     List<String>? amenities,
     bool? isOpenForRent,
+    bool? isFeatured,
     int? viewCount,
     double? rating,
     List<String>? imageUrls,
@@ -76,6 +79,7 @@ class RoomDiscoveryListing {
       description: description ?? this.description,
       amenities: amenities ?? this.amenities,
       isOpenForRent: isOpenForRent ?? this.isOpenForRent,
+      isFeatured: isFeatured ?? this.isFeatured,
       viewCount: viewCount ?? this.viewCount,
       rating: rating ?? this.rating,
       imageUrls: imageUrls ?? this.imageUrls,
@@ -128,6 +132,7 @@ class RoomDiscoveryListing {
       description: (json['moTa'] ?? json['MoTa'] ?? '').toString(),
       amenities: amenities,
       isOpenForRent: (json['dangMoChoThue'] ?? json['DangMoChoThue'] ?? true) == true,
+      isFeatured: (json['laPhongNoiBat'] ?? json['LaPhongNoiBat'] ?? false) == true,
       viewCount: ((json['luotXem'] ?? json['LuotXem'] ?? 24) as num).toInt(),
       rating: ((json['diemDanhGia'] ?? json['DiemDanhGia'] ?? 4.8) as num).toDouble(),
       imageUrls: images.isNotEmpty

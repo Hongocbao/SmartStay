@@ -26,6 +26,12 @@ Future<PickedImageFile?> pickMediaFile({
   useCamera: useCamera,
 );
 
+Future<List<PickedImageFile>> pickMultipleImageFiles() =>
+    transport.pickMultipleImageFiles();
+
+Future<PickedImageFile?> recordVideoFromCamera() =>
+    transport.recordVideoFromCamera();
+
 Future<PickedImageFile?> pickImageFile() => transport.pickImageFile();
 
 Future<String?> pickImageDataUrl() => transport.pickImageDataUrl();

@@ -4,10 +4,11 @@
 -- Chạy trực tiếp trên Supabase SQL Editor hoặc tự động đồng bộ khi khởi động Backend
 -- =================================================================================
 
--- 1. Mở rộng bảng "Phong" thêm thông tin hiển thị cho thuê, tiện ích nổi bật & lượt xem
+-- 1. Mở rộng bảng "Phong" thêm thông tin hiển thị cho thuê, tiện ích nổi bật, ghim nổi bật & lượt xem
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "TieuDeChoThue" TEXT NULL;
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "TienIchNoiBat" TEXT NULL;
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "DangMoChoThue" BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "LaPhongNoiBat" BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "LuotXem" INT NOT NULL DEFAULT 18;
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "DiemDanhGia" DOUBLE PRECISION NOT NULL DEFAULT 4.8;
 ALTER TABLE IF EXISTS "Phong" ADD COLUMN IF NOT EXISTS "CapNhatLuc" TIMESTAMPTZ NOT NULL DEFAULT NOW();
@@ -94,6 +95,12 @@ SET
     "LuotXem" = CASE WHEN "LuotXem" <= 0 THEN 24 + ("MaPhong" % 35) ELSE "LuotXem" END,
     "DiemDanhGia" = CASE WHEN "DiemDanhGia" <= 0 THEN 4.8 ELSE "DiemDanhGia" END
 WHERE "TieuDeChoThue" IS NULL OR "TienIchNoiBat" IS NULL;
+
+-- Ghim mặc định một số phòng nổi bật ban đầu nếu chưa có phòng nào được Admin ghim nổi bật
+UPDATE "Phong"
+SET "LaPhongNoiBat" = TRUE
+WHERE NOT EXISTS (SELECT 1 FROM "Phong" WHERE "LaPhongNoiBat" = TRUE)
+  AND (UPPER("KyHieuPhong") IN ('P.102', 'P.302', 'P.501') OR COALESCE("LuotXem", 0) >= 140);
 
 -- 6. Seed ảnh & Video Tour thực tế có âm thanh cho các phòng chưa có dòng nào trong "PhongMedia"
 INSERT INTO "PhongMedia" ("MaPhong", "KyHieuPhong", "LoaiMedia", "Url", "MoTa", "ThuTu")

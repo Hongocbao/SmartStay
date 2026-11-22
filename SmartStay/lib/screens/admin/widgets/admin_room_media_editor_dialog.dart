@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 import '../../../models/admin_models.dart';
 import '../../../models/room_discovery_models.dart';
 import '../../../providers/admin_provider.dart';
@@ -11,23 +12,31 @@ import '../../../utils/provider_scope.dart';
 import '../../../widgets/smartstay_ui.dart';
 import '../../../widgets/smartstay_video_player_dialog.dart';
 
-/// Hộp thoại cho Admin/Quản lý chỉnh sửa giá, mô tả, tiện nghi, bật/tắt mở cho thuê
-/// và Upload nhiều ảnh + Video Tour thực tế lên Supabase Storage (đồng bộ Real-time).
+/// Hộp thoại cho Admin/Quản lý thêm hoặc sửa thông tin phòng, gạt nhanh Mở cho thuê / Ghim Nổi Bật,
+/// Upload nhiều ảnh (chọn ảnh bìa) và Quay/Upload Video Tour có xem trước âm thanh trực tiếp lên Supabase Storage.
 Future<void> showAdminRoomMediaEditorDialog(
   BuildContext context, {
-  required RoomItemModel room,
+  RoomItemModel? room,
+  RoomDiscoveryListing? initialListing,
 }) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => _AdminRoomMediaEditorDialog(room: room),
+    builder: (ctx) => _AdminRoomMediaEditorDialog(
+      room: room,
+      initialListing: initialListing,
+    ),
   );
 }
 
 class _AdminRoomMediaEditorDialog extends StatefulWidget {
-  final RoomItemModel room;
+  final RoomItemModel? room;
+  final RoomDiscoveryListing? initialListing;
 
-  const _AdminRoomMediaEditorDialog({required this.room});
+  const _AdminRoomMediaEditorDialog({
+    this.room,
+    this.initialListing,
+  });
 
   @override
   State<_AdminRoomMediaEditorDialog> createState() =>
@@ -47,9 +56,14 @@ class _AdminRoomMediaEditorDialogState
     'View thành phố',
     'Hầm giữ xe 24/7',
     'Smart TV 4K',
+    'Full nội thất',
   ];
 
+  late final TextEditingController _roomCodeCtrl;
   late final TextEditingController _titleCtrl;
+  late final TextEditingController _roomTypeCtrl;
+  late final TextEditingController _floorCtrl;
+  late final TextEditingController _capacityCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _areaCtrl;
   late final TextEditingController _descCtrl;
@@ -57,6 +71,7 @@ class _AdminRoomMediaEditorDialogState
 
   late String _status;
   late bool _isOpenForRent;
+  late bool _isFeatured;
   late List<String> _selectedAmenities;
   late List<String> _imageUrls;
   String? _videoTourUrl;
@@ -65,21 +80,45 @@ class _AdminRoomMediaEditorDialogState
   bool _uploadingVideo = false;
   bool _saving = false;
 
+  VideoPlayerController? _previewController;
+  bool _previewInitializing = false;
+  bool _previewMuted = false;
+  String? _previewError;
+  int _loadedRoomId = 0;
+
+  bool get _isCreatingNew => widget.room == null && widget.initialListing == null;
+
   @override
   void initState() {
     super.initState();
     final discovery = context.read<RoomDiscoveryProvider>();
-    final existing = discovery.findByRoomCode(widget.room.roomCode);
+    final RoomDiscoveryListing? existing = widget.initialListing ??
+        (widget.room != null
+            ? discovery.findByRoomCode(widget.room!.roomCode)
+            : null);
 
+    _loadedRoomId = existing?.roomId ?? widget.room?.roomId ?? 0;
+    final initialCode = existing?.roomCode ?? widget.room?.roomCode ?? '';
+    final initialType =
+        existing?.roomType ?? widget.room?.roomType ?? 'Studio SmartStay';
+    final initialFloor = existing?.floor ?? widget.room?.floor ?? 3;
+    final initialCap = existing?.capacity ?? widget.room?.capacity ?? 2;
+
+    _roomCodeCtrl = TextEditingController(text: initialCode);
     _titleCtrl = TextEditingController(
       text: existing?.title ??
-          'Căn hộ ${widget.room.roomCode} • ${widget.room.roomType}',
+          (initialCode.isNotEmpty ? 'Căn hộ $initialCode • $initialType' : ''),
     );
+    _roomTypeCtrl = TextEditingController(text: initialType);
+    _floorCtrl = TextEditingController(text: '$initialFloor');
+    _capacityCtrl = TextEditingController(text: '$initialCap');
     _priceCtrl = TextEditingController(
-      text: (existing?.rentPrice ?? widget.room.rentPrice).round().toString(),
+      text: (existing?.rentPrice ?? widget.room?.rentPrice ?? 3800000)
+          .round()
+          .toString(),
     );
     _areaCtrl = TextEditingController(
-      text: (existing?.area ?? widget.room.area).toStringAsFixed(1),
+      text: (existing?.area ?? widget.room?.area ?? 28.0).toStringAsFixed(1),
     );
     _descCtrl = TextEditingController(
       text: existing?.description ??
@@ -87,8 +126,9 @@ class _AdminRoomMediaEditorDialogState
     );
     _customAmenityCtrl = TextEditingController();
 
-    _status = existing?.status ?? widget.room.status;
-    _isOpenForRent = existing?.isOpenForRent ?? (widget.room.status == 'Trống');
+    _status = existing?.status ?? widget.room?.status ?? 'Trống';
+    _isOpenForRent = existing?.isOpenForRent ?? (_status == 'Trống');
+    _isFeatured = existing?.isFeatured ?? false;
     _selectedAmenities = List<String>.from(
       existing?.amenities ??
           const ['Khóa vân tay IoT', 'Máy lạnh Inverter', 'Wi-Fi 6 tốc độ cao'],
@@ -100,16 +140,72 @@ class _AdminRoomMediaEditorDialogState
           ],
     );
     _videoTourUrl = existing?.videoTourUrl;
+
+    if (_videoTourUrl != null && _videoTourUrl!.trim().isNotEmpty) {
+      _initVideoPreview(_videoTourUrl!);
+    }
   }
 
   @override
   void dispose() {
+    _disposePreviewController();
+    _roomCodeCtrl.dispose();
     _titleCtrl.dispose();
+    _roomTypeCtrl.dispose();
+    _floorCtrl.dispose();
+    _capacityCtrl.dispose();
     _priceCtrl.dispose();
     _areaCtrl.dispose();
     _descCtrl.dispose();
     _customAmenityCtrl.dispose();
     super.dispose();
+  }
+
+  void _disposePreviewController() {
+    _previewController?.removeListener(_onPreviewTick);
+    _previewController?.dispose();
+    _previewController = null;
+  }
+
+  void _onPreviewTick() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _initVideoPreview(String url) async {
+    final trimmed = url.trim();
+    _disposePreviewController();
+    if (trimmed.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _previewInitializing = false;
+          _previewError = null;
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _previewInitializing = true;
+      _previewError = null;
+    });
+
+    try {
+      final ctrl = VideoPlayerController.networkUrl(Uri.parse(trimmed));
+      _previewController = ctrl;
+      ctrl.addListener(_onPreviewTick);
+      await ctrl.initialize();
+      await ctrl.setLooping(true);
+      await ctrl.setVolume(1.0);
+      _previewMuted = false;
+      if (!mounted) return;
+      setState(() => _previewInitializing = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _previewInitializing = false;
+        _previewError = 'Không xem trước được luồng video trực tiếp: $e';
+      });
+    }
   }
 
   Uint8List? _extractBytesFromPicked(PickedImageFile picked) {
@@ -123,14 +219,51 @@ class _AdminRoomMediaEditorDialogState
     return null;
   }
 
-  Future<void> _pickAndUploadPhoto({required bool useCamera}) async {
-    final picked = await pickMediaFile(
-      acceptVideo: false,
-      useCamera: useCamera,
-    );
-    if (picked == null || !mounted) return;
+  Future<void> _pickAndUploadMultiplePhotos() async {
+    final pickedList = await pickMultipleImageFiles();
+    if (pickedList.isEmpty || !mounted) return;
     setState(() => _uploadingPhoto = true);
 
+    int uploadedOk = 0;
+    try {
+      final discovery = context.read<RoomDiscoveryProvider>();
+      for (final picked in pickedList) {
+        final bytes = _extractBytesFromPicked(picked);
+        String? url;
+        if (bytes != null) {
+          url = await discovery.uploadRoomMedia(
+            bytes: bytes,
+            fileName: picked.fileName,
+            contentType: picked.mimeType,
+            isVideo: false,
+          );
+        }
+        if (!mounted) return;
+        final finalUrl = (url != null && url.isNotEmpty) ? url : picked.dataUrl;
+        if (url != null) uploadedOk++;
+        setState(() {
+          if (!_imageUrls.contains(finalUrl)) {
+            _imageUrls.add(finalUrl);
+          }
+        });
+      }
+      if (!mounted) return;
+      showSmartStayToast(
+        context,
+        uploadedOk > 0
+            ? 'Đã tải $uploadedOk/${pickedList.length} ảnh lên Supabase Storage!'
+            : 'Đã gắn ${pickedList.length} ảnh vào phòng.',
+        isSuccess: true,
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
+  Future<void> _captureSinglePhotoFromCamera() async {
+    final picked = await pickMediaFile(acceptVideo: false, useCamera: true);
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingPhoto = true);
     try {
       final bytes = _extractBytesFromPicked(picked);
       String? url;
@@ -152,8 +285,8 @@ class _AdminRoomMediaEditorDialogState
       showSmartStayToast(
         context,
         url != null
-            ? 'Đã tải ảnh "${picked.fileName}" lên Supabase Storage!'
-            : 'Đã gắn ảnh "${picked.fileName}" vào phòng.',
+            ? 'Đã chụp & tải ảnh lên Supabase Storage!'
+            : 'Đã chụp & gắn ảnh bìa phòng.',
         isSuccess: true,
       );
     } finally {
@@ -162,10 +295,9 @@ class _AdminRoomMediaEditorDialogState
   }
 
   Future<void> _pickAndUploadVideo({required bool useCamera}) async {
-    final picked = await pickMediaFile(
-      acceptVideo: true,
-      useCamera: useCamera,
-    );
+    final picked = useCamera
+        ? await recordVideoFromCamera()
+        : await pickMediaFile(acceptVideo: true, useCamera: false);
     if (picked == null || !mounted) return;
     setState(() => _uploadingVideo = true);
 
@@ -181,58 +313,70 @@ class _AdminRoomMediaEditorDialogState
             );
       }
       if (!mounted) return;
-      if (url != null && url.isNotEmpty) {
-        setState(() => _videoTourUrl = url);
-        showSmartStayToast(
-          context,
-          'Đã tải Video Tour "${picked.fileName}" lên Supabase Storage thành công!',
-          isSuccess: true,
-        );
-      } else {
-        setState(() => _videoTourUrl = picked.dataUrl);
-        showSmartStayToast(
-          context,
-          'Không kết nối được Cloud Storage, đã gắn tạm video cục bộ.',
-          isError: true,
-        );
-      }
+      final resolved = (url != null && url.isNotEmpty) ? url : picked.dataUrl;
+      setState(() => _videoTourUrl = resolved);
+      await _initVideoPreview(resolved);
+      if (!mounted) return;
+      showSmartStayToast(
+        context,
+        url != null
+            ? 'Đã tải Video Tour "${picked.fileName}" lên Supabase Storage thành công!'
+            : 'Đã gắn Video Tour cục bộ để xem trước.',
+        isSuccess: url != null,
+        isError: url == null,
+      );
     } finally {
       if (mounted) setState(() => _uploadingVideo = false);
     }
   }
 
   Future<void> _save() async {
+    final rawCode = _roomCodeCtrl.text.trim().toUpperCase();
+    if (rawCode.isEmpty) {
+      showSmartStayToast(context, 'Vui lòng nhập Mã phòng (VD: P.301).', isError: true);
+      return;
+    }
+    final cleanCode = rawCode.startsWith('P.') ? rawCode : 'P.$rawCode';
+
     setState(() => _saving = true);
     final discovery = context.read<RoomDiscoveryProvider>();
     final admin = context.read<AdminProvider>();
 
     final parsedPrice =
         double.tryParse(_priceCtrl.text.replaceAll(RegExp(r'[^0-9.]'), '')) ??
-            widget.room.rentPrice;
+            3800000;
     final parsedArea =
-        double.tryParse(_areaCtrl.text.replaceAll(',', '.')) ?? widget.room.area;
+        double.tryParse(_areaCtrl.text.replaceAll(',', '.')) ?? 28.0;
+    final parsedFloor = int.tryParse(_floorCtrl.text.trim()) ?? 3;
+    final parsedCap = int.tryParse(_capacityCtrl.text.trim()) ?? 2;
+    final cleanType = _roomTypeCtrl.text.trim().isEmpty
+        ? 'Studio SmartStay'
+        : _roomTypeCtrl.text.trim();
 
     final RoomDiscoveryListing? saved = await discovery.saveRoomListing(
-      roomId: widget.room.roomId,
-      roomCode: widget.room.roomCode,
+      roomId: _loadedRoomId,
+      roomCode: cleanCode,
       title: _titleCtrl.text,
-      roomType: widget.room.roomType,
-      floor: widget.room.floor,
+      roomType: cleanType,
+      floor: parsedFloor,
       area: parsedArea,
-      capacity: widget.room.capacity,
+      capacity: parsedCap,
       rentPrice: parsedPrice,
       status: _status,
       description: _descCtrl.text,
       amenities: _selectedAmenities,
       isOpenForRent: _isOpenForRent,
+      isFeatured: _isFeatured,
       imageUrls: _imageUrls,
       videoTourUrl: _videoTourUrl,
     );
 
     admin.updateRoomDetails(
-      roomCode: widget.room.roomCode,
+      roomCode: cleanCode,
       rentPrice: parsedPrice,
       area: parsedArea,
+      capacity: parsedCap,
+      roomType: cleanType,
       status: _status,
     );
 
@@ -242,8 +386,8 @@ class _AdminRoomMediaEditorDialogState
     showSmartStayToast(
       context,
       saved != null
-          ? 'Đã cập nhật & đồng bộ Real-time phòng ${widget.room.roomCode} lên toàn hệ thống!'
-          : 'Đã lưu cập nhật phòng ${widget.room.roomCode}.',
+          ? 'Đã cập nhật & đồng bộ Real-time phòng $cleanCode lên toàn hệ thống!'
+          : 'Đã lưu cập nhật phòng $cleanCode.',
       isSuccess: true,
     );
   }
@@ -271,8 +415,8 @@ class _AdminRoomMediaEditorDialogState
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: size.width > 680 ? 640 : size.width - 24,
-          maxHeight: size.height * 0.9,
+          maxWidth: size.width > 720 ? 680 : size.width - 24,
+          maxHeight: size.height * 0.92,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -295,7 +439,9 @@ class _AdminRoomMediaEditorDialogState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Quản lý Thông tin, Ảnh & Video Tour • ${widget.room.roomCode}',
+                          _isCreatingNew
+                              ? 'Đăng Phòng Mới, Ảnh & Video Tour'
+                              : 'Quản lý Tin Đăng & Video Tour • ${_roomCodeCtrl.text}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -324,11 +470,11 @@ class _AdminRoomMediaEditorDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Switch Mở cho thuê
+                    // Switch Mở cho thuê & Ghim Phòng Nổi Bật
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 8,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: isDark
@@ -339,26 +485,79 @@ class _AdminRoomMediaEditorDialogState
                           color: SmartStayColors.primary.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          'Đang mở cho thuê (Hiển thị trên trang Khám phá)',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                            color: textPrimary,
+                      child: Column(
+                        children: [
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              'Mở cho thuê (Hiển thị trên trang Khám phá)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Tự động cập nhật số lượng phòng mở thuê bên Cư dân',
+                              style: TextStyle(fontSize: 11.5, color: textSecondary),
+                            ),
+                            activeThumbColor: SmartStayColors.primary,
+                            value: _isOpenForRent,
+                            onChanged: (v) => setState(() => _isOpenForRent = v),
                           ),
-                        ),
-                        subtitle: Text(
-                          'Tự động đồng bộ trạng thái & phát Toast tới người tìm phòng',
-                          style: TextStyle(fontSize: 11.5, color: textSecondary),
-                        ),
-                        activeThumbColor: SmartStayColors.primary,
-                        value: _isOpenForRent,
-                        onChanged: (v) => setState(() => _isOpenForRent = v),
+                          Divider(height: 1, color: borderColor),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              'Ghim Phòng Nổi Bật (Xem nhiều & Đề xuất)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Ưu tiên hiển thị lên mục Phòng nổi bật phía Cư dân',
+                              style: TextStyle(fontSize: 11.5, color: textSecondary),
+                            ),
+                            activeThumbColor: SmartStayColors.warning,
+                            value: _isFeatured,
+                            onChanged: (v) => setState(() => _isFeatured = v),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 14),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _roomCodeCtrl,
+                            readOnly: !_isCreatingNew,
+                            decoration: const InputDecoration(
+                              labelText: 'Mã phòng * (VD: P.301)',
+                              prefixIcon: Icon(Icons.meeting_room_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: _roomTypeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Loại phòng',
+                              prefixIcon: Icon(Icons.category_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
 
                     TextField(
                       controller: _titleCtrl,
@@ -373,17 +572,29 @@ class _AdminRoomMediaEditorDialogState
                     Row(
                       children: [
                         Expanded(
+                          flex: 2,
                           child: TextField(
                             controller: _priceCtrl,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                              labelText: 'Giá thuê (VNĐ/tháng)',
+                              labelText: 'Giá thuê/tháng',
                               prefixIcon: Icon(Icons.payments_outlined),
                               border: OutlineInputBorder(),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _floorCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Tầng',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _areaCtrl,
@@ -391,8 +602,18 @@ class _AdminRoomMediaEditorDialogState
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Diện tích (m²)',
-                              prefixIcon: Icon(Icons.square_foot_rounded),
+                              labelText: 'Diện tích m²',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _capacityCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Người',
                               border: OutlineInputBorder(),
                             ),
                           ),
@@ -437,7 +658,7 @@ class _AdminRoomMediaEditorDialogState
 
                     // Tiện nghi nổi bật
                     Text(
-                      'Tiện nghi nổi bật',
+                      'Tiện ích phòng',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.bold,
@@ -502,12 +723,12 @@ class _AdminRoomMediaEditorDialogState
                     ),
                     const SizedBox(height: 18),
 
-                    // Ảnh thực tế của phòng
+                    // Thư viện nhiều ảnh & Đổi ảnh bìa
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Thư viện Ảnh phòng (${_imageUrls.length} ảnh)',
+                          'Thư viện Ảnh phòng (${_imageUrls.length} ảnh • Ảnh đầu là bìa)',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.bold,
@@ -525,52 +746,92 @@ class _AdminRoomMediaEditorDialogState
                     const SizedBox(height: 8),
                     if (_imageUrls.isNotEmpty)
                       SizedBox(
-                        height: 92,
+                        height: 108,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _imageUrls.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          separatorBuilder: (_, _) => const SizedBox(width: 10),
                           itemBuilder: (_, idx) {
                             final url = _imageUrls[idx];
-                            return Stack(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.network(
+                            final isCover = idx == 0;
+                            return Container(
+                              width: 132,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isCover ? SmartStayColors.primary : borderColor,
+                                  width: isCover ? 2 : 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Image.network(
                                     url,
-                                    width: 120,
-                                    height: 90,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => Container(
-                                      width: 120,
-                                      height: 90,
                                       color: borderColor,
                                       child: const Icon(Icons.image_outlined),
                                     ),
                                   ),
-                                ),
-                                Positioned(
-                                  top: 4,
-                                  right: 4,
-                                  child: InkWell(
-                                    onTap: () {
-                                      setState(() => _imageUrls.removeAt(idx));
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.65),
-                                        shape: BoxShape.circle,
+                                  if (isCover)
+                                    Positioned(
+                                      top: 5,
+                                      left: 5,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: SmartStayColors.primary,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'Ảnh bìa',
+                                          style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                        ),
                                       ),
-                                      child: const Icon(
-                                        Icons.close_rounded,
-                                        size: 14,
-                                        color: Colors.white,
+                                    )
+                                  else
+                                    Positioned(
+                                      bottom: 5,
+                                      left: 5,
+                                      child: InkWell(
+                                        onTap: () {
+                                          setState(() {
+                                            final item = _imageUrls.removeAt(idx);
+                                            _imageUrls.insert(0, item);
+                                          });
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.72),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: const Text(
+                                            'Đặt bìa',
+                                            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: InkWell(
+                                      onTap: () => setState(() => _imageUrls.removeAt(idx)),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: 0.7),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -581,22 +842,14 @@ class _AdminRoomMediaEditorDialogState
                       runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: _uploadingPhoto
-                              ? null
-                              : () => _pickAndUploadPhoto(useCamera: false),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                          ),
+                          onPressed: _uploadingPhoto ? null : _pickAndUploadMultiplePhotos,
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                           icon: const Icon(Icons.add_photo_alternate_rounded, size: 18),
-                          label: const Text('Tải ảnh từ máy (Supabase)'),
+                          label: const Text('Chọn nhiều ảnh (Supabase)'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: _uploadingPhoto
-                              ? null
-                              : () => _pickAndUploadPhoto(useCamera: true),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                          ),
+                          onPressed: _uploadingPhoto ? null : _captureSinglePhotoFromCamera,
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                           icon: const Icon(Icons.camera_alt_outlined, size: 18),
                           label: const Text('Chụp ảnh trực tiếp'),
                         ),
@@ -604,12 +857,12 @@ class _AdminRoomMediaEditorDialogState
                     ),
                     const SizedBox(height: 18),
 
-                    // Video Tour thực tế
+                    // Quay / Upload Video Tour + Khung xem trước có âm thanh ngay trong Dialog
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Video Tour thực tế phòng ${widget.room.roomCode}',
+                          'Video Tour Thực Tế (Có âm thanh)',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.bold,
@@ -625,71 +878,6 @@ class _AdminRoomMediaEditorDialogState
                       ],
                     ),
                     const SizedBox(height: 8),
-                    if (_videoTourUrl != null && _videoTourUrl!.isNotEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: SmartStayColors.success.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: SmartStayColors.success.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.video_file_rounded,
-                              color: SmartStayColors.success,
-                              size: 22,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Đã đồng bộ Video Tour HD',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12.5,
-                                      color: textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    _videoTourUrl!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => showSmartStayVideoPlayerDialog(
-                                context,
-                                title: widget.room.roomCode,
-                                videoUrl: _videoTourUrl!,
-                                headerPrefix: 'Video Tour phòng',
-                              ),
-                              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                              label: const Text('Xem'),
-                            ),
-                            IconButton(
-                              tooltip: 'Xóa Video Tour',
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: SmartStayColors.danger,
-                                size: 18,
-                              ),
-                              onPressed: () => setState(() => _videoTourUrl = null),
-                            ),
-                          ],
-                        ),
-                      ),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -710,14 +898,124 @@ class _AdminRoomMediaEditorDialogState
                           onPressed: _uploadingVideo
                               ? null
                               : () => _pickAndUploadVideo(useCamera: false),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                          ),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                           icon: const Icon(Icons.video_library_rounded, size: 18),
-                          label: const Text('Tải Video Tour lên Supabase'),
+                          label: const Text('Chọn Video (.mp4/.webm)'),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+
+                    if (_videoTourUrl != null && _videoTourUrl!.trim().isNotEmpty) ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: SmartStayColors.success.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            AspectRatio(
+                              aspectRatio: (_previewController != null &&
+                                      _previewController!.value.isInitialized)
+                                  ? (_previewController!.value.aspectRatio > 0
+                                      ? _previewController!.value.aspectRatio
+                                      : 16 / 9)
+                                  : 16 / 9,
+                              child: _previewInitializing
+                                  ? const Center(
+                                      child: CircularProgressIndicator(color: Colors.white),
+                                    )
+                                  : (_previewError != null
+                                      ? Center(
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(12),
+                                            child: Text(
+                                              _previewError!,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                            ),
+                                          ),
+                                        )
+                                      : (_previewController != null &&
+                                              _previewController!.value.isInitialized)
+                                          ? VideoPlayer(_previewController!)
+                                          : const SizedBox.shrink()),
+                            ),
+                            Container(
+                              color: const Color(0xFF0F172A),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: _previewController?.value.isPlaying == true ? 'Tạm dừng' : 'Phát thử có tiếng',
+                                    icon: Icon(
+                                      _previewController?.value.isPlaying == true
+                                          ? Icons.pause_circle_filled_rounded
+                                          : Icons.play_circle_filled_rounded,
+                                      color: Colors.white,
+                                      size: 28,
+                                    ),
+                                    onPressed: () {
+                                      final ctrl = _previewController;
+                                      if (ctrl == null || !ctrl.value.isInitialized) return;
+                                      if (ctrl.value.isPlaying) {
+                                        ctrl.pause();
+                                      } else {
+                                        ctrl.setVolume(_previewMuted ? 0.0 : 1.0);
+                                        ctrl.play();
+                                      }
+                                      setState(() {});
+                                    },
+                                  ),
+                                  IconButton(
+                                    tooltip: _previewMuted ? 'Bật âm thanh' : 'Tắt âm thanh',
+                                    icon: Icon(
+                                      _previewMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                                      color: _previewMuted ? Colors.amber : const Color(0xFF34D399),
+                                    ),
+                                    onPressed: () {
+                                      final ctrl = _previewController;
+                                      _previewMuted = !_previewMuted;
+                                      ctrl?.setVolume(_previewMuted ? 0.0 : 1.0);
+                                      setState(() {});
+                                    },
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      _videoTourUrl!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => showSmartStayVideoPlayerDialog(
+                                      context,
+                                      title: _roomCodeCtrl.text.isEmpty ? 'Preview' : _roomCodeCtrl.text,
+                                      videoUrl: _videoTourUrl!,
+                                      headerPrefix: 'Video Tour phòng',
+                                    ),
+                                    child: const Text('Phóng to', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12)),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Xóa Video Tour',
+                                    icon: const Icon(Icons.delete_outline_rounded, color: SmartStayColors.danger),
+                                    onPressed: () {
+                                      _disposePreviewController();
+                                      setState(() => _videoTourUrl = null);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

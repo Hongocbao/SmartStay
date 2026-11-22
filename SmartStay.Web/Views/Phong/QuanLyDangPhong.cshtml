@@ -1,0 +1,1327 @@
+@{
+    ViewData["Title"] = "Quản Lý Đăng Phòng, Video Tour & Duyệt Thuê";
+}
+
+<style>
+    .ss-pub-kpi {
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+        border-radius: 16px;
+        border: 1px solid var(--card-border, #E2E8F0);
+        background: #fff;
+        padding: 16px;
+        height: 100%;
+    }
+    .ss-pub-kpi:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+    }
+    .ss-pub-card {
+        border-radius: 18px;
+        border: 1px solid var(--card-border, #E2E8F0);
+        background: #fff;
+        overflow: hidden;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .ss-pub-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+    }
+    .ss-pub-cover-wrap {
+        position: relative;
+        aspect-ratio: 16 / 10;
+        background: #0F172A;
+        overflow: hidden;
+    }
+    .ss-pub-cover-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+    .ss-pub-photo-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+        gap: 10px;
+    }
+    .ss-pub-photo-tile {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1.5px solid #CBD5E1;
+        background: #0F172A;
+        aspect-ratio: 4 / 3;
+    }
+    .ss-pub-photo-tile.is-cover {
+        border-color: #4F46E5;
+        box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.28);
+    }
+    .ss-pub-photo-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .ss-pub-photo-actions {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 5px;
+        background: linear-gradient(transparent, rgba(15, 23, 42, 0.88));
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 4px;
+    }
+    .ss-amenity-chip {
+        border: 1px solid #CBD5E1;
+        background: #F8FAFC;
+        color: #334155;
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .ss-amenity-chip.active {
+        background: #4F46E5;
+        border-color: #4F46E5;
+        color: #fff;
+    }
+    .ss-camera-stage {
+        position: relative;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #020617;
+        border: 1px solid #334155;
+    }
+    .ss-camera-stage video {
+        width: 100%;
+        max-height: 280px;
+        object-fit: cover;
+        display: block;
+    }
+    body.ss-dark-mode .ss-pub-kpi,
+    body.ss-dark-mode .ss-pub-card {
+        background: #111827 !important;
+        border-color: #1E293B !important;
+    }
+    body.ss-dark-mode .ss-amenity-chip {
+        background: #1E293B;
+        border-color: #334155;
+        color: #CBD5E1;
+    }
+    body.ss-dark-mode .ss-amenity-chip.active {
+        background: #6366F1;
+        border-color: #6366F1;
+        color: #fff;
+    }
+    @@media (max-width: 575.98px) {
+        .ss-pub-kpi {
+            padding: 12px;
+        }
+    }
+</style>
+
+<!-- Toast thông báo Real-time -->
+<div id="pubAlertBanner" class="alert alert-success alert-dismissible fade d-none rounded-4 shadow-sm mb-3" role="alert">
+    <i class="bi bi-check-circle-fill me-2"></i>
+    <span id="pubAlertBannerText">Đã cập nhật và đồng bộ Real-time!</span>
+    <button type="button" class="btn-close" onclick="document.getElementById('pubAlertBanner').classList.add('d-none')"></button>
+</div>
+
+<!-- Header Hero Banner -->
+<div class="card-custom mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <span class="badge bg-primary text-white rounded-pill px-3 py-1 fs-9">
+                    <i class="bi bi-broadcast me-1"></i>REALTIME SYNC • SUPABASE + SIGNALR
+                </span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fs-9">
+                    Đồng bộ 100% màn hình Khám Phá Cư Dân
+                </span>
+            </div>
+            <h4 class="fw-bold mb-1 text-slate-900">
+                <i class="bi bi-camera-reels-fill text-primary me-2"></i>Quản Lý Đăng Phòng, Quay Video Tour &amp; Duyệt Đăng Ký Thuê
+            </h4>
+            <p class="text-muted fs-8 mb-0">
+                Admin / Ban Quản Lý cập nhật giá, bật mở thuê, ghim phòng nổi bật, tải nhiều ảnh, quay Video Tour trực tiếp lên Supabase Storage và xét duyệt phiếu đăng ký thuê phòng.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary rounded-3 fw-semibold" onclick="syncAllPublishingData(true)">
+                <i class="bi bi-arrow-repeat me-1"></i> Đồng bộ Cloud
+            </button>
+            <button type="button" class="btn btn-primary rounded-3 fw-semibold shadow-sm" onclick="openRoomEditorModal(null)">
+                <i class="bi bi-plus-circle-fill me-1"></i> Đăng Phòng Mới / Video Tour
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 4 Thẻ KPI chuẩn Responsive col-6 col-xl-3 -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="ss-pub-kpi kpi-card">
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <span class="fs-8 text-muted fw-semibold">Tổng phòng niêm yết</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-buildings-fill"></i></span>
+            </div>
+            <div class="fs-3 fw-bold text-slate-900" id="kpiTotalRooms">0</div>
+            <div class="fs-9 text-muted">Đồng bộ bảng Phong &amp; PhongMedia</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="ss-pub-kpi kpi-card">
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <span class="fs-8 text-muted fw-semibold">Đang mở cho thuê</span>
+                <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-door-open-fill"></i></span>
+            </div>
+            <div class="fs-3 fw-bold text-success" id="kpiOpenRooms">0</div>
+            <div class="fs-9 text-muted">Hiển thị ngay phía Cư dân</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="ss-pub-kpi kpi-card">
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <span class="fs-8 text-muted fw-semibold">Phòng nổi bật (Ghim)</span>
+                <span class="badge bg-warning-subtle text-warning rounded-pill"><i class="bi bi-star-fill"></i></span>
+            </div>
+            <div class="fs-3 fw-bold text-warning" id="kpiFeaturedRooms">0</div>
+            <div class="fs-9 text-muted">Ưu tiên mục Phòng nổi bật</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="ss-pub-kpi kpi-card cursor-pointer" onclick="switchToBookingsTab()" title="Bấm để chuyển tới Tab Duyệt Đăng Ký">
+            <div class="d-flex justify-content-between align-items-start mb-1">
+                <span class="fs-8 text-muted fw-semibold">Phiếu chờ duyệt</span>
+                <span class="badge bg-danger-subtle text-danger rounded-pill"><i class="bi bi-clipboard2-check-fill"></i></span>
+            </div>
+            <div class="fs-3 fw-bold text-danger" id="kpiPendingBookings">0</div>
+            <div class="fs-9 text-primary fw-semibold">Bấm để mở Tab Duyệt →</div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabs Chức Năng -->
+<ul class="nav nav-pills gap-2 mb-3" id="publishingTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active rounded-3 fw-bold px-3 py-2" id="listings-tab-btn" data-bs-toggle="pill" data-bs-target="#tabListingsPane" type="button" role="tab">
+            <i class="bi bi-grid-3x3-gap-fill me-1"></i> Tin Đăng Phòng, Ảnh &amp; Video Tour
+            <span class="badge bg-light text-primary ms-1" id="tabListingsCount">0</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link rounded-3 fw-bold px-3 py-2" id="bookings-tab-btn" data-bs-toggle="pill" data-bs-target="#tabBookingsPane" type="button" role="tab">
+            <i class="bi bi-clipboard-check-fill me-1"></i> Duyệt Phiếu Đăng Ký Thuê / Chuyển Phòng
+            <span class="badge bg-danger ms-1 d-none" id="tabPendingBadge">0</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <!-- ==================== TAB 1: TIN ĐĂNG PHÒNG & VIDEO TOUR ==================== -->
+    <div class="tab-pane fade show active" id="tabListingsPane" role="tabpanel">
+        <div class="card-custom mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                    <div class="input-group input-group-sm" style="max-width: 300px;">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="roomSearchInput" class="form-control" placeholder="Tìm mã phòng (P.301), tiện ích..." oninput="renderRoomListingsGrid()">
+                    </div>
+                    <select id="roomFloorFilter" class="form-select form-select-sm" style="width: auto;" onchange="renderRoomListingsGrid()">
+                        <option value="0">Tất cả tầng</option>
+                        <option value="1">Tầng 1</option>
+                        <option value="2">Tầng 2</option>
+                        <option value="3">Tầng 3</option>
+                        <option value="4">Tầng 4</option>
+                        <option value="5">Tầng 5</option>
+                    </select>
+                </div>
+                <div class="d-flex flex-wrap gap-2" id="roomQuickFilterBar">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-qfilter="all" onclick="setRoomQuickFilter('all', this)">Tất cả</button>
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-qfilter="open" onclick="setRoomQuickFilter('open', this)">Đang mở thuê</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" data-qfilter="featured" onclick="setRoomQuickFilter('featured', this)">★ Ghim Nổi Bật</button>
+                    <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3" data-qfilter="video" onclick="setRoomQuickFilter('video', this)">Có Video Tour</button>
+                </div>
+            </div>
+
+            <div class="row g-3" id="roomCardsGrid">
+                <div class="col-12 text-center py-5 text-muted">
+                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Đang tải danh sách phòng từ Supabase...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TAB 2: DUYỆT PHIẾU ĐĂNG KÝ PHÒNG ==================== -->
+    <div class="tab-pane fade" id="tabBookingsPane" role="tabpanel">
+        <div class="card-custom">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex flex-wrap gap-2" id="bookingStatusFilterBar">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-bfilter="all" onclick="setBookingFilter('all', this)">Tất cả (<span id="bkCntAll">0</span>)</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" data-bfilter="ChoDuyet" onclick="setBookingFilter('ChoDuyet', this)">Chờ duyệt (<span id="bkCntPending">0</span>)</button>
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-bfilter="DaDuyet" onclick="setBookingFilter('DaDuyet', this)">Đã duyệt (<span id="bkCntApproved">0</span>)</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-bfilter="TuChoi" onclick="setBookingFilter('TuChoi', this)">Từ chối (<span id="bkCntRejected">0</span>)</button>
+                </div>
+                <div class="input-group input-group-sm" style="max-width: 280px;">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" id="bookingSearchInput" class="form-control" placeholder="Tìm họ tên, SĐT, mã phòng..." oninput="renderBookingsTable()">
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 fs-8" id="bookingsApprovalTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>MÃ PHIẾU</th>
+                            <th>PHÒNG / LOẠI YÊU CẦU</th>
+                            <th>NGƯỜI ĐĂNG KÝ</th>
+                            <th>NGÀY VÀO DỰ KIẾN</th>
+                            <th>GHI CHÚ / PHẢN HỒI</th>
+                            <th>TRẠNG THÁI</th>
+                            <th class="text-end">XÉT DUYỆT</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bookingsApprovalTbody">
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">Đang tải danh sách phiếu đăng ký thuê phòng...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL BIÊN TẬP PHÒNG, NHIỀU ẢNH & QUAY VIDEO TOUR ==================== -->
+<div class="modal fade" id="roomEditorModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header text-white border-0 px-4 py-3" style="background: linear-gradient(135deg, #1E1B4B, #4F46E5);">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="edModalTitle">
+                        <i class="bi bi-camera-reels-fill me-2"></i>Cập Nhật Tin Đăng Phòng &amp; Video Tour
+                    </h5>
+                    <small class="text-white-50">Upload nhiều ảnh &amp; Video Tour trực tiếp lên Supabase Storage • Đồng bộ Real-time</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" onclick="closeRoomEditorModal()"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <form id="roomEditorForm" onsubmit="saveRoomListingFromModal(event)">
+                    <!-- Thanh chọn nhanh phòng có sẵn hoặc tạo mới -->
+                    <div class="p-3 rounded-3 bg-light border mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold fs-8 mb-1">Chọn phòng có sẵn (hoặc tạo mới)</label>
+                                <select id="edExistingSelect" class="form-select form-select-sm" onchange="onSelectExistingRoomCode(this.value)">
+                                    <option value="">-- Tạo phòng mới --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold fs-8 mb-1">Mã phòng *</label>
+                                <input type="text" id="edRoomCode" class="form-control form-control-sm fw-bold" placeholder="VD: P.301, P.502..." required>
+                            </div>
+                            <div class="col-md-3">
+                                <button type="button" class="btn btn-sm btn-outline-primary w-100" onclick="resetEditorForNewRoom()">
+                                    <i class="bi bi-plus-lg me-1"></i>Tạo phòng mới
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Toggle switches nổi bật -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <div class="p-3 rounded-3 border bg-light d-flex align-items-center justify-content-between gap-2 h-100">
+                                <div>
+                                    <div class="fw-bold fs-8 text-slate-900">Mở cho thuê (Hiển thị Cư dân)</div>
+                                    <div class="fs-9 text-muted">Cập nhật ngay số phòng sẵn sàng cho thuê</div>
+                                </div>
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="edIsOpen" style="width: 46px; height: 24px;" checked>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 rounded-3 border bg-light d-flex align-items-center justify-content-between gap-2 h-100">
+                                <div>
+                                    <div class="fw-bold fs-8 text-slate-900"><i class="bi bi-star-fill text-warning me-1"></i>Ghim Phòng Nổi Bật</div>
+                                    <div class="fs-9 text-muted">Đưa lên mục Phòng nổi bật &amp; Được xem nhiều</div>
+                                </div>
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="edIsFeatured" style="width: 46px; height: 24px;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Thông tin cơ bản -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold fs-8 mb-1">Tiêu đề hiển thị cho thuê *</label>
+                            <input type="text" id="edTitle" class="form-control" placeholder="VD: Studio Deluxe Tầng 3 • Ban công xanh thoáng mát" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label fw-semibold fs-8 mb-1">Giá thuê (VNĐ/tháng) *</label>
+                            <input type="number" id="edPrice" class="form-control" min="0" step="50000" value="3500000" required>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label fw-semibold fs-8 mb-1">Tầng</label>
+                            <input type="number" id="edFloor" class="form-control" min="1" max="20" value="3" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-semibold fs-8 mb-1">Diện tích (m²)</label>
+                            <input type="number" id="edArea" class="form-control" min="10" step="0.5" value="28" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-semibold fs-8 mb-1">Sức chứa (người)</label>
+                            <input type="number" id="edCapacity" class="form-control" min="1" max="10" value="2" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-8 mb-1">Loại phòng</label>
+                            <input type="text" id="edRoomType" class="form-control" value="Studio SmartStay" placeholder="Studio Deluxe, Co-Living...">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-8 mb-1">Trạng thái phòng</label>
+                            <select id="edStatus" class="form-select">
+                                <option value="Trống">Trống (Sẵn sàng đón khách)</option>
+                                <option value="Đã đặt">Đã đặt (Giữ chỗ)</option>
+                                <option value="Đang ở">Đang ở</option>
+                                <option value="Bảo trì">Bảo trì</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold fs-8 mb-1">Mô tả chi tiết căn hộ</label>
+                            <textarea id="edDesc" class="form-control" rows="2" placeholder="Mô tả nội thất, ánh sáng, khóa vân tay IoT, chính sách tòa nhà..."></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Tiện ích -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold fs-8 mb-2"><i class="bi bi-stars text-primary me-1"></i>Tiện ích nổi bật</label>
+                        <div class="d-flex flex-wrap gap-2 mb-2" id="edAmenityChips"></div>
+                        <div class="input-group input-group-sm" style="max-width: 380px;">
+                            <input type="text" id="edCustomAmenity" class="form-control" placeholder="Thêm tiện ích khác (VD: Bồn tắm, Ban công rộng)...">
+                            <button type="button" class="btn btn-outline-primary fw-semibold" onclick="addCustomAmenityChip()">+ Thêm</button>
+                        </div>
+                    </div>
+
+                    <!-- Thư viện nhiều ảnh -->
+                    <div class="p-3 rounded-3 border bg-light mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold fs-8 text-slate-900">
+                                    <i class="bi bi-images text-success me-1"></i>Thư viện Ảnh phòng (<span id="edPhotoCount">0</span> ảnh)
+                                </div>
+                                <div class="fs-9 text-muted">Chọn cùng lúc nhiều ảnh từ thiết bị • Ảnh đầu tiên được dùng làm Ảnh bìa</div>
+                            </div>
+                            <label class="btn btn-sm btn-outline-success fw-semibold rounded-3 mb-0 cursor-pointer">
+                                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Chọn nhiều ảnh (Supabase)
+                                <input type="file" id="edMultiPhotoInput" accept="image/*" multiple class="d-none" onchange="handleMultiPhotoUpload(this)">
+                            </label>
+                        </div>
+                        <div id="edPhotoUploadStatus" class="fs-9 text-primary fw-semibold mb-2 d-none"></div>
+                        <div class="ss-pub-photo-grid" id="edPhotoPreviewGrid"></div>
+                    </div>
+
+                    <!-- Quay / Tải lên & Preview Video Tour có âm thanh -->
+                    <div class="p-3 rounded-3 border bg-light">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold fs-8 text-slate-900">
+                                    <i class="bi bi-camera-video-fill text-danger me-1"></i>Video Tour Thực Tế (Có âm thanh)
+                                </div>
+                                <div class="fs-9 text-muted">Quay trực tiếp bằng Camera thiết bị hoặc tải tệp .mp4 / .webm lên Supabase Storage</div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" onclick="openEditorCameraRecorder()">
+                                    <i class="bi bi-record-circle-fill text-danger me-1"></i> Quay bằng Camera
+                                </button>
+                                <label class="btn btn-sm btn-primary rounded-3 fw-semibold mb-0 cursor-pointer">
+                                    <i class="bi bi-film me-1"></i> Chọn Video (.mp4/.webm)
+                                    <input type="file" id="edVideoFileInput" accept="video/mp4,video/webm,video/*" class="d-none" onchange="handleVideoFileUpload(this)">
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="edVideoUploadStatus" class="fs-9 text-primary fw-semibold mb-2 d-none"></div>
+
+                        <!-- Khung Live Camera MediaRecorder -->
+                        <div id="edCameraBox" class="d-none mb-3">
+                            <div class="ss-camera-stage mb-2">
+                                <video id="edCameraLiveVideo" autoplay muted playsinline></video>
+                                <span id="edRecordBadge" class="badge bg-dark bg-opacity-75 position-absolute top-0 start-0 m-2 px-3 py-2 rounded-pill">
+                                    <i class="bi bi-record-fill text-danger me-1"></i><span id="edRecordTimer">00:00 • Sẵn sàng</span>
+                                </span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" id="edBtnStartRec" class="btn btn-sm btn-danger rounded-3 fw-semibold" onclick="startCameraRecording()">
+                                    <i class="bi bi-record-circle me-1"></i> Bắt đầu quay Tour
+                                </button>
+                                <button type="button" id="edBtnStopRec" class="btn btn-sm btn-success rounded-3 fw-semibold d-none" onclick="stopCameraRecordingAndUpload()">
+                                    <i class="bi bi-stop-circle-fill me-1"></i> Dừng &amp; Tải lên Supabase Storage
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" onclick="closeEditorCameraRecorder()">
+                                    Đóng Camera
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Khung Preview Video Tour thực tế (có âm thanh) -->
+                        <div id="edVideoPreviewBox" class="d-none">
+                            <video id="edVideoPreview" class="w-100 rounded-3 border bg-black mb-2" style="max-height: 290px;" controls playsinline></video>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="text-truncate fs-9 text-success fw-semibold" style="max-width: 75%;" id="edVideoUrlLabel"></div>
+                                <button type="button" class="btn btn-xs btn-outline-danger rounded-3" onclick="clearEditorVideo()">
+                                    <i class="bi bi-trash me-1"></i> Xóa Video Tour
+                                </button>
+                            </div>
+                        </div>
+                        <div id="edNoVideoHint" class="text-muted fs-8 py-2">
+                            Chưa gắn Video Tour cho phòng này. Bạn có thể quay trực tiếp hoặc tải lên từ máy tính.
+                        </div>
+                    </div>
+
+                    <div class="modal-footer px-0 pb-0 pt-3 mt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-3" onclick="closeRoomEditorModal()">Hủy</button>
+                        <button type="submit" id="edSaveSubmitBtn" class="btn btn-primary rounded-3 px-4 fw-bold shadow-sm">
+                            <i class="bi bi-cloud-check-fill me-1"></i> Lưu &amp; Đồng Bộ Real-time
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL XEM NHANH VIDEO TOUR ==================== -->
+<div class="modal fade" id="quickVideoTourModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 bg-dark text-white overflow-hidden">
+            <div class="modal-header border-secondary px-4 py-2">
+                <h6 class="modal-title fw-bold mb-0" id="qvModalTitle">Video Tour phòng SmartStay</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0 bg-black text-center">
+                <video id="qvPlayer" class="w-100" style="max-height: 460px;" controls autoplay playsinline></video>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL TỪ CHỐI PHIẾU ĐĂNG KÝ ==================== -->
+<div class="modal fade" id="rejectBookingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h6 class="modal-title fw-bold text-danger" id="rjModalTitle">Từ chối phiếu đăng ký thuê phòng</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="confirmRejectBooking(event)">
+                <div class="modal-body p-4">
+                    <input type="hidden" id="rjMaPhieu">
+                    <input type="hidden" id="rjRoomCode">
+                    <label class="form-label fw-semibold fs-8">Lý do từ chối gửi tới người đăng ký *</label>
+                    <textarea id="rjReasonInput" class="form-control" rows="3" required>Phòng hiện đã có cư dân giữ chỗ trước thời điểm bạn dự kiến vào ở.</textarea>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary rounded-3" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-danger rounded-3 fw-semibold">Xác nhận Từ chối</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var PRESET_AMENITIES = [
+            'Khóa vân tay IoT',
+            'Máy lạnh Inverter',
+            'Ban công riêng',
+            'Wi-Fi 6 tốc độ cao',
+            'Kệ bếp & Tủ lạnh',
+            'Bàn học rộng',
+            'Giặt sấy miễn phí',
+            'View thành phố',
+            'Hầm giữ xe 24/7',
+            'Smart TV 4K',
+            'Full nội thất'
+        ];
+
+        var roomListings = [];
+        var bookingRequests = [];
+        var roomQuickFilter = 'all';
+        var bookingFilter = 'all';
+        var lastEventSeq = 0;
+
+        // Editor state
+        var edImages = [];
+        var edAmenities = [];
+        var edVideoUrl = '';
+        var edCameraStream = null;
+        var edMediaRecorder = null;
+        var edRecordedChunks = [];
+        var edRecTimerId = null;
+        var edRecSeconds = 0;
+        var edIsBusyUploading = false;
+
+        function esc(s) {
+            return String(s || '').replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function fmtMoney(v) {
+            return Number(v || 0).toLocaleString('vi-VN') + ' đ';
+        }
+
+        function showPubToast(msg, isError) {
+            var el = document.getElementById('pubAlertBanner');
+            var txt = document.getElementById('pubAlertBannerText');
+            if (el && txt) {
+                el.className = 'alert ' + (isError ? 'alert-danger' : 'alert-success') + ' alert-dismissible fade show rounded-4 shadow-sm mb-3';
+                txt.innerText = msg;
+            }
+            if (typeof window.showSmartStayWebToast === 'function') {
+                window.showSmartStayWebToast((isError ? '⚠️ ' : '✅ ') + msg);
+            }
+        }
+
+        function updateKpis() {
+            var total = roomListings.length;
+            var openCnt = roomListings.filter(function (r) { return r.dangMoChoThue && r.trangThai === 'Trống'; }).length;
+            var featCnt = roomListings.filter(function (r) { return !!r.laPhongNoiBat; }).length;
+            var pendingCnt = bookingRequests.filter(function (b) { return b.trangThai === 'ChoDuyet'; }).length;
+
+            document.getElementById('kpiTotalRooms').innerText = String(total);
+            document.getElementById('kpiOpenRooms').innerText = String(openCnt);
+            document.getElementById('kpiFeaturedRooms').innerText = String(featCnt);
+            document.getElementById('kpiPendingBookings').innerText = String(pendingCnt);
+            document.getElementById('tabListingsCount').innerText = String(total);
+
+            var tabBadge = document.getElementById('tabPendingBadge');
+            if (tabBadge) {
+                tabBadge.innerText = String(pendingCnt);
+                tabBadge.classList.toggle('d-none', pendingCnt <= 0);
+            }
+            if (typeof window.refreshSmartStayPendingBookingBadge === 'function') {
+                window.refreshSmartStayPendingBookingBadge();
+            }
+        }
+
+        window.switchToBookingsTab = function () {
+            var btn = document.getElementById('bookings-tab-btn');
+            if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+        };
+
+        window.setRoomQuickFilter = function (key, btn) {
+            roomQuickFilter = key;
+            document.querySelectorAll('#roomQuickFilterBar button').forEach(function (b) {
+                var isAct = b.getAttribute('data-qfilter') === key;
+                b.className = isAct ? 'btn btn-sm btn-primary rounded-pill px-3' : 'btn btn-sm btn-outline-secondary rounded-pill px-3';
+            });
+            renderRoomListingsGrid();
+        };
+
+        window.setBookingFilter = function (key, btn) {
+            bookingFilter = key;
+            document.querySelectorAll('#bookingStatusFilterBar button').forEach(function (b) {
+                var isAct = b.getAttribute('data-bfilter') === key;
+                b.className = isAct ? 'btn btn-sm btn-primary rounded-pill px-3' : 'btn btn-sm btn-outline-secondary rounded-pill px-3';
+            });
+            renderBookingsTable();
+        };
+
+        window.renderRoomListingsGrid = function () {
+            var grid = document.getElementById('roomCardsGrid');
+            if (!grid) return;
+            var q = (document.getElementById('roomSearchInput')?.value || '').trim().toLowerCase();
+            var floorVal = parseInt(document.getElementById('roomFloorFilter')?.value || '0', 10) || 0;
+
+            var filtered = roomListings.filter(function (r) {
+                if (floorVal > 0 && Number(r.soTang) !== floorVal) return false;
+                if (roomQuickFilter === 'open' && !(r.dangMoChoThue && r.trangThai === 'Trống')) return false;
+                if (roomQuickFilter === 'featured' && !r.laPhongNoiBat) return false;
+                if (roomQuickFilter === 'video' && !(r.videoTourUrl && r.videoTourUrl.trim())) return false;
+                if (q) {
+                    var hay = [r.kyHieuPhong, r.tieuDe, r.loaiPhong, r.moTa, (r.tienIchNoiBat || []).join(' ')].join(' ').toLowerCase();
+                    if (hay.indexOf(q) === -1) return false;
+                }
+                return true;
+            });
+
+            if (!filtered.length) {
+                grid.innerHTML = '<div class="col-12 text-center py-5 text-muted">Không có phòng nào khớp bộ lọc hiện tại.</div>';
+                return;
+            }
+
+            grid.innerHTML = filtered.map(function (r) {
+                var code = esc(r.kyHieuPhong);
+                var imgs = Array.isArray(r.hinhAnhUrls) && r.hinhAnhUrls.length ? r.hinhAnhUrls : ['https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80'];
+                var hasVid = !!(r.videoTourUrl && String(r.videoTourUrl).trim());
+                var st = r.trangThai || 'Trống';
+                var stClass = st === 'Trống' ? 'bg-success' : (st === 'Đã đặt' ? 'bg-warning text-dark' : (st === 'Bảo trì' ? 'bg-danger' : 'bg-primary'));
+                var ams = Array.isArray(r.tienIchNoiBat) ? r.tienIchNoiBat : [];
+                var amHtml = ams.slice(0, 3).map(function (a) {
+                    return '<span class="badge bg-light text-secondary border fw-normal">' + esc(a) + '</span>';
+                }).join('') + (ams.length > 3 ? '<span class="badge bg-light text-primary border">+' + (ams.length - 3) + '</span>' : '');
+
+                return '<div class="col-12 col-md-6 col-xl-4">' +
+                    '<div class="ss-pub-card shadow-sm">' +
+                        '<div class="ss-pub-cover-wrap">' +
+                            '<img src="' + esc(imgs[0]) + '" alt="' + code + '">' +
+                            '<div class="position-absolute top-0 start-0 m-2 d-flex flex-wrap gap-1">' +
+                                '<span class="badge bg-dark bg-opacity-75 px-2 py-1">' + code + '</span>' +
+                                '<span class="badge ' + stClass + ' px-2 py-1">' + esc(st) + '</span>' +
+                            '</div>' +
+                            '<div class="position-absolute top-0 end-0 m-2 d-flex flex-column align-items-end gap-1">' +
+                                (r.laPhongNoiBat ? '<span class="badge bg-warning text-dark px-2 py-1 shadow-sm"><i class="bi bi-star-fill me-1"></i>Nổi bật</span>' : '') +
+                                '<span class="badge bg-dark bg-opacity-75 px-2 py-1"><i class="bi bi-images me-1"></i>' + imgs.length + ' ảnh</span>' +
+                            '</div>' +
+                            (hasVid
+                                ? '<button type="button" class="btn btn-sm btn-primary rounded-pill position-absolute bottom-0 end-0 m-2 px-3 fw-semibold shadow" onclick="openQuickVideoTour(\'' + code + '\')"><i class="bi bi-play-circle-fill me-1"></i>Video Tour</button>'
+                                : '<span class="badge bg-secondary bg-opacity-75 position-absolute bottom-0 end-0 m-2">Chưa có Video</span>') +
+                        '</div>' +
+                        '<div class="p-3 d-flex flex-column flex-grow-1">' +
+                            '<h6 class="fw-bold text-slate-900 mb-1 text-truncate" title="' + esc(r.tieuDe) + '">' + esc(r.tieuDe) + '</h6>' +
+                            '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">' +
+                                '<span class="fw-bold text-primary fs-6">' + fmtMoney(r.giaThue) + '<small class="text-muted fw-normal fs-9">/tháng</small></span>' +
+                                '<span class="fs-9 text-muted">Tầng ' + Number(r.soTang || 1) + ' • ' + Number(r.dienTich || 26) + ' m² • ' + Number(r.sucChua || 2) + ' người • <i class="bi bi-eye"></i> ' + Number(r.luotXem || 0) + '</span>' +
+                            '</div>' +
+                            '<div class="d-flex flex-wrap gap-1 mb-3">' + amHtml + '</div>' +
+                            '<div class="border-top pt-2 mt-auto">' +
+                                '<div class="d-flex justify-content-between align-items-center py-1">' +
+                                    '<span class="fs-8 fw-semibold"><i class="bi bi-door-open text-success me-1"></i>Mở cho thuê</span>' +
+                                    '<div class="form-check form-switch m-0">' +
+                                        '<input class="form-check-input cursor-pointer" type="checkbox" role="switch" ' + (r.dangMoChoThue ? 'checked' : '') + ' onchange="toggleRoomFlag(\'' + code + '\', \'open\', this.checked)">' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="d-flex justify-content-between align-items-center py-1 mb-2">' +
+                                    '<span class="fs-8 fw-semibold"><i class="bi bi-star-fill text-warning me-1"></i>Ghim Phòng Nổi Bật</span>' +
+                                    '<div class="form-check form-switch m-0">' +
+                                        '<input class="form-check-input cursor-pointer" type="checkbox" role="switch" ' + (r.laPhongNoiBat ? 'checked' : '') + ' onchange="toggleRoomFlag(\'' + code + '\', \'featured\', this.checked)">' +
+                                    '</div>' +
+                                '</div>' +
+                                '<button type="button" class="btn btn-sm btn-outline-primary w-100 rounded-3 fw-semibold" onclick="openRoomEditorModal(\'' + code + '\')">' +
+                                    '<i class="bi bi-pencil-square me-1"></i> Sửa Tin, Nhiều Ảnh &amp; Video Tour' +
+                                '</button>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        };
+
+        window.renderBookingsTable = function () {
+            var tbody = document.getElementById('bookingsApprovalTbody');
+            if (!tbody) return;
+            var q = (document.getElementById('bookingSearchInput')?.value || '').trim().toLowerCase();
+
+            document.getElementById('bkCntAll').innerText = String(bookingRequests.length);
+            document.getElementById('bkCntPending').innerText = String(bookingRequests.filter(function (x) { return x.trangThai === 'ChoDuyet'; }).length);
+            document.getElementById('bkCntApproved').innerText = String(bookingRequests.filter(function (x) { return x.trangThai === 'DaDuyet'; }).length);
+            document.getElementById('bkCntRejected').innerText = String(bookingRequests.filter(function (x) { return x.trangThai === 'TuChoi'; }).length);
+
+            var filtered = bookingRequests.filter(function (b) {
+                if (bookingFilter !== 'all' && b.trangThai !== bookingFilter) return false;
+                if (q) {
+                    var hay = [b.maPhieu, b.kyHieuPhong, b.hoTen, b.soDienThoai, b.ghiChu].join(' ').toLowerCase();
+                    if (hay.indexOf(q) === -1) return false;
+                }
+                return true;
+            });
+
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">Chưa có phiếu đăng ký thuê / chuyển phòng nào khớp bộ lọc.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(function (b) {
+                var st = b.trangThai || 'ChoDuyet';
+                var badgeCls = st === 'DaDuyet' ? 'bg-success-subtle text-success' : (st === 'TuChoi' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis');
+                var stLabel = st === 'DaDuyet' ? 'Đã duyệt' : (st === 'TuChoi' ? 'Từ chối' : 'Chờ duyệt');
+                var typeLabel = b.loaiYeuCau === 'ChuyenPhong' ? 'Xin chuyển phòng' : 'Thuê mới';
+                var extraInfo = b.ghiChu ? esc(b.ghiChu) : '<span class="text-muted">Không có ghi chú</span>';
+                if (st === 'DaDuyet' && b.draftContractCode) {
+                    extraInfo += '<div class="text-success fw-semibold mt-1"><i class="bi bi-file-earmark-check me-1"></i>HĐ nháp: ' + esc(b.draftContractCode) + '</div>';
+                } else if (st === 'TuChoi' && b.lyDoTuChoi) {
+                    extraInfo += '<div class="text-danger fw-semibold mt-1"><i class="bi bi-x-circle me-1"></i>Lý do: ' + esc(b.lyDoTuChoi) + '</div>';
+                }
+
+                var actionsHtml = '';
+                if (st === 'ChoDuyet') {
+                    actionsHtml = '<div class="d-inline-flex flex-wrap gap-1 justify-content-end">' +
+                        '<button type="button" class="btn btn-xs btn-success fw-semibold" onclick="approveBookingRequest(\'' + esc(b.maPhieu) + '\', \'' + esc(b.kyHieuPhong) + '\')"><i class="bi bi-check-lg me-1"></i>Duyệt</button>' +
+                        '<button type="button" class="btn btn-xs btn-outline-danger fw-semibold" onclick="openRejectBookingModal(\'' + esc(b.maPhieu) + '\', \'' + esc(b.kyHieuPhong) + '\')"><i class="bi bi-x-lg me-1"></i>Từ chối</button>' +
+                        '<button type="button" class="btn btn-xs btn-outline-primary" title="Gọi Video xác nhận" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal(\'CuDan\', \'' + esc(b.hoTen + ' (' + b.kyHieuPhong + ')') + '\', true)"><i class="bi bi-camera-video-fill"></i></button>' +
+                    '</div>';
+                } else {
+                    actionsHtml = '<button type="button" class="btn btn-xs btn-outline-primary" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal(\'CuDan\', \'' + esc(b.hoTen + ' (' + b.kyHieuPhong + ')') + '\', true)"><i class="bi bi-camera-video-fill me-1"></i>Gọi Video</button>';
+                }
+
+                return '<tr>' +
+                    '<td class="fw-bold text-primary">' + esc(b.maPhieu) + '</td>' +
+                    '<td><span class="badge bg-primary text-white me-1">' + esc(b.kyHieuPhong) + '</span><span class="text-muted">' + esc(typeLabel) + '</span></td>' +
+                    '<td><div class="fw-bold">' + esc(b.hoTen) + '</div><div class="text-muted">' + esc(b.soDienThoai) + (b.soCanCuoc ? ' • CCCD: ' + esc(b.soCanCuoc) : '') + '</div></td>' +
+                    '<td class="fw-semibold">' + esc(b.ngayDuKienVaoO || '') + '</td>' +
+                    '<td style="max-width: 260px; white-space: normal;">' + extraInfo + '</td>' +
+                    '<td><span class="badge ' + badgeCls + ' px-2 py-1 rounded-pill">' + stLabel + '</span></td>' +
+                    '<td class="text-end">' + actionsHtml + '</td>' +
+                '</tr>';
+            }).join('');
+        };
+
+        window.syncAllPublishingData = async function (showToast) {
+            try {
+                var results = await Promise.all([
+                    fetch('/api/phong-cho-thue/danh-sach?sinceEventSeq=' + lastEventSeq),
+                    fetch('/api/phong-cho-thue/dang-ky')
+                ]);
+                if (results[0].ok) {
+                    var dRooms = await results[0].json();
+                    if (dRooms && Array.isArray(dRooms.phongs)) {
+                        roomListings = dRooms.phongs;
+                    }
+                    if (dRooms && typeof dRooms.latestEventSeq === 'number') {
+                        lastEventSeq = dRooms.latestEventSeq;
+                    }
+                }
+                if (results[1].ok) {
+                    var dRegs = await results[1].json();
+                    if (dRegs && Array.isArray(dRegs.items)) {
+                        bookingRequests = dRegs.items;
+                    }
+                }
+                updateKpis();
+                populateExistingRoomDropdown();
+                renderRoomListingsGrid();
+                renderBookingsTable();
+                if (showToast) {
+                    showPubToast('Đã đồng bộ dữ liệu phòng, Video Tour & phiếu đăng ký từ Supabase Cloud!');
+                }
+            } catch (e) {
+                if (showToast) showPubToast('Không thể đồng bộ lúc này, vui lòng thử lại.', true);
+            }
+        };
+
+        function populateExistingRoomDropdown() {
+            var sel = document.getElementById('edExistingSelect');
+            if (!sel) return;
+            var curVal = sel.value;
+            sel.innerHTML = '<option value="">-- Tạo phòng mới --</option>' +
+                roomListings.map(function (r) {
+                    return '<option value="' + esc(r.kyHieuPhong) + '">' + esc(r.kyHieuPhong) + ' — ' + fmtMoney(r.giaThue) + ' (' + esc(r.trangThai) + ')</option>';
+                }).join('');
+            if (curVal) sel.value = curVal;
+        }
+
+        window.toggleRoomFlag = async function (code, kind, nextVal) {
+            var payload = { kyHieuPhong: code };
+            if (kind === 'open') payload.dangMoChoThue = !!nextVal;
+            if (kind === 'featured') payload.laPhongNoiBat = !!nextVal;
+
+            try {
+                var res = await fetch('/api/phong-cho-thue/chuyen-trang-thai-nhanh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                var data = await res.json();
+                if (res.ok && data && data.item) {
+                    var idx = roomListings.findIndex(function (x) { return String(x.kyHieuPhong).toUpperCase() === code.toUpperCase(); });
+                    if (idx !== -1) roomListings[idx] = data.item;
+                    updateKpis();
+                    renderRoomListingsGrid();
+                    showPubToast(kind === 'open'
+                        ? ('Đã ' + (nextVal ? 'Mở cho thuê' : 'Tạm ẩn') + ' phòng ' + code + ' & đồng bộ Real-time!')
+                        : ('Đã ' + (nextVal ? 'Ghim nổi bật' : 'Bỏ ghim nổi bật') + ' phòng ' + code + ' & đồng bộ Real-time!'));
+                } else {
+                    showPubToast('Không cập nhật được trạng thái phòng ' + code, true);
+                    syncAllPublishingData(false);
+                }
+            } catch (e) {
+                showPubToast('Lỗi kết nối khi cập nhật phòng ' + code, true);
+                syncAllPublishingData(false);
+            }
+        };
+
+        // =================== EDITOR MODAL ===================
+        function renderAmenityChips() {
+            var wrap = document.getElementById('edAmenityChips');
+            if (!wrap) return;
+            var all = PRESET_AMENITIES.slice();
+            edAmenities.forEach(function (a) {
+                if (all.indexOf(a) === -1) all.push(a);
+            });
+            wrap.innerHTML = all.map(function (a) {
+                var act = edAmenities.indexOf(a) !== -1;
+                return '<button type="button" class="ss-amenity-chip ' + (act ? 'active' : '') + '" onclick="toggleAmenityChip(\'' + esc(a).replace(/'/g, "\\'") + '\')">' +
+                    (act ? '<i class="bi bi-check-lg me-1"></i>' : '') + esc(a) +
+                '</button>';
+            }).join('');
+        }
+
+        window.toggleAmenityChip = function (name) {
+            var idx = edAmenities.indexOf(name);
+            if (idx === -1) edAmenities.push(name);
+            else edAmenities.splice(idx, 1);
+            renderAmenityChips();
+        };
+
+        window.addCustomAmenityChip = function () {
+            var inp = document.getElementById('edCustomAmenity');
+            var val = (inp?.value || '').trim();
+            if (!val) return;
+            if (edAmenities.indexOf(val) === -1) edAmenities.push(val);
+            inp.value = '';
+            renderAmenityChips();
+        };
+
+        function renderPhotoGallery() {
+            var grid = document.getElementById('edPhotoPreviewGrid');
+            var cnt = document.getElementById('edPhotoCount');
+            if (cnt) cnt.innerText = String(edImages.length);
+            if (!grid) return;
+            if (!edImages.length) {
+                grid.innerHTML = '<div class="text-muted fs-8 py-2">Chưa có ảnh nào. Bấm "Chọn nhiều ảnh" để tải lên Supabase Storage.</div>';
+                return;
+            }
+            grid.innerHTML = edImages.map(function (url, i) {
+                var isCover = i === 0;
+                return '<div class="ss-pub-photo-tile ' + (isCover ? 'is-cover' : '') + '">' +
+                    '<img src="' + esc(url) + '" alt="Ảnh phòng #' + (i + 1) + '">' +
+                    (isCover ? '<span class="badge bg-primary position-absolute top-0 start-0 m-1" style="font-size:10px;">Ảnh bìa</span>' : '') +
+                    '<div class="ss-pub-photo-actions">' +
+                        (isCover
+                            ? '<span class="text-white-50" style="font-size:10px;">Bìa chính</span>'
+                            : '<button type="button" class="btn btn-xs btn-light py-0 px-1" style="font-size:10px;" onclick="setCoverPhoto(' + i + ')">Đặt bìa</button>') +
+                        '<button type="button" class="btn btn-xs btn-danger py-0 px-1" style="font-size:10px;" onclick="removeEditorPhoto(' + i + ')"><i class="bi bi-trash"></i></button>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        }
+
+        window.setCoverPhoto = function (idx) {
+            if (idx <= 0 || idx >= edImages.length) return;
+            var chosen = edImages.splice(idx, 1)[0];
+            edImages.unshift(chosen);
+            renderPhotoGallery();
+        };
+
+        window.removeEditorPhoto = function (idx) {
+            edImages.splice(idx, 1);
+            renderPhotoGallery();
+        };
+
+        function updateVideoPreviewUi() {
+            var box = document.getElementById('edVideoPreviewBox');
+            var noHint = document.getElementById('edNoVideoHint');
+            var player = document.getElementById('edVideoPreview');
+            var lbl = document.getElementById('edVideoUrlLabel');
+            var hasVid = !!(edVideoUrl && edVideoUrl.trim());
+            if (box) box.classList.toggle('d-none', !hasVid);
+            if (noHint) noHint.classList.toggle('d-none', hasVid);
+            if (hasVid && player) {
+                if (player.src !== edVideoUrl) {
+                    player.src = edVideoUrl;
+                    player.muted = false;
+                    player.volume = 1.0;
+                    player.load();
+                }
+                if (lbl) lbl.innerText = 'URL Supabase: ' + edVideoUrl;
+            } else if (player) {
+                player.pause();
+                player.removeAttribute('src');
+            }
+        }
+
+        window.clearEditorVideo = function () {
+            edVideoUrl = '';
+            updateVideoPreviewUi();
+        };
+
+        async function uploadBlobToServer(fileOrBlob, fileName, folder) {
+            var fd = new FormData();
+            fd.append('file', fileOrBlob, fileName);
+            fd.append('folder', folder);
+            var res = await fetch('/api/phong-cho-thue/upload-media-file', {
+                method: 'POST',
+                body: fd
+            });
+            if (!res.ok) throw new Error('Upload HTTP ' + res.status);
+            var data = await res.json();
+            if (!data || !data.publicUrl) throw new Error('Missing publicUrl');
+            return data;
+        }
+
+        window.handleMultiPhotoUpload = async function (input) {
+            if (!input.files || !input.files.length) return;
+            var files = Array.from(input.files);
+            var stEl = document.getElementById('edPhotoUploadStatus');
+            edIsBusyUploading = true;
+            document.getElementById('edSaveSubmitBtn').disabled = true;
+            if (stEl) {
+                stEl.classList.remove('d-none');
+                stEl.innerText = 'Đang tải ' + files.length + ' ảnh lên Supabase Storage...';
+            }
+
+            try {
+                for (var i = 0; i < files.length; i++) {
+                    if (stEl) stEl.innerText = 'Đang upload ảnh ' + (i + 1) + '/' + files.length + ': ' + files[i].name;
+                    var uploaded = await uploadBlobToServer(files[i], files[i].name, 'room-photos');
+                    if (edImages.indexOf(uploaded.publicUrl) === -1) {
+                        edImages.push(uploaded.publicUrl);
+                    }
+                    renderPhotoGallery();
+                }
+                if (stEl) stEl.innerText = '✅ Đã tải thành công ' + files.length + ' ảnh lên Supabase Storage!';
+            } catch (err) {
+                if (stEl) stEl.innerText = '⚠️ Có lỗi khi tải ảnh: ' + (err.message || err);
+            } finally {
+                input.value = '';
+                edIsBusyUploading = false;
+                document.getElementById('edSaveSubmitBtn').disabled = false;
+            }
+        };
+
+        window.handleVideoFileUpload = async function (input) {
+            if (!input.files || !input.files[0]) return;
+            var file = input.files[0];
+            var stEl = document.getElementById('edVideoUploadStatus');
+            edIsBusyUploading = true;
+            document.getElementById('edSaveSubmitBtn').disabled = true;
+            if (stEl) {
+                stEl.classList.remove('d-none');
+                stEl.innerText = 'Đang tải Video Tour "' + file.name + '" lên Supabase Storage...';
+            }
+
+            try {
+                var uploaded = await uploadBlobToServer(file, file.name, 'room-tours');
+                edVideoUrl = uploaded.publicUrl;
+                updateVideoPreviewUi();
+                if (stEl) stEl.innerText = '✅ Đã tải Video Tour lên ' + uploaded.storage + ' thành công! Hãy kiểm tra khung Preview bên dưới.';
+            } catch (err) {
+                if (stEl) stEl.innerText = '⚠️ Không tải được Video Tour: ' + (err.message || err);
+            } finally {
+                input.value = '';
+                edIsBusyUploading = false;
+                document.getElementById('edSaveSubmitBtn').disabled = false;
+            }
+        };
+
+        window.openEditorCameraRecorder = async function () {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showPubToast('Trình duyệt không hỗ trợ quay Camera trực tiếp, vui lòng dùng nút Chọn Video.', true);
+                return;
+            }
+            closeEditorCameraRecorder();
+            try {
+                try {
+                    edCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
+                } catch (_) {
+                    edCameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                }
+                var camBox = document.getElementById('edCameraBox');
+                var liveVid = document.getElementById('edCameraLiveVideo');
+                camBox.classList.remove('d-none');
+                liveVid.srcObject = edCameraStream;
+                liveVid.play().catch(function () { });
+                document.getElementById('edRecordTimer').innerText = '00:00 • Camera sẵn sàng';
+                document.getElementById('edBtnStartRec').classList.remove('d-none');
+                document.getElementById('edBtnStopRec').classList.add('d-none');
+            } catch (e) {
+                showPubToast('Không mở được Camera/Micro trên thiết bị này.', true);
+            }
+        };
+
+        window.startCameraRecording = function () {
+            if (!edCameraStream) return;
+            edRecordedChunks = [];
+            var mime = 'video/webm';
+            if (typeof MediaRecorder !== 'undefined') {
+                if (MediaRecorder.isTypeSupported('video/mp4')) mime = 'video/mp4';
+                else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')) mime = 'video/webm;codecs=vp8,opus';
+            }
+            edMediaRecorder = new MediaRecorder(edCameraStream, { mimeType: mime });
+            edMediaRecorder.ondataavailable = function (ev) {
+                if (ev.data && ev.data.size > 0) edRecordedChunks.push(ev.data);
+            };
+            edMediaRecorder.start(400);
+
+            edRecSeconds = 0;
+            if (edRecTimerId) clearInterval(edRecTimerId);
+            document.getElementById('edRecordTimer').innerText = '00:00 • Đang quay...';
+            edRecTimerId = setInterval(function () {
+                edRecSeconds++;
+                var mm = String(Math.floor(edRecSeconds / 60)).padStart(2, '0');
+                var ss = String(edRecSeconds % 60).padStart(2, '0');
+                document.getElementById('edRecordTimer').innerText = mm + ':' + ss + ' • Đang quay Video Tour...';
+            }, 1000);
+
+            document.getElementById('edBtnStartRec').classList.add('d-none');
+            document.getElementById('edBtnStopRec').classList.remove('d-none');
+        };
+
+        window.stopCameraRecordingAndUpload = function () {
+            if (!edMediaRecorder) return;
+            var stEl = document.getElementById('edVideoUploadStatus');
+            edIsBusyUploading = true;
+            document.getElementById('edSaveSubmitBtn').disabled = true;
+            if (stEl) {
+                stEl.classList.remove('d-none');
+                stEl.innerText = 'Đang xử lý & upload Video Tour vừa quay lên Supabase Storage...';
+            }
+
+            edMediaRecorder.onstop = async function () {
+                var blob = new Blob(edRecordedChunks, { type: edMediaRecorder.mimeType || 'video/webm' });
+                var ext = (edMediaRecorder.mimeType || '').indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+                var fileName = 'tour_' + (document.getElementById('edRoomCode').value || 'room') + '_' + Date.now() + '.' + ext;
+                closeEditorCameraRecorder();
+                try {
+                    var uploaded = await uploadBlobToServer(blob, fileName, 'room-tours');
+                    edVideoUrl = uploaded.publicUrl;
+                    updateVideoPreviewUi();
+                    if (stEl) stEl.innerText = '✅ Đã quay & tải Video Tour lên ' + uploaded.storage + ' thành công!';
+                } catch (err) {
+                    if (stEl) stEl.innerText = '⚠️ Không tải được Video vừa quay: ' + (err.message || err);
+                } finally {
+                    edIsBusyUploading = false;
+                    document.getElementById('edSaveSubmitBtn').disabled = false;
+                }
+            };
+            edMediaRecorder.stop();
+        };
+
+        window.closeEditorCameraRecorder = function () {
+            if (edRecTimerId) { clearInterval(edRecTimerId); edRecTimerId = null; }
+            if (edCameraStream) {
+                edCameraStream.getTracks().forEach(function (t) { t.stop(); });
+                edCameraStream = null;
+            }
+            var camBox = document.getElementById('edCameraBox');
+            if (camBox) camBox.classList.add('d-none');
+        };
+
+        function fillEditorFromRoom(r) {
+            if (!r) {
+                resetEditorForNewRoom();
+                return;
+            }
+            document.getElementById('edExistingSelect').value = r.kyHieuPhong || '';
+            document.getElementById('edRoomCode').value = r.kyHieuPhong || '';
+            document.getElementById('edModalTitle').innerHTML = '<i class="bi bi-camera-reels-fill me-2"></i>Cập Nhật Tin Đăng &amp; Video Tour • ' + esc(r.kyHieuPhong);
+            document.getElementById('edTitle').value = r.tieuDe || '';
+            document.getElementById('edRoomType').value = r.loaiPhong || 'Studio SmartStay';
+            document.getElementById('edPrice').value = Number(r.giaThue || 3500000);
+            document.getElementById('edFloor').value = Number(r.soTang || 1);
+            document.getElementById('edArea').value = Number(r.dienTich || 26);
+            document.getElementById('edCapacity').value = Number(r.sucChua || 2);
+            document.getElementById('edStatus').value = r.trangThai || 'Trống';
+            document.getElementById('edDesc').value = r.moTa || '';
+            document.getElementById('edIsOpen').checked = !!r.dangMoChoThue;
+            document.getElementById('edIsFeatured').checked = !!r.laPhongNoiBat;
+            edAmenities = Array.isArray(r.tienIchNoiBat) ? r.tienIchNoiBat.slice() : ['Khóa vân tay IoT', 'Máy lạnh Inverter'];
+            edImages = Array.isArray(r.hinhAnhUrls) ? r.hinhAnhUrls.slice() : [];
+            edVideoUrl = r.videoTourUrl || '';
+
+            document.getElementById('edPhotoUploadStatus').classList.add('d-none');
+            document.getElementById('edVideoUploadStatus').classList.add('d-none');
+            renderAmenityChips();
+            renderPhotoGallery();
+            updateVideoPreviewUi();
+        }
+
+        window.resetEditorForNewRoom = function () {
+            document.getElementById('edExistingSelect').value = '';
+            document.getElementById('edRoomCode').value = '';
+            document.getElementById('edModalTitle').innerHTML = '<i class="bi bi-plus-circle-fill me-2"></i>Đăng Phòng Mới &amp; Video Tour';
+            document.getElementById('edTitle').value = '';
+            document.getElementById('edRoomType').value = 'Studio SmartStay';
+            document.getElementById('edPrice').value = '3800000';
+            document.getElementById('edFloor').value = '3';
+            document.getElementById('edArea').value = '28';
+            document.getElementById('edCapacity').value = '2';
+            document.getElementById('edStatus').value = 'Trống';
+            document.getElementById('edDesc').value = 'Phòng mới nâng cấp chuẩn SmartStay, khóa vân tay IoT, nội thất hiện đại thoáng mát.';
+            document.getElementById('edIsOpen').checked = true;
+            document.getElementById('edIsFeatured').checked = false;
+            edAmenities = ['Khóa vân tay IoT', 'Máy lạnh Inverter', 'Wi-Fi 6 tốc độ cao'];
+            edImages = [];
+            edVideoUrl = '';
+            document.getElementById('edPhotoUploadStatus').classList.add('d-none');
+            document.getElementById('edVideoUploadStatus').classList.add('d-none');
+            renderAmenityChips();
+            renderPhotoGallery();
+            updateVideoPreviewUi();
+        };
+
+        window.onSelectExistingRoomCode = function (code) {
+            if (!code) { resetEditorForNewRoom(); return; }
+            var found = roomListings.find(function (x) { return String(x.kyHieuPhong).toUpperCase() === code.toUpperCase(); });
+            if (found) fillEditorFromRoom(found);
+        };
+
+        window.openRoomEditorModal = function (roomCode) {
+            closeEditorCameraRecorder();
+            populateExistingRoomDropdown();
+            if (roomCode) {
+                var found = roomListings.find(function (x) { return String(x.kyHieuPhong).toUpperCase() === roomCode.toUpperCase(); });
+                fillEditorFromRoom(found || null);
+            } else {
+                resetEditorForNewRoom();
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('roomEditorModal')).show();
+        };
+
+        window.closeRoomEditorModal = function () {
+            closeEditorCameraRecorder();
+            var player = document.getElementById('edVideoPreview');
+            if (player) player.pause();
+            var inst = bootstrap.Modal.getInstance(document.getElementById('roomEditorModal'));
+            if (inst) inst.hide();
+        };
+
+        window.saveRoomListingFromModal = async function (e) {
+            e.preventDefault();
+            if (edIsBusyUploading) return;
+            var code = (document.getElementById('edRoomCode').value || '').trim().toUpperCase();
+            if (!code) return;
+            if (code.indexOf('P.') !== 0) code = 'P.' + code;
+
+            var payload = {
+                kyHieuPhong: code,
+                tieuDe: document.getElementById('edTitle').value.trim(),
+                loaiPhong: document.getElementById('edRoomType').value.trim() || 'Studio SmartStay',
+                soTang: parseInt(document.getElementById('edFloor').value, 10) || 1,
+                dienTich: parseFloat(document.getElementById('edArea').value) || 26,
+                sucChua: parseInt(document.getElementById('edCapacity').value, 10) || 2,
+                giaThue: parseFloat(document.getElementById('edPrice').value) || 3500000,
+                trangThai: document.getElementById('edStatus').value,
+                moTa: document.getElementById('edDesc').value.trim(),
+                tienIchNoiBat: edAmenities,
+                dangMoChoThue: document.getElementById('edIsOpen').checked,
+                laPhongNoiBat: document.getElementById('edIsFeatured').checked,
+                hinhAnhUrls: edImages,
+                videoTourUrl: edVideoUrl || ''
+            };
+
+            var btn = document.getElementById('edSaveSubmitBtn');
+            btn.disabled = true;
+            try {
+                var res = await fetch('/api/phong-cho-thue/cap-nhat-phong', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                var data = await res.json();
+                if (res.ok && data && data.item) {
+                    var idx = roomListings.findIndex(function (x) { return String(x.kyHieuPhong).toUpperCase() === data.item.kyHieuPhong.toUpperCase(); });
+                    if (idx !== -1) roomListings[idx] = data.item;
+                    else roomListings.unshift(data.item);
+
+                    closeRoomEditorModal();
+                    updateKpis();
+                    populateExistingRoomDropdown();
+                    renderRoomListingsGrid();
+                    showPubToast('Đã lưu & đồng bộ Real-time phòng ' + data.item.kyHieuPhong + ' lên toàn hệ thống!');
+                } else {
+                    showPubToast((data && data.message) || 'Lưu phòng thất bại.', true);
+                }
+            } catch (err) {
+                showPubToast('Lỗi kết nối khi lưu phòng lên Supabase.', true);
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.openQuickVideoTour = function (code) {
+            var room = roomListings.find(function (x) { return String(x.kyHieuPhong).toUpperCase() === code.toUpperCase(); });
+            if (!room || !room.videoTourUrl) return;
+            var titleEl = document.getElementById('qvModalTitle');
+            var player = document.getElementById('qvPlayer');
+            titleEl.innerText = 'Video Tour thực tế • ' + room.kyHieuPhong + ' — ' + room.tieuDe;
+            player.src = room.videoTourUrl;
+            player.muted = false;
+            player.volume = 1.0;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('quickVideoTourModal')).show();
+        };
+
+        var qvModalEl = document.getElementById('quickVideoTourModal');
+        if (qvModalEl) {
+            qvModalEl.addEventListener('hidden.bs.modal', function () {
+                var player = document.getElementById('qvPlayer');
+                if (player) { player.pause(); player.removeAttribute('src'); }
+            });
+        }
+
+        // =================== DUYỆT ĐĂNG KÝ PHÒNG ===================
+        window.approveBookingRequest = async function (maPhieu, roomCode) {
+            try {
+                var res = await fetch('/api/phong-cho-thue/dang-ky/' + encodeURIComponent(maPhieu) + '/xu-ly', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approve: true, trangThai: 'DaDuyet', kyHieuPhong: roomCode })
+                });
+                var data = await res.json();
+                if (res.ok && data && data.success) {
+                    showPubToast('Đã duyệt phiếu ' + maPhieu + ' • Phòng ' + data.kyHieuPhong + ' chuyển Đã đặt & tạo HĐ nháp ' + (data.draftContractCode || '') + '!');
+                    await syncAllPublishingData(false);
+                } else {
+                    showPubToast('Không duyệt được phiếu ' + maPhieu, true);
+                }
+            } catch (_) {
+                showPubToast('Lỗi kết nối khi duyệt phiếu ' + maPhieu, true);
+            }
+        };
+
+        window.openRejectBookingModal = function (maPhieu, roomCode) {
+            document.getElementById('rjMaPhieu').value = maPhieu;
+            document.getElementById('rjRoomCode').value = roomCode;
+            document.getElementById('rjModalTitle').innerText = 'Từ chối phiếu ' + maPhieu + ' (' + roomCode + ')';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('rejectBookingModal')).show();
+        };
+
+        window.confirmRejectBooking = async function (e) {
+            e.preventDefault();
+            var maPhieu = document.getElementById('rjMaPhieu').value;
+            var roomCode = document.getElementById('rjRoomCode').value;
+            var reason = document.getElementById('rjReasonInput').value.trim();
+            var inst = bootstrap.Modal.getInstance(document.getElementById('rejectBookingModal'));
+            if (inst) inst.hide();
+
+            try {
+                var res = await fetch('/api/phong-cho-thue/dang-ky/' + encodeURIComponent(maPhieu) + '/xu-ly', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approve: false, trangThai: 'TuChoi', kyHieuPhong: roomCode, lyDoTuChoi: reason })
+                });
+                if (res.ok) {
+                    showPubToast('Đã từ chối phiếu ' + maPhieu + ' và đồng bộ trạng thái tới Cư dân.');
+                    await syncAllPublishingData(false);
+                }
+            } catch (_) {
+                showPubToast('Lỗi kết nối khi từ chối phiếu.', true);
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            syncAllPublishingData(false);
+            window.addEventListener('smartstay:room-listing-updated', function () { syncAllPublishingData(false); });
+            window.addEventListener('smartstay:booking-created', function () { syncAllPublishingData(false); });
+            setInterval(function () {
+                if (document.querySelectorAll('.modal.show').length === 0) {
+                    syncAllPublishingData(false);
+                }
+            }, 12000);
+        });
+    })();
+</script>
+}

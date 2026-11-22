@@ -24,6 +24,7 @@ import '../widgets/call_center_modal.dart';
 // Admin screens
 import 'admin/admin_dashboard_screen.dart';
 import 'admin/admin_room_matrix_screen.dart';
+import 'admin/admin_room_publishing_screen.dart';
 import 'admin/admin_kanban_screen.dart';
 import 'admin/admin_finance_screen.dart';
 import 'admin/admin_iot_screen.dart';
@@ -357,6 +358,12 @@ class _MainLayoutState extends State<MainLayout> {
           screenIndex: 1,
         ),
         _SidebarMenuItem(
+          title: 'Quản Lý Đăng Phòng & Tour',
+          icon: Icons.video_camera_front_rounded,
+          iconColor: Color(0xFF34D399),
+          screenIndex: 10,
+        ),
+        _SidebarMenuItem(
           title: 'Khám Phá & Video Tour Phòng',
           icon: Icons.travel_explore_rounded,
           iconColor: Color(0xFF818CF8),
@@ -503,6 +510,9 @@ class _MainLayoutState extends State<MainLayout> {
 
   Widget _buildDarkSidebar(BuildContext context, AuthProvider auth, int safeIndex, {bool isDrawer = false}) {
     final items = _getSidebarItems(auth.isAdmin);
+    final pendingRegCount = auth.isAdmin
+        ? context.watch<RoomDiscoveryProvider>().pendingRegistrationsCount
+        : 0;
     final sectionTitle = auth.isAdmin
         ? 'BAN QUẢN LÝ & KỸ THUẬT'
         : 'CỔNG CƯ DÂN (${auth.user?.effectiveRoomCode ?? "P.305"})';
@@ -640,6 +650,27 @@ class _MainLayoutState extends State<MainLayout> {
                                   ),
                                 ),
                               ),
+                              if (auth.isAdmin &&
+                                  item.screenIndex == 10 &&
+                                  pendingRegCount > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: SmartStayColors.danger,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    '$pendingRegCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -931,6 +962,7 @@ class _MainLayoutState extends State<MainLayout> {
         AdminSystemConfigScreen(),
         AiChatScreen(),
         RoomDiscoveryScreen(),
+        AdminRoomPublishingScreen(),
       ];
       navItems = const [
         BottomNavigationBarItem(
@@ -982,6 +1014,11 @@ class _MainLayoutState extends State<MainLayout> {
           icon: Icon(Icons.travel_explore_outlined),
           activeIcon: Icon(Icons.travel_explore_rounded),
           label: 'Khám phá',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.video_camera_front_outlined),
+          activeIcon: Icon(Icons.video_camera_front_rounded),
+          label: 'Đăng phòng',
         ),
       ];
     } else {
@@ -1036,6 +1073,11 @@ class _MainLayoutState extends State<MainLayout> {
           activeIcon: Icon(Icons.travel_explore_rounded),
           label: 'Khám phá',
         ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.video_camera_front_outlined),
+          activeIcon: Icon(Icons.video_camera_front_rounded),
+          label: 'Đăng phòng',
+        ),
       ];
     }
 
@@ -1043,7 +1085,7 @@ class _MainLayoutState extends State<MainLayout> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
 
-    final List<int> mobileScreenMap = auth.isAdmin ? const [0, 1, 2, 9] : const [0, 7, 1, 2];
+    final List<int> mobileScreenMap = auth.isAdmin ? const [0, 1, 10, 2] : const [0, 7, 1, 2];
     final List<BottomNavigationBarItem> mobileNavItems = auth.isAdmin
         ? const [
             BottomNavigationBarItem(
@@ -1057,14 +1099,14 @@ class _MainLayoutState extends State<MainLayout> {
               label: 'Phòng',
             ),
             BottomNavigationBarItem(
+              icon: Icon(Icons.video_camera_front_outlined),
+              activeIcon: Icon(Icons.video_camera_front_rounded),
+              label: 'Đăng phòng',
+            ),
+            BottomNavigationBarItem(
               icon: Icon(Icons.build_circle_outlined),
               activeIcon: Icon(Icons.build_circle_rounded),
               label: 'Kanban',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.travel_explore_outlined),
-              activeIcon: Icon(Icons.travel_explore_rounded),
-              label: 'Khám phá',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.menu_open_rounded),

@@ -570,6 +570,94 @@
             70% { box-shadow: 0 0 0 22px rgba(59, 130, 246, 0); }
             100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
         }
+
+        /* ===== SmartStay Light / Dark Mode Support ===== */
+        body.ss-dark-mode {
+            --body-bg: #0B1120;
+            --card-border: #1E293B;
+            background-color: #0B1120 !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .topbar {
+            background: #0F172A !important;
+            border-bottom-color: #1E293B !important;
+        }
+        body.ss-dark-mode .page-title-box h5,
+        body.ss-dark-mode .text-slate-900,
+        body.ss-dark-mode .text-slate-800,
+        body.ss-dark-mode .text-dark {
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .text-muted,
+        body.ss-dark-mode .text-secondary,
+        body.ss-dark-mode .text-slate-700 {
+            color: #94A3B8 !important;
+        }
+        body.ss-dark-mode .card-custom,
+        body.ss-dark-mode .card,
+        body.ss-dark-mode .modal-content,
+        body.ss-dark-mode .dropdown-menu {
+            background-color: #111827 !important;
+            border-color: #1E293B !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .bg-light,
+        body.ss-dark-mode .bg-white,
+        body.ss-dark-mode .user-pill,
+        body.ss-dark-mode .menu-toggle {
+            background-color: #1E293B !important;
+            border-color: #334155 !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .form-control,
+        body.ss-dark-mode .form-select,
+        body.ss-dark-mode .input-group-text {
+            background-color: #0F172A !important;
+            border-color: #334155 !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .form-control::placeholder {
+            color: #64748B !important;
+        }
+        body.ss-dark-mode .table {
+            --bs-table-bg: #111827;
+            --bs-table-color: #E2E8F0;
+            --bs-table-border-color: #1E293B;
+            --bs-table-hover-bg: #1E293B;
+            color: #E2E8F0 !important;
+        }
+        body.ss-dark-mode .table thead th,
+        body.ss-dark-mode .table-light {
+            background-color: #0F172A !important;
+            color: #CBD5E1 !important;
+            border-color: #1E293B !important;
+        }
+        body.ss-dark-mode .border,
+        body.ss-dark-mode .border-top,
+        body.ss-dark-mode .border-bottom {
+            border-color: #1E293B !important;
+        }
+        body.ss-dark-mode .nav-tabs .nav-link.active,
+        body.ss-dark-mode .nav-pills .nav-link:not(.active) {
+            background-color: #1E293B;
+            color: #E2E8F0;
+            border-color: #334155;
+        }
+        body.ss-dark-mode .ss-ai-chat-popup,
+        body.ss-dark-mode .ss-ai-chips-bar,
+        body.ss-dark-mode .ss-ai-input-bar {
+            background-color: #111827 !important;
+            border-color: #334155 !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .ss-ai-popup-messages {
+            background-color: #0B1120 !important;
+        }
+        body.ss-dark-mode .ss-ai-msg-row.bot .ss-ai-msg-bubble {
+            background-color: #1E293B !important;
+            border-color: #334155 !important;
+            color: #F8FAFC !important;
+        }
     </style>
 </head>
 <body>
@@ -593,8 +681,13 @@
                 <a href="/" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")">
                     <i class="bi bi-grid-1x2-fill"></i> Dashboard Tổng quan
                 </a>
-                <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")">
+                <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")">
                     <i class="bi bi-diagram-3-fill"></i> Sơ đồ phòng (Matrix)
+                </a>
+                <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "QuanLyDangPhong" ? "active" : "")">
+                    <i class="bi bi-camera-reels-fill"></i>
+                    <span class="flex-grow-1">Quản Lý Đăng Phòng &amp; Tour</span>
+                    <span id="ssSidebarPendingBookingBadge" class="badge rounded-pill bg-danger d-none" style="font-size: 10px;">0</span>
                 </a>
                 <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")">
                     <i class="bi bi-kanban-fill"></i> Sự cố Kanban
@@ -681,6 +774,10 @@
                 <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill d-none d-md-inline-block">
                     <i class="bi bi-database-check me-1"></i> SQL Server: SmartStayDB
                 </span>
+
+                <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 36px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối (Light/Dark Mode)">
+                    <i id="ssThemeToggleIcon" class="bi bi-moon-stars-fill"></i>
+                </button>
 
                 <button type="button" id="ssTopbarCallBtn" class="btn btn-sm btn-primary rounded-pill px-2 px-sm-3 py-1 d-inline-flex align-items-center gap-1" style="min-height: 36px;" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal()" title="Gọi Thoại & Video Call trực tiếp giữa Người dùng, Quản lý & Admin">
                     <i class="bi bi-camera-video-fill"></i>
@@ -1668,6 +1765,47 @@
                     beginCall(false);
                 }
             };
+        })();
+
+        // Light/Dark Mode + Đồng bộ badge số phiếu đăng ký phòng chờ duyệt trên Sidebar
+        (function () {
+            var themeBtn = document.getElementById('ssThemeToggleBtn');
+            var themeIcon = document.getElementById('ssThemeToggleIcon');
+            function applyTheme(dark) {
+                document.body.classList.toggle('ss-dark-mode', !!dark);
+                if (themeIcon) {
+                    themeIcon.className = dark ? 'bi bi-sun-fill text-warning' : 'bi bi-moon-stars-fill';
+                }
+            }
+            var savedDark = false;
+            try { savedDark = localStorage.getItem('smartstay_web_theme') === 'dark'; } catch (_) { }
+            applyTheme(savedDark);
+
+            if (themeBtn) {
+                themeBtn.addEventListener('click', function () {
+                    var next = !document.body.classList.contains('ss-dark-mode');
+                    applyTheme(next);
+                    try { localStorage.setItem('smartstay_web_theme', next ? 'dark' : 'light'); } catch (_) { }
+                });
+            }
+
+            var sidebarBadge = document.getElementById('ssSidebarPendingBookingBadge');
+            if (sidebarBadge) {
+                window.refreshSmartStayPendingBookingBadge = function () {
+                    fetch('/api/phong-cho-thue/dang-ky?trangThai=ChoDuyet')
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (data) {
+                            if (!data || !Array.isArray(data.items)) return;
+                            var cnt = data.items.length;
+                            sidebarBadge.innerText = String(cnt);
+                            sidebarBadge.classList.toggle('d-none', cnt <= 0);
+                        })
+                        .catch(function () { });
+                };
+                window.refreshSmartStayPendingBookingBadge();
+                window.addEventListener('smartstay:booking-created', window.refreshSmartStayPendingBookingBadge);
+                window.addEventListener('smartstay:room-listing-updated', window.refreshSmartStayPendingBookingBadge);
+            }
         })();
     </script>
     @await RenderSectionAsync("Scripts", required: false)

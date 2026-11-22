@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 // Conditional-import web transport uses dart:html until migrated to package:web, plus dart:js_interop for WASM-safe JS bridges.
 // ignore: deprecated_member_use, avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -127,6 +128,75 @@ Future<PickedImageFile?> pickMediaFile({
 }
 
 Future<PickedImageFile?> pickImageFile() => pickMediaFile(acceptVideo: false);
+
+Future<List<PickedImageFile>> pickMultipleImageFiles() async {
+  final input = html.FileUploadInputElement()
+    ..accept = 'image/png,image/jpeg,image/webp,image/gif'
+    ..multiple = true;
+  input.click();
+  await input.onChange.first;
+  final files = input.files;
+  if (files == null || files.isEmpty) return [];
+
+  final results = <PickedImageFile>[];
+  for (final file in files) {
+    final mime = file.type.isNotEmpty ? file.type : 'image/jpeg';
+    final completer = Completer<PickedImageFile?>();
+    final reader = html.FileReader();
+    reader.onLoadEnd.listen((_) {
+      if (!completer.isCompleted) {
+        final result = reader.result;
+        completer.complete(
+          result is String
+              ? PickedImageFile(
+                  fileName: file.name,
+                  dataUrl: result,
+                  mimeType: mime,
+                )
+              : null,
+        );
+      }
+    });
+    reader.onError.listen((_) {
+      if (!completer.isCompleted) completer.complete(null);
+    });
+    reader.readAsDataUrl(file);
+    final picked = await completer.future;
+    if (picked != null) results.add(picked);
+  }
+  return results;
+}
+
+Future<PickedImageFile?> recordVideoFromCamera() async {
+  try {
+    final cap = _windowGlobalObj('SmartStayMediaCapture');
+    if (cap != null) {
+      final promise = cap.callMethod<JSPromise<JSAny?>>('recordVideoWithOverlay'.toJS);
+      final dartRes = (await promise.toDart)?.dartify();
+      if (dartRes is Map) {
+        final map = Map<String, dynamic>.from(dartRes);
+        final fileName = (map['fileName'] ?? 'video_tour.webm').toString();
+        final mimeType = (map['mimeType'] ?? 'video/webm').toString();
+        final dataUrl = (map['dataUrl'] ?? '').toString();
+        final b64 = (map['base64'] ?? '').toString();
+        Uint8List? bytes;
+        if (b64.isNotEmpty) {
+          try {
+            bytes = base64Decode(b64);
+          } catch (_) {}
+        }
+        return PickedImageFile(
+          fileName: fileName,
+          dataUrl: dataUrl,
+          bytes: bytes,
+          mimeType: mimeType,
+        );
+      }
+      return null;
+    }
+  } catch (_) {}
+  return pickMediaFile(acceptVideo: true, useCamera: true);
+}
 
 Future<String?> pickImageDataUrl() async => (await pickImageFile())?.dataUrl;
 

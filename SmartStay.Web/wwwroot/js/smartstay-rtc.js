@@ -242,11 +242,17 @@
             conn.on('RoomListingUpdated', function (evt) {
                 var msg = (evt && (evt.message || evt.Message)) || 'Thông tin phòng vừa được cập nhật Real-time';
                 showSmartStayWebToast('🔄 ' + msg);
+                try {
+                    global.dispatchEvent(new CustomEvent('smartstay:room-listing-updated', { detail: evt || {} }));
+                } catch (_) { }
             });
             conn.on('BookingRequestCreated', function (reg) {
                 var code = (reg && (reg.kyHieuPhong || reg.KyHieuPhong)) || '';
                 var name = (reg && (reg.hoTen || reg.HoTen)) || 'Cư dân';
                 showSmartStayWebToast('📋 Yêu cầu đăng ký phòng ' + code + ' mới từ ' + name);
+                try {
+                    global.dispatchEvent(new CustomEvent('smartstay:booking-created', { detail: reg || {} }));
+                } catch (_) { }
             });
             conn.onreconnected(function () {
                 conn.invoke(

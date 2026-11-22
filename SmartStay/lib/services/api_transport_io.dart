@@ -85,6 +85,37 @@ Future<PickedImageFile?> pickMediaFile({
 
 Future<PickedImageFile?> pickImageFile() => pickMediaFile(acceptVideo: false);
 
+Future<List<PickedImageFile>> pickMultipleImageFiles() async {
+  try {
+    final picker = ImagePicker();
+    final files = await picker.pickMultiImage(
+      imageQuality: 85,
+      maxWidth: 1600,
+    );
+    final results = <PickedImageFile>[];
+    for (final file in files) {
+      final bytes = await file.readAsBytes();
+      final lowerName = file.name.toLowerCase();
+      final mime = lowerName.endsWith('.png') ? 'image/png' : 'image/jpeg';
+      results.add(
+        PickedImageFile(
+          fileName: file.name,
+          dataUrl: 'data:$mime;base64,${base64Encode(bytes)}',
+          bytes: bytes,
+          mimeType: mime,
+        ),
+      );
+    }
+    return results;
+  } catch (_) {
+    final single = await pickMediaFile(acceptVideo: false);
+    return single != null ? [single] : [];
+  }
+}
+
+Future<PickedImageFile?> recordVideoFromCamera() =>
+    pickMediaFile(acceptVideo: true, useCamera: true);
+
 Future<String?> pickImageDataUrl() async => (await pickImageFile())?.dataUrl;
 
 void writeLocalStorage(String key, String value) {

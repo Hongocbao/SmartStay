@@ -1001,29 +1001,17 @@ public class SyncApiController : ControllerBase
         return Ok(new { success = true, maChia, moiNguoi = perMember });
     }
 
-    [AllowAnonymous]
-    [HttpPost("upload-media")]
-    [RequestSizeLimit(52_428_800)]
-    public async Task<IActionResult> UploadMediaToSupabase([FromBody] UploadMediaSyncDto req)
+    internal static async Task<(string PublicUrl, string Storage, string FileId)> PersistAndUploadMediaAsync(
+        SmartStayDbContext db,
+        IConfiguration config,
+        HttpRequest request,
+        byte[] bytes,
+        string? rawFileName,
+        string mimeType,
+        string? rawFolder)
     {
-        if (string.IsNullOrWhiteSpace(req.Base64Data))
-            return BadRequest(new { success = false, message = "Thiếu dữ liệu media." });
-
-        var raw = req.Base64Data.Trim();
-        var mimeType = string.IsNullOrWhiteSpace(req.ContentType) ? "video/mp4" : req.ContentType.Trim();
-        var dataMatch = Regex.Match(raw, @"^data:([^;]+);base64,(.+)$", RegexOptions.Singleline);
-        if (dataMatch.Success)
-        {
-            mimeType = dataMatch.Groups[1].Value;
-            raw = dataMatch.Groups[2].Value;
-        }
-
-        byte[] bytes;
-        try { bytes = Convert.FromBase64String(raw); }
-        catch { return BadRequest(new { success = false, message = "Dữ liệu Base64 không hợp lệ." }); }
-
-        var safeName = Regex.Replace(req.FileName ?? "video.mp4", @"[^a-zA-Z0-9._-]", "_");
-        var folder = string.IsNullOrWhiteSpace(req.Folder) ? "marketplace" : Regex.Replace(req.Folder, @"[^a-zA-Z0-9_-]", "");
+        var safeName = Regex.Replace(string.IsNullOrWhiteSpace(rawFileName) ? "media.bin" : rawFileName, @"[^a-zA-Z0-9._-]", "_");
+        var folder = string.IsNullOrWhiteSpace(rawFolder) ? "marketplace" : Regex.Replace(rawFolder, @"[^a-zA-Z0-9_-]", "");
         var fileId = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{safeName}";
         var objectPath = $"{folder}/{fileId}";
 
@@ -1031,9 +1019,9 @@ public class SyncApiController : ControllerBase
         _uploadedMediaBlobs[fileId] = (bytes, mimeType);
         try
         {
-            if (_db.Database.IsNpgsql())
+            if (db.Database.IsNpgsql())
             {
-                var conn = _db.Database.GetDbConnection();
+                var conn = db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
                 using (var cmdCreate = conn.CreateCommand())
                 {
@@ -1062,10 +1050,10 @@ public class SyncApiController : ControllerBase
         catch { }
 
         // 2. Thử đẩy lên Supabase Storage bucket `smartstay-media`
-        var supabaseUrl = (_config["Supabase:Url"] ?? Environment.GetEnvironmentVariable("SUPABASE_URL") ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
-        var supabaseKey = _config["Supabase:ServiceRoleKey"]
+        var supabaseUrl = (config["Supabase:Url"] ?? Environment.GetEnvironmentVariable("SUPABASE_URL") ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
+        var supabaseKey = config["Supabase:ServiceRoleKey"]
                           ?? Environment.GetEnvironmentVariable("SUPABASE_SERVICE_ROLE_KEY")
-                          ?? _config["Supabase:AnonKey"]
+                          ?? config["Supabase:AnonKey"]
                           ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
                           ?? "sb_publishable_GYfWQ4xJCkpgxjI2XBNVmg_6eWoUWP7";
 
@@ -1083,16 +1071,49 @@ public class SyncApiController : ControllerBase
             if (resp.IsSuccessStatusCode)
             {
                 var publicUrl = $"{supabaseUrl}/storage/v1/object/public/smartstay-media/{objectPath}";
-                return Ok(new { success = true, publicUrl, storage = "supabase-storage" });
+                return (publicUrl, "supabase-storage", fileId);
             }
         }
         catch { }
 
         // 3. Fallback URL phát trực tiếp từ cổng Media Streaming của SmartStay (hỗ trợ HTTP 206 Byte-Range cho HTML5 Video & Android)
-        var host = Request.Host.Value;
-        var scheme = host.Contains("onrender.com", StringComparison.OrdinalIgnoreCase) ? "https" : Request.Scheme;
+        var host = request.Host.Value;
+        var scheme = host.Contains("onrender.com", StringComparison.OrdinalIgnoreCase) ? "https" : request.Scheme;
         var fallbackPublicUrl = $"{scheme}://{host}/api/sync/media/{Uri.EscapeDataString(fileId)}";
-        return Ok(new { success = true, publicUrl = fallbackPublicUrl, storage = "smartstay-db-stream" });
+        return (fallbackPublicUrl, "smartstay-db-stream", fileId);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("upload-media")]
+    [RequestSizeLimit(52_428_800)]
+    public async Task<IActionResult> UploadMediaToSupabase([FromBody] UploadMediaSyncDto req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Base64Data))
+            return BadRequest(new { success = false, message = "Thiếu dữ liệu media." });
+
+        var raw = req.Base64Data.Trim();
+        var mimeType = string.IsNullOrWhiteSpace(req.ContentType) ? "video/mp4" : req.ContentType.Trim();
+        var dataMatch = Regex.Match(raw, @"^data:([^;]+);base64,(.+)$", RegexOptions.Singleline);
+        if (dataMatch.Success)
+        {
+            mimeType = dataMatch.Groups[1].Value;
+            raw = dataMatch.Groups[2].Value;
+        }
+
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(raw); }
+        catch { return BadRequest(new { success = false, message = "Dữ liệu Base64 không hợp lệ." }); }
+
+        var (publicUrl, storage, _) = await PersistAndUploadMediaAsync(
+            _db,
+            _config,
+            Request,
+            bytes,
+            req.FileName ?? "video.mp4",
+            mimeType,
+            req.Folder ?? "marketplace");
+
+        return Ok(new { success = true, publicUrl, storage });
     }
 
     [AllowAnonymous]

@@ -19,16 +19,35 @@ public class RoomDiscoveryApiController : ControllerBase
 {
     private readonly SmartStayDbContext _db;
     private readonly IHubContext<SmartStayHub> _hubContext;
+    private readonly IConfiguration _config;
 
+    private static volatile bool _ensuredFeaturedCol;
     private static long _eventSeq = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static readonly ConcurrentQueue<RoomDiscoveryEventDto> _recentEvents = new();
     private static readonly ConcurrentDictionary<string, RoomListingDto> _liveListings = InitDefaultListings();
     private static readonly ConcurrentDictionary<string, RoomRegistrationDto> _liveRegistrations = new(StringComparer.OrdinalIgnoreCase);
 
-    public RoomDiscoveryApiController(SmartStayDbContext db, IHubContext<SmartStayHub> hubContext)
+    public RoomDiscoveryApiController(SmartStayDbContext db, IHubContext<SmartStayHub> hubContext, IConfiguration config)
     {
         _db = db;
         _hubContext = hubContext;
+        _config = config;
+    }
+
+    private static async Task EnsureFeaturedColumnAsync(IDbConnection conn)
+    {
+        if (_ensuredFeaturedCol) return;
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"ALTER TABLE IF EXISTS ""Phong"" ADD COLUMN IF NOT EXISTS ""LaPhongNoiBat"" BOOLEAN NOT NULL DEFAULT FALSE;";
+            if (cmd is System.Data.Common.DbCommand dbCmd)
+                await dbCmd.ExecuteNonQueryAsync();
+            else
+                cmd.ExecuteNonQuery();
+            _ensuredFeaturedCol = true;
+        }
+        catch { }
     }
 
     private static void AddParam(IDbCommand cmd, string name, object? value)
@@ -66,7 +85,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 MaPhong = 102, KyHieuPhong = "P.102", TieuDe = "Studio Deluxe Tầng 1 • Ban công xanh thoáng mát",
                 LoaiPhong = "Studio Deluxe", SoTang = 1, DienTich = 32.5m, SucChua = 2, GiaThue = 4500000,
-                TrangThai = "Trống", DangMoChoThue = true, LuotXem = 148, DiemDanhGia = 4.9,
+                TrangThai = "Trống", DangMoChoThue = true, LaPhongNoiBat = true, LuotXem = 148, DiemDanhGia = 4.9,
                 MoTa = "Căn hộ Studio 32.5m² full nội thất gỗ sáng, cửa kính lớn đón gió tự nhiên, bếp riêng khép kín và khóa thông minh vân tay IoT.",
                 TienIchNoiBat = new() { "Khóa vân tay IoT", "Máy lạnh Inverter", "Ban công riêng", "Kệ bếp & Tủ lạnh", "Wi-Fi 6" },
                 HinhAnhUrls = new()
@@ -82,7 +101,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 MaPhong = 203, KyHieuPhong = "P.203", TieuDe = "Co-Living Đơn Tầng 2 • Góc làm việc tràn ngập ánh sáng",
                 LoaiPhong = "Co-Living Đơn", SoTang = 2, DienTich = 24.0m, SucChua = 1, GiaThue = 3200000,
-                TrangThai = "Trống", DangMoChoThue = true, LuotXem = 112, DiemDanhGia = 4.8,
+                TrangThai = "Trống", DangMoChoThue = true, LaPhongNoiBat = false, LuotXem = 112, DiemDanhGia = 4.8,
                 MoTa = "Thiết kế tối giản chuẩn sinh viên/kỹ sư trẻ, có sẵn bàn học rộng, tủ quần áo âm tường và đồng hồ điện nước thông minh theo dõi qua App.",
                 TienIchNoiBat = new() { "Bàn học rộng", "Khóa vân tay IoT", "Máy lạnh Inverter", "Wi-Fi 6", "Hầm giữ xe 24/7" },
                 HinhAnhUrls = new()
@@ -97,7 +116,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 MaPhong = 302, KyHieuPhong = "P.302", TieuDe = "Co-Living Ban Công Tầng 3 • View thành phố cực thoáng",
                 LoaiPhong = "Co-Living Đơn", SoTang = 3, DienTich = 26.0m, SucChua = 2, GiaThue = 3500000,
-                TrangThai = "Trống", DangMoChoThue = true, LuotXem = 196, DiemDanhGia = 5.0,
+                TrangThai = "Trống", DangMoChoThue = true, LaPhongNoiBat = true, LuotXem = 196, DiemDanhGia = 5.0,
                 MoTa = "Phòng được quan tâm nhiều nhất tuần này! Tầng trung yên tĩnh, cửa sổ lớn hai mặt thoáng, máy giặt dùng chung miễn phí cuối hành lang.",
                 TienIchNoiBat = new() { "View thành phố", "Ban công riêng", "Khóa vân tay IoT", "Máy lạnh Inverter", "Giặt sấy miễn phí" },
                 HinhAnhUrls = new()
@@ -112,7 +131,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 MaPhong = 402, KyHieuPhong = "P.402", TieuDe = "Studio Ban Công Tầng 4 • Không gian yên tĩnh làm việc",
                 LoaiPhong = "Studio Ban công", SoTang = 4, DienTich = 28.0m, SucChua = 2, GiaThue = 3900000,
-                TrangThai = "Trống", DangMoChoThue = true, LuotXem = 89, DiemDanhGia = 4.9,
+                TrangThai = "Trống", DangMoChoThue = true, LaPhongNoiBat = false, LuotXem = 89, DiemDanhGia = 4.9,
                 MoTa = "Trang bị rèm cản sáng 2 lớp, đệm cao su non, nhà vệ sinh kính cường lực tách khu khô-ướt sạch sẽ.",
                 TienIchNoiBat = new() { "Rèm cản sáng", "Ban công thoáng", "Khóa vân tay IoT", "Nóng lạnh năng lượng" },
                 HinhAnhUrls = new()
@@ -127,7 +146,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 MaPhong = 501, KyHieuPhong = "P.501", TieuDe = "Sky View Penthouse Tầng 5 • Sân thượng BBQ riêng",
                 LoaiPhong = "Sky View Penthouse", SoTang = 5, DienTich = 45.0m, SucChua = 3, GiaThue = 6200000,
-                TrangThai = "Trống", DangMoChoThue = true, LuotXem = 234, DiemDanhGia = 5.0,
+                TrangThai = "Trống", DangMoChoThue = true, LaPhongNoiBat = true, LuotXem = 234, DiemDanhGia = 5.0,
                 MoTa = "Căn hộ áp mái cao cấp nhất SmartStay với ban công sân vườn 10m², sofa tiếp khách, tivi 4K và tủ bếp chữ L hiện đại.",
                 TienIchNoiBat = new() { "Sân thượng BBQ", "Smart TV 4K", "Khóa vân tay IoT", "Bếp từ đôi", "Sofa tiếp khách" },
                 HinhAnhUrls = new()
@@ -184,6 +203,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
 
                 var mediaByRoomId = new Dictionary<int, (List<string> Images, string? Video)>();
                 using (var cmdMedia = conn.CreateCommand())
@@ -219,6 +239,7 @@ public class RoomDiscoveryApiController : ControllerBase
                                p.""GiaThue"", p.""TrangThai"", p.""MoTa"",
                                lp.""TenLoaiPhong"",
                                p.""TieuDeChoThue"", p.""TienIchNoiBat"", p.""DangMoChoThue"",
+                               COALESCE(p.""LaPhongNoiBat"", FALSE),
                                p.""LuotXem"", p.""DiemDanhGia"", p.""CapNhatLuc""
                         FROM ""Phong"" p
                         LEFT JOIN ""LoaiPhong"" lp ON lp.""MaLoaiPhong"" = p.""MaLoaiPhong""
@@ -238,9 +259,10 @@ public class RoomDiscoveryApiController : ControllerBase
                         var title = r.IsDBNull(9) ? $"Căn hộ {code} • {roomType}" : r.GetString(9);
                         var amenitiesRaw = r.IsDBNull(10) ? null : r.GetString(10);
                         var isOpen = !r.IsDBNull(11) && r.GetBoolean(11);
-                        var views = r.IsDBNull(12) ? 28 : r.GetInt32(12);
-                        var rating = r.IsDBNull(13) ? 4.8 : r.GetDouble(13);
-                        var updatedAt = r.IsDBNull(14) ? DateTime.UtcNow : r.GetDateTime(14);
+                        var isFeatured = !r.IsDBNull(12) && r.GetBoolean(12);
+                        var views = r.IsDBNull(13) ? 28 : r.GetInt32(13);
+                        var rating = r.IsDBNull(14) ? 4.8 : r.GetDouble(14);
+                        var updatedAt = r.IsDBNull(15) ? DateTime.UtcNow : r.GetDateTime(15);
 
                         var hasMedia = mediaByRoomId.TryGetValue(maPhong, out var mediaBucket);
                         var images = hasMedia && mediaBucket.Images.Count > 0
@@ -266,12 +288,14 @@ public class RoomDiscoveryApiController : ControllerBase
                             MoTa = string.IsNullOrWhiteSpace(desc) ? "Phòng thiết kế hiện đại chuẩn SmartStay, đầy đủ tiện nghi & an ninh khóa vân tay IoT." : desc,
                             TienIchNoiBat = ParseAmenities(amenitiesRaw),
                             DangMoChoThue = isOpen,
+                            LaPhongNoiBat = isFeatured,
                             LuotXem = views,
                             DiemDanhGia = rating,
                             HinhAnhUrls = images,
                             VideoTourUrl = videoUrl,
                             CapNhatLuc = updatedAt
                         };
+                        _liveListings[code] = merged[code];
                     }
                 }
             }
@@ -335,6 +359,7 @@ public class RoomDiscoveryApiController : ControllerBase
             ? (string.IsNullOrWhiteSpace(req.VideoTourUrl) ? null : NormalizeVideoUrl(req.VideoTourUrl))
             : existing?.VideoTourUrl;
         var isOpen = req.DangMoChoThue ?? (existing?.DangMoChoThue ?? true);
+        var isFeatured = req.LaPhongNoiBat ?? (existing?.LaPhongNoiBat ?? false);
 
         int resolvedRoomId = req.MaPhong > 0 ? req.MaPhong : (existing?.MaPhong ?? 0);
 
@@ -344,6 +369,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
 
                 // 1. Tìm hoặc thêm mới vào bảng "Phong"
                 using (var cmdFind = conn.CreateCommand())
@@ -362,36 +388,40 @@ public class RoomDiscoveryApiController : ControllerBase
                     using var cmdUpd = conn.CreateCommand();
                     cmdUpd.CommandText = @"
                         UPDATE ""Phong""
-                        SET ""GiaThue"" = @p1,
-                            ""DienTich"" = @p2,
-                            ""SucChua"" = @p3,
-                            ""TrangThai"" = @p4,
-                            ""MoTa"" = @p5,
-                            ""TieuDeChoThue"" = @p6,
-                            ""TienIchNoiBat"" = @p7,
-                            ""DangMoChoThue"" = @p8,
+                        SET ""SoTang"" = @p1,
+                            ""GiaThue"" = @p2,
+                            ""DienTich"" = @p3,
+                            ""SucChua"" = @p4,
+                            ""TrangThai"" = @p5,
+                            ""MoTa"" = @p6,
+                            ""TieuDeChoThue"" = @p7,
+                            ""TienIchNoiBat"" = @p8,
+                            ""DangMoChoThue"" = @p9,
+                            ""LaPhongNoiBat"" = @p10,
                             ""CapNhatLuc"" = NOW()
                         WHERE ""MaPhong"" = @p0";
                     AddParam(cmdUpd, "@p0", resolvedRoomId);
-                    AddParam(cmdUpd, "@p1", effectivePrice);
-                    AddParam(cmdUpd, "@p2", effectiveArea);
-                    AddParam(cmdUpd, "@p3", effectiveCap);
-                    AddParam(cmdUpd, "@p4", effectiveStatus);
-                    AddParam(cmdUpd, "@p5", effectiveDesc);
-                    AddParam(cmdUpd, "@p6", effectiveTitle);
-                    AddParam(cmdUpd, "@p7", string.Join(",", effectiveAmenities));
-                    AddParam(cmdUpd, "@p8", isOpen);
+                    AddParam(cmdUpd, "@p1", effectiveFloor);
+                    AddParam(cmdUpd, "@p2", effectivePrice);
+                    AddParam(cmdUpd, "@p3", effectiveArea);
+                    AddParam(cmdUpd, "@p4", effectiveCap);
+                    AddParam(cmdUpd, "@p5", effectiveStatus);
+                    AddParam(cmdUpd, "@p6", effectiveDesc);
+                    AddParam(cmdUpd, "@p7", effectiveTitle);
+                    AddParam(cmdUpd, "@p8", string.Join(",", effectiveAmenities));
+                    AddParam(cmdUpd, "@p9", isOpen);
+                    AddParam(cmdUpd, "@p10", isFeatured);
                     await cmdUpd.ExecuteNonQueryAsync();
                 }
                 else
                 {
                     using var cmdIns = conn.CreateCommand();
                     cmdIns.CommandText = @"
-                        INSERT INTO ""Phong"" (""MaToaNha"", ""MaLoaiPhong"", ""KyHieuPhong"", ""SoTang"", ""DienTich"", ""SucChua"", ""GiaThue"", ""TrangThai"", ""MoTa"", ""TieuDeChoThue"", ""TienIchNoiBat"", ""DangMoChoThue"", ""LuotXem"", ""DiemDanhGia"", ""CapNhatLuc"")
+                        INSERT INTO ""Phong"" (""MaToaNha"", ""MaLoaiPhong"", ""KyHieuPhong"", ""SoTang"", ""DienTich"", ""SucChua"", ""GiaThue"", ""TrangThai"", ""MoTa"", ""TieuDeChoThue"", ""TienIchNoiBat"", ""DangMoChoThue"", ""LaPhongNoiBat"", ""LuotXem"", ""DiemDanhGia"", ""CapNhatLuc"")
                         VALUES (
                             COALESCE((SELECT ""MaToaNha"" FROM ""ToaNha"" ORDER BY ""MaToaNha"" LIMIT 1), 1),
                             COALESCE((SELECT ""MaLoaiPhong"" FROM ""LoaiPhong"" ORDER BY ""MaLoaiPhong"" LIMIT 1), 1),
-                            @p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, 15, 4.9, NOW()
+                            @p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, 15, 4.9, NOW()
                         )
                         RETURNING ""MaPhong""";
                     AddParam(cmdIns, "@p0", code);
@@ -404,6 +434,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     AddParam(cmdIns, "@p7", effectiveTitle);
                     AddParam(cmdIns, "@p8", string.Join(",", effectiveAmenities));
                     AddParam(cmdIns, "@p9", isOpen);
+                    AddParam(cmdIns, "@p10", isFeatured);
                     var insertedId = await cmdIns.ExecuteScalarAsync();
                     if (insertedId != null && insertedId != DBNull.Value)
                     {
@@ -466,6 +497,7 @@ public class RoomDiscoveryApiController : ControllerBase
             MoTa = effectiveDesc,
             TienIchNoiBat = effectiveAmenities,
             DangMoChoThue = isOpen,
+            LaPhongNoiBat = isFeatured,
             LuotXem = existing?.LuotXem ?? 25,
             DiemDanhGia = existing?.DiemDanhGia ?? 4.9,
             HinhAnhUrls = effectiveImages,
@@ -486,6 +518,9 @@ public class RoomDiscoveryApiController : ControllerBase
                 RentPrice = effectivePrice,
                 Status = effectiveStatus,
                 Title = effectiveTitle,
+                IsOpenForRent = isOpen,
+                IsFeatured = isFeatured,
+                VideoTourUrl = effectiveVideo,
                 Message = toastMsg,
                 Seq = evt.Seq,
                 UpdatedAt = evt.UpdatedAt
@@ -500,6 +535,141 @@ public class RoomDiscoveryApiController : ControllerBase
         catch { }
 
         return Ok(new { success = true, item = saved, realtimeEvent = evt });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("chuyen-trang-thai-nhanh")]
+    public async Task<IActionResult> ChuyenTrangThaiNhanh([FromBody] QuickToggleRoomListingDto req)
+    {
+        if (string.IsNullOrWhiteSpace(req.KyHieuPhong))
+            return BadRequest(new { success = false, message = "Thiếu mã phòng (KyHieuPhong)." });
+
+        var code = req.KyHieuPhong.Trim().ToUpperInvariant();
+        if (!code.StartsWith("P.")) code = "P." + code;
+
+        var existing = _liveListings.TryGetValue(code, out var cur) ? cur : null;
+        var nextOpen = req.DangMoChoThue ?? (existing?.DangMoChoThue ?? true);
+        var nextFeatured = req.LaPhongNoiBat ?? (existing?.LaPhongNoiBat ?? false);
+        var nextStatus = existing?.TrangThai ?? "Trống";
+        if (req.DangMoChoThue == true && !string.Equals(nextStatus, "Trống", StringComparison.OrdinalIgnoreCase))
+        {
+            nextStatus = "Trống";
+        }
+
+        try
+        {
+            if (_db.Database.IsNpgsql())
+            {
+                var conn = _db.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
+
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+                    UPDATE ""Phong""
+                    SET ""DangMoChoThue"" = @p1,
+                        ""LaPhongNoiBat"" = @p2,
+                        ""TrangThai"" = CASE WHEN @p1 = TRUE THEN 'Trống' ELSE ""TrangThai"" END,
+                        ""CapNhatLuc"" = NOW()
+                    WHERE UPPER(""KyHieuPhong"") = UPPER(@p0)";
+                AddParam(cmd, "@p0", code);
+                AddParam(cmd, "@p1", nextOpen);
+                AddParam(cmd, "@p2", nextFeatured);
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+        catch { }
+
+        if (existing != null)
+        {
+            existing.DangMoChoThue = nextOpen;
+            existing.LaPhongNoiBat = nextFeatured;
+            existing.TrangThai = nextStatus;
+            existing.CapNhatLuc = DateTime.UtcNow;
+        }
+        else
+        {
+            _liveListings[code] = new RoomListingDto
+            {
+                KyHieuPhong = code,
+                TieuDe = $"Căn hộ thông minh {code}",
+                TrangThai = nextStatus,
+                DangMoChoThue = nextOpen,
+                LaPhongNoiBat = nextFeatured,
+                CapNhatLuc = DateTime.UtcNow
+            };
+        }
+
+        var updatedItem = _liveListings[code];
+        var parts = new List<string>();
+        if (req.DangMoChoThue.HasValue)
+            parts.Add(nextOpen ? "Mở cho thuê" : "Tạm ẩn cho thuê");
+        if (req.LaPhongNoiBat.HasValue)
+            parts.Add(nextFeatured ? "Ghim Nổi bật" : "Bỏ ghim Nổi bật");
+        var actionSummary = parts.Count > 0 ? string.Join(" • ", parts) : "Cập nhật hiển thị";
+        var toastMsg = $"Phòng {code}: {actionSummary}";
+        var evt = PushRealtimeEvent(code, "room_updated", toastMsg);
+
+        try
+        {
+            await _hubContext.Clients.All.SendAsync("RoomListingUpdated", new
+            {
+                RoomCode = code,
+                RentPrice = updatedItem.GiaThue,
+                Status = updatedItem.TrangThai,
+                Title = updatedItem.TieuDe,
+                IsOpenForRent = updatedItem.DangMoChoThue,
+                IsFeatured = updatedItem.LaPhongNoiBat,
+                VideoTourUrl = updatedItem.VideoTourUrl,
+                Message = toastMsg,
+                Seq = evt.Seq,
+                UpdatedAt = evt.UpdatedAt
+            });
+            if (req.DangMoChoThue == true)
+            {
+                await _hubContext.Clients.All.SendAsync("RoomStatusChanged", new
+                {
+                    RoomId = updatedItem.MaPhong,
+                    RoomCode = code,
+                    Status = updatedItem.TrangThai
+                });
+            }
+        }
+        catch { }
+
+        return Ok(new { success = true, item = updatedItem, realtimeEvent = evt });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("upload-media-file")]
+    [RequestSizeLimit(104_857_600)]
+    public async Task<IActionResult> UploadMediaFileFromForm([FromForm] IFormFile? file, [FromForm] string? folder = "room-tours")
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { success = false, message = "Vui lòng chọn tệp ảnh hoặc video hợp lệ." });
+
+        await using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        var bytes = ms.ToArray();
+        var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+
+        var (publicUrl, storage, _) = await SyncApiController.PersistAndUploadMediaAsync(
+            _db,
+            _config,
+            Request,
+            bytes,
+            file.FileName,
+            contentType,
+            folder ?? "room-tours");
+
+        return Ok(new
+        {
+            success = true,
+            publicUrl,
+            storage,
+            fileName = file.FileName,
+            contentType
+        });
     }
 
     [AllowAnonymous]
@@ -518,6 +688,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = @"UPDATE ""Phong"" SET ""LuotXem"" = COALESCE(""LuotXem"", 0) + 1 WHERE UPPER(""KyHieuPhong"") = UPPER(@p0)";
                 AddParam(cmd, "@p0", code);
@@ -540,6 +711,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = @"
                     SELECT ""MaPhieu"", ""MaPhong"", ""KyHieuPhong"", ""MaCuDan"", ""LoaiYeuCau"",
@@ -628,6 +800,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
 
                 using (var cmdFind = conn.CreateCommand())
                 {
@@ -723,6 +896,7 @@ public class RoomDiscoveryApiController : ControllerBase
             {
                 var conn = _db.Database.GetDbConnection();
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                await EnsureFeaturedColumnAsync(conn);
 
                 int dbRoomId = 0;
                 using (var cmdGet = conn.CreateCommand())
@@ -855,6 +1029,7 @@ public class RoomListingDto
     public string MoTa { get; set; } = string.Empty;
     public List<string> TienIchNoiBat { get; set; } = new();
     public bool DangMoChoThue { get; set; } = true;
+    public bool LaPhongNoiBat { get; set; }
     public int LuotXem { get; set; } = 20;
     public double DiemDanhGia { get; set; } = 4.8;
     public List<string> HinhAnhUrls { get; set; } = new();
@@ -876,8 +1051,16 @@ public class UpdateRoomDiscoveryDto
     public string? MoTa { get; set; }
     public List<string>? TienIchNoiBat { get; set; }
     public bool? DangMoChoThue { get; set; }
+    public bool? LaPhongNoiBat { get; set; }
     public List<string>? HinhAnhUrls { get; set; }
     public string? VideoTourUrl { get; set; }
+}
+
+public class QuickToggleRoomListingDto
+{
+    public string KyHieuPhong { get; set; } = string.Empty;
+    public bool? DangMoChoThue { get; set; }
+    public bool? LaPhongNoiBat { get; set; }
 }
 
 public class RoomRegistrationDto

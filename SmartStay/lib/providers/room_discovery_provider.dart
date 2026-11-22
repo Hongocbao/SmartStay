@@ -32,8 +32,16 @@ class RoomDiscoveryProvider extends ChangeNotifier {
       _registrations.where((r) => r.isPending).length;
 
   List<RoomDiscoveryListing> get featuredListings {
-    final open = _listings.where((r) => r.isOpenForRent || r.status == 'Trống').toList();
-    open.sort((a, b) => b.viewCount.compareTo(a.viewCount));
+    final open = _listings
+        .where((r) =>
+            r.isFeatured || ((r.isOpenForRent || r.status == 'Trống') && r.status != 'Bảo trì'))
+        .toList();
+    open.sort((a, b) {
+      if (a.isFeatured != b.isFeatured) {
+        return b.isFeatured ? 1 : -1;
+      }
+      return b.viewCount.compareTo(a.viewCount);
+    });
     return open.take(5).toList();
   }
 
@@ -75,6 +83,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'Wi-Fi 6',
         ],
         isOpenForRent: true,
+        isFeatured: true,
         viewCount: 148,
         rating: 4.9,
         imageUrls: const [
@@ -134,6 +143,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'Giặt sấy miễn phí',
         ],
         isOpenForRent: true,
+        isFeatured: true,
         viewCount: 196,
         rating: 5.0,
         imageUrls: const [
@@ -191,6 +201,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'Sofa tiếp khách',
         ],
         isOpenForRent: true,
+        isFeatured: true,
         viewCount: 234,
         rating: 5.0,
         imageUrls: const [
@@ -288,6 +299,8 @@ class RoomDiscoveryProvider extends ChangeNotifier {
                       (prev.rentPrice != next.rentPrice ||
                           prev.status != next.status ||
                           prev.title != next.title ||
+                          prev.isOpenForRent != next.isOpenForRent ||
+                          prev.isFeatured != next.isFeatured ||
                           prev.imageUrls.length != next.imageUrls.length ||
                           prev.videoTourUrl != next.videoTourUrl)) {
                     if ((rawEvents is! List || rawEvents.isEmpty) &&
@@ -370,6 +383,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     required String description,
     required List<String> amenities,
     required bool isOpenForRent,
+    bool isFeatured = false,
     required List<String> imageUrls,
     String? videoTourUrl,
   }) async {
@@ -391,6 +405,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
       description: description.trim(),
       amenities: amenities,
       isOpenForRent: isOpenForRent,
+      isFeatured: isFeatured,
       viewCount: existing?.viewCount ?? 24,
       rating: existing?.rating ?? 4.9,
       imageUrls: imageUrls.isNotEmpty
@@ -426,6 +441,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
       'MoTa': optimistic.description,
       'TienIchNoiBat': optimistic.amenities,
       'DangMoChoThue': optimistic.isOpenForRent,
+      'LaPhongNoiBat': optimistic.isFeatured,
       'HinhAnhUrls': optimistic.imageUrls,
       'VideoTourUrl': optimistic.videoTourUrl ?? '',
     });
@@ -438,6 +454,74 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           headers: const {'Content-Type': 'application/json'},
           body: body,
           timeout: const Duration(seconds: 20),
+        );
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final decoded = jsonDecode(res.body);
+          if (decoded is Map<String, dynamic> && decoded['item'] is Map) {
+            final serverItem = RoomDiscoveryListing.fromJson(
+              Map<String, dynamic>.from(decoded['item'] as Map),
+            );
+            final sIdx = _listings.indexWhere(
+              (r) => r.roomCode.toUpperCase() == serverItem.roomCode.toUpperCase(),
+            );
+            if (sIdx != -1) {
+              _listings[sIdx] = serverItem;
+            }
+            final evt = decoded['realtimeEvent'];
+            if (evt is Map && evt['seq'] is num) {
+              final seq = (evt['seq'] as num).toInt();
+              if (seq > _lastEventSeq) _lastEventSeq = seq;
+            }
+            notifyListeners();
+            return serverItem;
+          }
+        }
+      } catch (_) {}
+    }
+
+    return optimistic;
+  }
+
+  /// Admin gạt nhanh trạng thái "Mở cho thuê" hoặc "Ghim Phòng Nổi Bật" và đồng bộ Real-time
+  Future<RoomDiscoveryListing?> quickToggleRoom({
+    required RoomDiscoveryListing room,
+    bool? isOpenForRent,
+    bool? isFeatured,
+  }) async {
+    final nextOpen = isOpenForRent ?? room.isOpenForRent;
+    final nextFeatured = isFeatured ?? room.isFeatured;
+    final nextStatus =
+        (isOpenForRent == true && room.status != 'Trống') ? 'Trống' : room.status;
+
+    final optimistic = room.copyWith(
+      isOpenForRent: nextOpen,
+      isFeatured: nextFeatured,
+      status: nextStatus,
+      updatedAt: DateTime.now(),
+    );
+
+    final idx = _listings.indexWhere(
+      (r) => r.roomCode.toUpperCase() == room.roomCode.toUpperCase(),
+    );
+    if (idx != -1) {
+      _listings[idx] = optimistic;
+      notifyListeners();
+    }
+
+    final body = jsonEncode({
+      'KyHieuPhong': room.roomCode,
+      'DangMoChoThue': isOpenForRent,
+      'LaPhongNoiBat': isFeatured,
+    });
+
+    for (final base in _apiBases) {
+      try {
+        final res = await sendApiRequest(
+          method: 'POST',
+          uri: Uri.parse('$base/phong-cho-thue/chuyen-trang-thai-nhanh'),
+          headers: const {'Content-Type': 'application/json'},
+          body: body,
+          timeout: const Duration(seconds: 12),
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final decoded = jsonDecode(res.body);

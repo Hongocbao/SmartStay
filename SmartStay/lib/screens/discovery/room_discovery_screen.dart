@@ -59,9 +59,15 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
     final filtered = source.where((room) {
       if (_selectedFloor != 0 && room.floor != _selectedFloor) return false;
 
-      if (_quickFilter == 'Phòng trống' && room.status != 'Trống') return false;
+      if (_quickFilter == 'Phòng trống' &&
+          !(room.status == 'Trống' && room.isOpenForRent)) {
+        return false;
+      }
       if (_quickFilter == 'Có Video Tour' && !room.hasVideoTour) return false;
-      if (_quickFilter == 'Nổi bật' && room.viewCount < 60 && room.rating < 4.9) {
+      if (_quickFilter == 'Nổi bật' &&
+          !room.isFeatured &&
+          room.viewCount < 60 &&
+          room.rating < 4.9) {
         return false;
       }
 
@@ -82,12 +88,16 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
     }).toList();
 
     if (_quickFilter == 'Nổi bật') {
-      filtered.sort((a, b) => b.viewCount.compareTo(a.viewCount));
+      filtered.sort((a, b) {
+        if (a.isFeatured != b.isFeatured) return b.isFeatured ? 1 : -1;
+        return b.viewCount.compareTo(a.viewCount);
+      });
     } else {
       filtered.sort((a, b) {
         final aAvail = a.status == 'Trống' && a.isOpenForRent ? 0 : 1;
         final bAvail = b.status == 'Trống' && b.isOpenForRent ? 0 : 1;
         if (aAvail != bAvail) return aAvail.compareTo(bAvail);
+        if (a.isFeatured != b.isFeatured) return b.isFeatured ? 1 : -1;
         return a.roomCode.compareTo(b.roomCode);
       });
     }
@@ -934,20 +944,44 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                 Positioned(
                   top: 10,
                   left: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      isVacant ? 'Phòng trống • Mở thuê' : room.status,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          isVacant
+                              ? 'Phòng trống • Mở thuê'
+                              : (room.status == 'Trống' ? 'Tạm ẩn mở thuê' : room.status),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (room.isFeatured)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: SmartStayColors.warning.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Text(
+                            '★ Nổi bật',
+                            style: TextStyle(
+                              color: Colors.black,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 Positioned(
