@@ -1,11 +1,23 @@
+@model SmartStay.Web.Controllers.SystemConfigViewModel
 @{
     ViewData["Title"] = "Cấu Hình Hệ Thống & Cổng Thanh Toán VietQR";
+    var e1 = Model?.ElectricPrices?.Count > 0 ? Model.ElectricPrices[0] : 1800m;
+    var e2 = Model?.ElectricPrices?.Count > 1 ? Model.ElectricPrices[1] : 2200m;
+    var e3 = Model?.ElectricPrices?.Count > 2 ? Model.ElectricPrices[2] : 2700m;
+    var e4 = Model?.ElectricPrices?.Count > 3 ? Model.ElectricPrices[3] : 3200m;
+    var w1 = Model?.WaterPrices?.Count > 0 ? Model.WaterPrices[0] : 12000m;
+    var w2 = Model?.WaterPrices?.Count > 1 ? Model.WaterPrices[1] : 15000m;
+    var w3 = Model?.WaterPrices?.Count > 2 ? Model.WaterPrices[2] : 18000m;
+    var bankCode = Model?.BankCode ?? "970422";
+    var accNum = Model?.AccountNumber ?? "VA-SMARTSTAY-••••8899";
+    var accHolder = Model?.AccountHolder ?? "QUY NOI KHU SMARTSTAY (SANDBOX)";
+    var qrPreviewData = Uri.EscapeDataString($"SMARTSTAY_PAY|BANK:{bankCode}|VA:{accNum}|HOLDER:{accHolder}");
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h4 class="fw-bold mb-1"><i class="bi bi-gear-wide-connected text-primary me-2"></i>Cấu Hình Hệ Thống & Cổng Thanh Toán VietQR</h4>
-        <p class="text-muted mb-0 fs-7">Thiết lập tài khoản ngân hàng thụ hưởng, bảng giá điện nước bậc thang Bộ Công Thương & Kết nối IoT</p>
+        <h4 class="fw-bold mb-1"><i class="bi bi-gear-wide-connected text-primary me-2"></i>Cấu Hình Hệ Thống &amp; Cổng Thanh Toán VietQR</h4>
+        <p class="text-muted mb-0 fs-7">Thiết lập tài khoản ngân hàng thụ hưởng, bảng giá điện nước bậc thang &amp; kết nối Supabase PostgreSQL</p>
     </div>
     <div>
         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">
@@ -19,6 +31,14 @@
     <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm border-0" role="alert">
         <i class="bi bi-check-circle-fill me-2 fs-5"></i>
         @TempData["SuccessMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm border-0" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+        @TempData["ErrorMessage"]
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 }
@@ -39,39 +59,37 @@
                 <div class="card-body pt-0">
                     <div class="mb-3">
                         <label class="form-label fw-semibold fs-7">Ngân hàng thụ hưởng</label>
-                        <select name="bankCode" class="form-select form-select-sm rounded-3">
-                            <option value="MB" selected>MBBank - Ngân Hàng Quân Đội (Mã: 970422)</option>
-                            <option value="ICB">VietinBank - Ngân Hàng Công Thương (Mã: 970415)</option>
-                            <option value="VCB">Vietcombank - Ngoại Thương Việt Nam (Mã: 970436)</option>
-                            <option value="TCB">Techcombank - Kỹ Thương Việt Nam (Mã: 970407)</option>
+                        <select name="bankCode" id="cfgBankCode" class="form-select form-select-sm rounded-3" onchange="refreshQrPreview()">
+                            <option value="970422" selected="@(bankCode == "970422" || bankCode == "MB")">MBBank - Ngân Hàng Quân Đội (Mã: 970422)</option>
+                            <option value="970415" selected="@(bankCode == "970415" || bankCode == "ICB")">VietinBank - Ngân Hàng Công Thương (Mã: 970415)</option>
+                            <option value="970436" selected="@(bankCode == "970436" || bankCode == "VCB")">Vietcombank - Ngoại Thương Việt Nam (Mã: 970436)</option>
+                            <option value="970407" selected="@(bankCode == "970407" || bankCode == "TCB")">Techcombank - Kỹ Thương Việt Nam (Mã: 970407)</option>
                         </select>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold fs-7">Mã Tài khoản Định danh Ảo (Masked Virtual Account - Sandbox)</label>
-                        <input type="text" name="accountNumber" class="form-control form-control-sm rounded-3" value="VA-SMARTSTAY-••••8899" required />
-                        <div class="form-text fs-9 text-success"><i class="bi bi-shield-lock-fill me-1"></i>Chế độ Sandbox Đồ Án: Đã mã hóa ẩn STK thật 100% theo chuẩn PCI-DSS & Nghị định 13/2023.</div>
+                        <label class="form-label fw-semibold fs-7">Số tài khoản / Virtual Account thụ hưởng</label>
+                        <input type="text" name="accountNumber" id="cfgAccountNumber" class="form-control form-control-sm rounded-3" value="@accNum" oninput="refreshQrPreview()" required />
+                        <div class="form-text fs-9 text-success"><i class="bi bi-shield-lock-fill me-1"></i>Đọc &amp; lưu trực tiếp trên bảng <code>CauHinhToChuc</code> tại Supabase PostgreSQL.</div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold fs-7">Tên Quỹ Nội Khu / Đơn vị thụ hưởng Sandbox</label>
-                        <input type="text" name="accountHolder" class="form-control form-control-sm rounded-3" value="QUY NOI KHU SMARTSTAY (SANDBOX)" required />
+                        <label class="form-label fw-semibold fs-7">Tên Quỹ / Chủ tài khoản thụ hưởng</label>
+                        <input type="text" name="accountHolder" id="cfgAccountHolder" class="form-control form-control-sm rounded-3" value="@accHolder" oninput="refreshQrPreview()" required />
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold fs-7">Chế độ Cổng Thanh Toán</label>
-                        <select class="form-select form-select-sm rounded-3" disabled>
-                            <option selected>🛡️ Academic FinTech Sandbox (Tạo QR Token Định danh Ảo - Không lộ STK thật)</option>
-                        </select>
+                        <label class="form-label fw-semibold fs-7">Số ngày hạn thanh toán mặc định</label>
+                        <input type="text" class="form-control form-control-sm rounded-3" value="@(Model?.DueDays ?? 10) ngày kể từ ngày phát hành" readonly />
                     </div>
 
                     <div class="p-3 rounded-3 bg-light border">
                         <div class="d-flex align-items-center gap-3">
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&color=1E3A8A&data=SMARTSTAY_SANDBOX_PAY|VA:VA-SMARTSTAY-8899|DEMO_SAFE" alt="QR Preview" style="width: 80px; height: 80px; object-fit: contain;" class="rounded border bg-white p-1" />
+                            <img id="cfgQrPreviewImg" src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&color=1E3A8A&data=@qrPreviewData" alt="QR Preview" style="width: 80px; height: 80px; object-fit: contain;" class="rounded border bg-white p-1" />
                             <div>
-                                <div class="fw-bold fs-7 text-dark">Xem trước mã QR Token Sandbox</div>
-                                <div class="text-muted fs-8">Tự động sinh mã QR Định danh Ảo an toàn tuyệt đối (Không phát sinh chuyển tiền thật)</div>
-                                <span class="badge bg-success-subtle text-success mt-1">Bảo mật STK 100% (Chuẩn Đồ Án)</span>
+                                <div class="fw-bold fs-7 text-dark">Xem trước mã QR cấu hình hiện tại</div>
+                                <div class="text-muted fs-8">Mọi hóa đơn mới phát hành sẽ dùng trực tiếp thông số này.</div>
+                                <span class="badge bg-success-subtle text-success mt-1">Đồng bộ Real-time Database</span>
                             </div>
                         </div>
                     </div>
@@ -84,94 +102,101 @@
             <div class="card card-custom h-100 shadow-sm border-0">
                 <div class="card-header bg-transparent border-0 pb-0 pt-3">
                     <h5 class="fw-bold text-warning-emphasis mb-1">
-                        <i class="bi bi-lightning-charge-fill me-2"></i>2. Biểu Giá Điện & Nước Bậc Thang
+                        <i class="bi bi-lightning-charge-fill me-2"></i>2. Biểu Giá Điện &amp; Nước Bậc Thang
                     </h5>
-                    <p class="text-muted fs-8 mb-3">Áp dụng công thức lũy tiến tự động khi chốt chỉ số công tơ</p>
+                    <p class="text-muted fs-8 mb-3">Đọc và lưu trực tiếp xuống bảng <code>BacGia</code> (Dịch vụ Điện &amp; Nước)</p>
                 </div>
                 <div class="card-body pt-0">
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label fw-semibold fs-7">Điện Bậc 1 (0 - 50 kWh)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" name="giaDienBac1" class="form-control rounded-start-3" value="1806" required />
+                                <input type="number" step="10" min="0" name="giaDienBac1" class="form-control rounded-start-3" value="@Math.Round(e1)" required />
                                 <span class="input-group-text">đ/kWh</span>
                             </div>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold fs-7">Điện Bậc 2 (51 - 100 kWh)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" class="form-control rounded-start-3" value="1866" readonly />
+                                <input type="number" step="10" min="0" name="giaDienBac2" class="form-control rounded-start-3" value="@Math.Round(e2)" required />
                                 <span class="input-group-text">đ/kWh</span>
                             </div>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold fs-7">Điện Bậc 3 (101 - 200 kWh)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" class="form-control rounded-start-3" value="2167" readonly />
+                                <input type="number" step="10" min="0" name="giaDienBac3" class="form-control rounded-start-3" value="@Math.Round(e3)" required />
                                 <span class="input-group-text">đ/kWh</span>
                             </div>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold fs-7">Điện Bậc 4 (Trên 200 kWh)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" class="form-control rounded-start-3" value="2729" readonly />
+                                <input type="number" step="10" min="0" name="giaDienBac4" class="form-control rounded-start-3" value="@Math.Round(e4)" required />
                                 <span class="input-group-text">đ/kWh</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label fw-semibold fs-7">Nước Bậc 1 (0 - 10 m³)</label>
+                        <div class="col-4">
+                            <label class="form-label fw-semibold fs-7">Nước Bậc 1 (0 - 5 m³)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" name="giaNuocBac1" class="form-control rounded-start-3" value="12000" required />
+                                <input type="number" step="500" min="0" name="giaNuocBac1" class="form-control rounded-start-3" value="@Math.Round(w1)" required />
                                 <span class="input-group-text">đ/m³</span>
                             </div>
                         </div>
-                        <div class="col-6">
-                            <label class="form-label fw-semibold fs-7">Nước Bậc 2 (Trên 10 m³)</label>
+                        <div class="col-4">
+                            <label class="form-label fw-semibold fs-7">Nước Bậc 2 (6 - 10 m³)</label>
                             <div class="input-group input-group-sm">
-                                <input type="number" class="form-control rounded-start-3" value="15000" readonly />
+                                <input type="number" step="500" min="0" name="giaNuocBac2" class="form-control rounded-start-3" value="@Math.Round(w2)" required />
+                                <span class="input-group-text">đ/m³</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label fw-semibold fs-7">Nước Bậc 3 (&gt; 10 m³)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" step="500" min="0" name="giaNuocBac3" class="form-control rounded-start-3" value="@Math.Round(w3)" required />
                                 <span class="input-group-text">đ/m³</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="alert alert-info py-2 px-3 mb-0 fs-8 border-0 rounded-3">
-                        <i class="bi bi-info-circle-fill me-1"></i> Biểu giá được cập nhật theo thông tư điều chỉnh giá điện sinh hoạt 2026.
+                        <i class="bi bi-info-circle-fill me-1"></i> Các bậc giá trên được áp dụng tự động cho công cụ tính hóa đơn bậc thang và Trợ lý AI.
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- 3. Cấu hình IoT Gateway & Supabase -->
+        <!-- 3. Cổng Kết Nối Supabase & Hạ tầng -->
         <div class="col-12">
             <div class="card card-custom shadow-sm border-0">
                 <div class="card-header bg-transparent border-0 pb-0 pt-3">
                     <h5 class="fw-bold text-success mb-1">
-                        <i class="bi bi-router-fill me-2"></i>3. Cổng Kết Nối IoT Gateway & Supabase Cloud
+                        <i class="bi bi-database-check me-2"></i>3. Hạ tầng Cơ sở dữ liệu &amp; Realtime Sync
                     </h5>
-                    <p class="text-muted fs-8 mb-3">Giám sát trạng thái 20 khóa phòng RFID & CSDL đám mây PostgreSQL</p>
+                    <p class="text-muted fs-8 mb-3">Đồng bộ hai chiều ASP.NET Core 8.0 • SignalR Hub • Supabase PostgreSQL</p>
                 </div>
                 <div class="card-body pt-0">
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold fs-7">MQTT Broker Host</label>
-                            <input type="text" class="form-control form-control-sm rounded-3" value="mqtt.smartstay.vn (Port 1883)" readonly />
+                            <label class="form-label fw-semibold fs-7">Engine CSDL chính</label>
+                            <input type="text" class="form-control form-control-sm rounded-3" value="Supabase PostgreSQL (SmartStayDB)" readonly />
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold fs-7">Supabase Host</label>
-                            <input type="text" class="form-control form-control-sm rounded-3" value="aws-1-eu-west-3.pooler.supabase.com:5432" readonly />
+                            <label class="form-label fw-semibold fs-7">SignalR Hubs</label>
+                            <input type="text" class="form-control form-control-sm rounded-3" value="/hub/smartstay &amp; /hub/call" readonly />
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold fs-7">Chu kỳ nhịp tim Heartbeat IoT</label>
-                            <input type="text" class="form-control form-control-sm rounded-3" value="30 giây / lần" readonly />
+                            <label class="form-label fw-semibold fs-7">Storage Bucket</label>
+                            <input type="text" class="form-control form-control-sm rounded-3" value="Supabase Storage (smartstay-media)" readonly />
                         </div>
                     </div>
 
                     <div class="mt-4 text-end">
                         <button type="submit" class="btn btn-primary px-4 py-2 rounded-3 fw-semibold shadow-sm">
-                            <i class="bi bi-floppy-fill me-1"></i> LƯU THAY ĐỔI CẤU HÌNH
+                            <i class="bi bi-floppy-fill me-1"></i> LƯU THAY ĐỔI CẤU HÌNH VÀO SUPABASE
                         </button>
                     </div>
                 </div>
@@ -179,3 +204,16 @@
         </div>
     </div>
 </form>
+
+<script>
+    function refreshQrPreview() {
+        const bank = document.getElementById('cfgBankCode')?.value || '970422';
+        const acc = document.getElementById('cfgAccountNumber')?.value || '';
+        const holder = document.getElementById('cfgAccountHolder')?.value || '';
+        const payload = encodeURIComponent(`SMARTSTAY_PAY|BANK:${bank}|VA:${acc}|HOLDER:${holder}`);
+        const img = document.getElementById('cfgQrPreviewImg');
+        if (img) {
+            img.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&color=1E3A8A&data=${payload}`;
+        }
+    }
+</script>

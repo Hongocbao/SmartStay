@@ -7,7 +7,6 @@ import '../providers/community_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../utils/formatters.dart';
 import '../utils/provider_scope.dart';
-import 'call_center_modal.dart';
 
 class AiToolExecutionResult {
   final String toolBadge;
@@ -554,32 +553,6 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                                   ),
                                 ),
                               ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              setState(() => _isOpen = false);
-                              showSmartStayCallModal(
-                                context,
-                                initialTargetRole: effectiveRoleMode == 'resident'
-                                    ? 'QuanLy'
-                                    : 'CuDan',
-                                initialTargetName: effectiveRoleMode == 'resident'
-                                    ? 'Ban Quản Lý (Trực ca 24/7)'
-                                    : 'Hồ Ngọc Bảo (Cư dân P.305)',
-                                initialVideo: true,
-                              );
-                            },
-                            tooltip: 'Gọi Thoại / Video trực tiếp',
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(
-                              Icons.videocam_rounded,
-                              color: Colors.white,
-                              size: 18,
                             ),
                           ),
                           if (widget.onOpenFullScreen != null)

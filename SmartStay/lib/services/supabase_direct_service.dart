@@ -68,6 +68,20 @@ class SupabaseDirectService {
         'Prefer': 'return=representation',
       };
 
+  String? lastUploadError;
+
+  Map<String, String> _backendHeaders({bool jsonContent = false}) {
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      if (jsonContent) 'Content-Type': 'application/json',
+    };
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
+
   /// Đọc danh sách Phòng trực tiếp từ Supabase PostgREST (Phương án A)
   Future<List<dynamic>?> fetchRoomsDirect() async {
     try {
@@ -133,12 +147,13 @@ class SupabaseDirectService {
 
   Future<bool> _postToSyncBases(String path, String payload) async {
     var ok = false;
+    final headers = _backendHeaders(jsonContent: true);
     for (final base in _syncApiBases) {
       try {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base$path'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: headers,
           body: payload,
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -164,13 +179,14 @@ class SupabaseDirectService {
   Future<Map<String, dynamic>?> _performFetchUnifiedSnapshot() async {
     try {
       // 1. Thử lấy từ cổng /api/sync/snapshot của Render Cloud hoặc Local Web Admin
+      final headers = _backendHeaders();
       for (final base in _syncApiBases) {
         try {
           final uri = Uri.parse('$base/sync/snapshot');
           final res = await sendApiRequest(
             method: 'GET',
             uri: uri,
-            headers: const {'Accept': 'application/json'},
+            headers: headers,
           );
           if (res.statusCode >= 200 && res.statusCode < 300) {
             final decoded = jsonDecode(res.body);
@@ -377,6 +393,12 @@ class SupabaseDirectService {
     required String contentType,
     String folder = 'marketplace',
   }) async {
+    lastUploadError = null;
+    if (bytes.length > 20 * 1024 * 1024) {
+      lastUploadError = 'Dung lượng tệp vượt quá giới hạn tối đa 20MB.';
+      return null;
+    }
+
     final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final b64 = base64Encode(bytes);
     final payload = jsonEncode({
@@ -385,13 +407,14 @@ class SupabaseDirectService {
       'Base64Data': b64,
       'Folder': folder,
     });
+    final headers = _backendHeaders(jsonContent: true);
 
     for (final base in _syncApiBases) {
       try {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/sync/upload-media'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: headers,
           body: payload,
           timeout: const Duration(seconds: 45),
         );
@@ -403,8 +426,19 @@ class SupabaseDirectService {
             return decoded['publicUrl'].toString();
           }
         }
-      } catch (_) {
+        try {
+          final decodedErr = jsonDecode(res.body);
+          if (decodedErr is Map && decodedErr['message'] != null) {
+            lastUploadError = decodedErr['message'].toString();
+          } else {
+            lastUploadError = 'Tải tệp thất bại (HTTP ${res.statusCode}).';
+          }
+        } catch (_) {
+          lastUploadError = 'Tải tệp thất bại (HTTP ${res.statusCode}).';
+        }
+      } catch (e) {
         if (_isLocalBase(base)) _localSyncUnreachable = true;
+        lastUploadError = 'Không thể kết nối máy chủ tải tệp: $e';
       }
     }
     return null;

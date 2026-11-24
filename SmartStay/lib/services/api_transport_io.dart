@@ -162,4 +162,6 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
   required String meterType,
   required int previousReading,
   required String apiBaseUrl,
+  String? authToken,
+  bool clientOnly = false,
 }) async => null;

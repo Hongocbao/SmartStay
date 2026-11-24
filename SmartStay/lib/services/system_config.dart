@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'api_service.dart';
 import 'tiered_utility_service.dart';
 
 class BankOption {
@@ -27,6 +28,8 @@ class SystemConfig extends ChangeNotifier {
   String bankBin = '970422';
   String accountNumber = 'VA-SMARTSTAY-••••8899';
   String accountHolder = 'QUY NOI KHU SMARTSTAY (SANDBOX)';
+  int dueDays = 10;
+  String? lastError;
 
   // 3. Cổng IoT & Cloud
   String mqttHost = 'mqtt.smartstay.vn:1883';
@@ -45,13 +48,107 @@ class SystemConfig extends ChangeNotifier {
       .toList();
 
   String get maskedAccountDisplay => isSandboxMode
-      ? 'VA-SMARTSTAY-••••8899 (Tài khoản Định danh Ảo - Sandbox)'
+      ? '$accountNumber (Tài khoản Định danh Ảo - Sandbox)'
       : accountNumber;
+
+  /// Đọc cấu hình & biểu giá thật từ PostgreSQL (/api/hethong/cauhinh)
+  Future<bool> loadFromBackend() async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) return false;
+
+    lastError = null;
+    final res = await ApiService().getSystemConfig();
+    if (res == null) {
+      lastError = ApiService().lastErrorMessage;
+      return false;
+    }
+
+    final maNh = (res['maNganHang'] ?? '').toString().trim();
+    if (maNh.isNotEmpty) bankBin = maNh;
+    final stk = (res['soTaiKhoanNganHang'] ?? '').toString().trim();
+    if (stk.isNotEmpty) accountNumber = stk;
+    final chuTk = (res['tenChuTaiKhoan'] ?? '').toString().trim();
+    if (chuTk.isNotEmpty) accountHolder = chuTk;
+    if (res['soNgayHanThanhToan'] is num) {
+      dueDays = (res['soNgayHanThanhToan'] as num).toInt();
+    }
+    if (res['isSandboxMode'] is bool) {
+      isSandboxMode = res['isSandboxMode'] as bool;
+    }
+
+    final rawElec = res['electricTiers'];
+    if (rawElec is List) {
+      for (var i = 0; i < rawElec.length && i < TieredUtilityService.electricTiers.length; i++) {
+        final item = rawElec[i];
+        if (item is Map && item['donGia'] is num) {
+          TieredUtilityService.electricTiers[i]['price'] = (item['donGia'] as num).toDouble();
+        }
+      }
+    }
+
+    final rawWater = res['waterTiers'];
+    if (rawWater is List) {
+      for (var i = 0; i < rawWater.length && i < TieredUtilityService.waterTiers.length; i++) {
+        final item = rawWater[i];
+        if (item is Map && item['donGia'] is num) {
+          TieredUtilityService.waterTiers[i]['price'] = (item['donGia'] as num).toDouble();
+        }
+      }
+    }
+
+    notifyListeners();
+    return true;
+  }
+
+  /// Lưu cấu hình xuống Supabase PostgreSQL (/api/hethong/cauhinh)
+  Future<bool> saveToBackend({
+    bool? isSandboxMode,
+    required String bankBin,
+    required String accountNumber,
+    required String accountHolder,
+    required List<double> electricPrices,
+    required List<double> waterPrices,
+    required String mqttHost,
+    required String supabaseHost,
+    required int heartbeatSeconds,
+  }) async {
+    lastError = null;
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      final res = await ApiService().updateSystemConfig({
+        'BankBin': bankBin,
+        'AccountNumber': accountNumber.trim(),
+        'AccountHolder': accountHolder.trim().toUpperCase(),
+        'DueDays': dueDays,
+        'ElectricPrices': electricPrices,
+        'WaterPrices': waterPrices,
+      });
+      if (res == null || res['success'] != true) {
+        lastError = ApiService().lastErrorMessage ??
+            'Không thể lưu cấu hình lên cơ sở dữ liệu Supabase.';
+        notifyListeners();
+        return false;
+      }
+    }
+
+    save(
+      isSandboxMode: isSandboxMode,
+      bankBin: bankBin,
+      accountNumber: accountNumber,
+      accountHolder: accountHolder,
+      electricPrices: electricPrices,
+      waterPrices: waterPrices,
+      mqttHost: mqttHost,
+      supabaseHost: supabaseHost,
+      heartbeatSeconds: heartbeatSeconds,
+    );
+    return true;
+  }
 
   String vietQrUrl({required double amount, required String content}) {
     if (isSandboxMode) {
       final tokenPayload = Uri.encodeComponent(
-        'SMARTSTAY-SANDBOX-PAY|VA:VA-P305-8899|AMOUNT:${amount.round()}|VND|REF:$content|SECURITY:PCI_DSS_MASKED_DEMO',
+        'SMARTSTAY-SANDBOX-PAY|VA:$accountNumber|AMOUNT:${amount.round()}|VND|REF:$content|SECURITY:PCI_DSS_MASKED_DEMO',
       );
       return 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&color=1E3A8A&data=$tokenPayload';
     }

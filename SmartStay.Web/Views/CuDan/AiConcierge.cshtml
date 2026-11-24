@@ -264,9 +264,13 @@
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    const reply = (data.traLoi || data.TraLoi || '').replace(/\n/g, '<br/>');
-                    if (reply) {
-                        appendMessage('bot', reply);
+                    const rawReply = data.traLoi || data.TraLoi || '';
+                    if (rawReply) {
+                        const safeHtml = escapeAiHtml(rawReply)
+                            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+                            .replace(/\r?\n/g, '<br/>');
+                        appendMessage('bot', safeHtml);
                         return;
                     }
                 }

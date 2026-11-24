@@ -46,6 +46,7 @@ builder.Services.AddDbContext<SmartStayDbContext>(options =>
 // 2. DI Services
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IInvoiceCalculationService, InvoiceCalculationService>();
+builder.Services.AddScoped<IDashboardSummaryService, DashboardSummaryService>();
 
 // 3. Controllers, Views & SignalR
 builder.Services.AddControllersWithViews();
@@ -154,9 +155,14 @@ builder.Services.AddCors(options =>
                   if (allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase)) return true;
                   if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
                   {
-                      return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                          || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
-                          || uri.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+                      if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                          || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase))
+                      {
+                          return true;
+                      }
+                      var normalizedHost = uri.Host.ToLowerInvariant();
+                      return normalizedHost == "smartstay-client-rp4w.onrender.com"
+                          || normalizedHost == "smartstay-admin.onrender.com";
                   }
                   return false;
               })
@@ -252,13 +258,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// Kích hoạt Swagger UI tại /swagger
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartStay Unified API v1");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartStay Unified API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 app.UseStaticFiles();
 

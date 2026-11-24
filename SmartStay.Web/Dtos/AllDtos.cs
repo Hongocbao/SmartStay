@@ -98,8 +98,37 @@ public class DanhGiaSuCoDto
 public class XacNhanThanhToanDto
 {
     public decimal SoTien { get; set; }
-    public string DuongDanBienLai { get; set; } = string.Empty;
+    public string? DuongDanBienLai { get; set; }
+    public string? MaGiaoDich { get; set; }
     public string? GhiChu { get; set; }
+}
+
+public class DuyetThanhToanDto
+{
+    public decimal? SoTienThucNhan { get; set; }
+    public string? GhiChu { get; set; }
+}
+
+public class TuChoiThanhToanDto
+{
+    public string? LyDo { get; set; }
+}
+
+public class BatchMeterRowDto
+{
+    public string KyHieuPhong { get; set; } = string.Empty;
+    public decimal ChiSoDienCu { get; set; }
+    public decimal ChiSoDienMoi { get; set; }
+    public decimal ChiSoNuocCu { get; set; }
+    public decimal ChiSoNuocMoi { get; set; }
+    public decimal TienDichVuCoDinh { get; set; } = 300_000m;
+}
+
+public class BatchGenerateInvoicesDto
+{
+    public int? Thang { get; set; }
+    public int? Nam { get; set; }
+    public List<BatchMeterRowDto>? Rows { get; set; }
 }
 
 public class TroLyChatRequestDto

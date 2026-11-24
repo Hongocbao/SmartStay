@@ -60,9 +60,13 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
   required String meterType,
   required int previousReading,
   required String apiBaseUrl,
+  String? authToken,
+  bool clientOnly = false,
 }) => transport.analyzeMeterImageOcr(
   dataUrl: dataUrl,
   meterType: meterType,
   previousReading: previousReading,
   apiBaseUrl: apiBaseUrl,
+  authToken: authToken,
+  clientOnly: clientOnly,
 );

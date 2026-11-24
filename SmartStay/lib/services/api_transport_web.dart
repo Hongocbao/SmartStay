@@ -286,17 +286,31 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
   required String meterType,
   required int previousReading,
   required String apiBaseUrl,
+  String? authToken,
+  bool clientOnly = false,
 }) async {
   try {
     final ocrObj = _windowGlobalObj('SmartStayMeterOcr');
     if (ocrObj == null) return null;
-    final promise = ocrObj.callMethod<JSPromise<JSAny?>>(
-      'analyzeMeterImage'.toJS,
-      dataUrl.toJS,
-      meterType.toJS,
-      previousReading.toJS,
-      apiBaseUrl.toJS,
-    );
+    final promise = clientOnly
+        ? ocrObj.callMethodVarArgs<JSPromise<JSAny?>>(
+            'runClientVisionOcr'.toJS,
+            [
+              dataUrl.toJS,
+              meterType.toJS,
+              previousReading.toJS,
+            ],
+          )
+        : ocrObj.callMethodVarArgs<JSPromise<JSAny?>>(
+            'analyzeMeterImage'.toJS,
+            [
+              dataUrl.toJS,
+              meterType.toJS,
+              previousReading.toJS,
+              apiBaseUrl.toJS,
+              (authToken ?? '').toJS,
+            ],
+          );
     final dartRes = (await promise.toDart)?.dartify();
     if (dartRes is! Map) return null;
     final map = Map<String, dynamic>.from(dartRes);

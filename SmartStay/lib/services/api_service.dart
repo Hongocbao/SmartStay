@@ -89,7 +89,7 @@ class ApiService {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
       isConnectedToBackend = true;
-      lastErrorMessage = 'Lỗi máy chủ (${response.statusCode})';
+      lastErrorMessage = _extractErrorMessage(response.body, response.statusCode);
       return null;
     } on TimeoutException catch (e) {
       isConnectedToBackend = false;
@@ -193,6 +193,7 @@ class ApiService {
 
   Future<Map<String, dynamic>?> _put(String endpoint, Map<String, dynamic> body) async {
     try {
+      lastErrorMessage = null;
       final headers = <String, String>{
         'content-type': 'application/json',
         if (authToken != null) 'authorization': 'Bearer $authToken',
@@ -204,13 +205,32 @@ class ApiService {
         body: jsonEncode(body),
       );
       isConnectedToBackend = true;
-      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      if (response.statusCode == 401) {
+        _handleUnauthorized(endpoint);
+        return null;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        lastErrorMessage = _extractErrorMessage(response.body, response.statusCode);
+        return null;
+      }
+      sessionExpired = false;
       return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (error) {
       isConnectedToBackend = false;
+      lastErrorMessage = 'Không thể kết nối đến máy chủ.';
       debugPrint('ApiService._put error on $endpoint: $error');
       return null;
     }
+  }
+
+  String _extractErrorMessage(String body, int statusCode) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['message'] != null) {
+        return decoded['message'].toString();
+      }
+    } catch (_) {}
+    return 'Lỗi máy chủ ($statusCode)';
   }
 
   /// Đăng ký tài khoản cư dân mới qua Backend API
@@ -283,14 +303,109 @@ class ApiService {
   }
 
   /// Gửi xác nhận thanh toán sang Backend
-  Future<bool> submitPaymentConfirmation(int invoiceId, double amount, String receiptUrl, String? note) async {
+  Future<bool> submitPaymentConfirmation(
+    int invoiceId,
+    double amount,
+    String receiptUrl,
+    String? note, {
+    String? transactionCode,
+  }) async {
     final res = await _post('/hoadon/$invoiceId/xac-nhan-thanh-toan', {
       'SoTien': amount,
       'DuongDanBienLai': receiptUrl,
+      if (transactionCode != null && transactionCode.trim().isNotEmpty)
+        'MaGiaoDich': transactionCode.trim(),
       'GhiChu': note ?? 'Cư dân gửi thanh toán qua VietQR Mobile App',
     });
     return res != null && res['success'] == true;
   }
+
+  /// Lấy số liệu Dashboard tổng hợp (1 nguồn dữ liệu duy nhất từ /api/dashboard/summary)
+  Future<Map<String, dynamic>?> getDashboardSummary({
+    String building = 'all',
+  }) async {
+    final q = Uri.encodeQueryComponent(building);
+    final res = await _get('/dashboard/summary?building=$q');
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// Lấy danh sách hóa đơn thật từ PostgreSQL (/api/hoadon)
+  Future<Map<String, dynamic>?> getInvoices({String? status}) async {
+    final ep = (status == null || status.isEmpty || status == 'all')
+        ? '/hoadon'
+        : '/hoadon?status=${Uri.encodeQueryComponent(status)}';
+    final res = await _get(ep);
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// Ban quản lý / Admin duyệt biên lai hóa đơn (/api/hoadon/{id}/duyet-thanh-toan)
+  Future<Map<String, dynamic>?> approveInvoicePayment(
+    int invoiceId, {
+    String? note,
+  }) => _post('/hoadon/$invoiceId/duyet-thanh-toan', {
+    'GhiChu': ?note,
+  });
+
+  /// Ban quản lý / Admin từ chối biên lai hóa đơn (/api/hoadon/{id}/tu-choi-thanh-toan)
+  Future<Map<String, dynamic>?> rejectInvoicePayment(
+    int invoiceId,
+    String reason,
+  ) => _post('/hoadon/$invoiceId/tu-choi-thanh-toan', {'LyDo': reason});
+
+  /// Phát hành / cập nhật hóa đơn bậc thang hàng loạt xuống PostgreSQL
+  Future<Map<String, dynamic>?> generateBatchInvoices({
+    int? year,
+    int? month,
+    List<Map<String, dynamic>>? rows,
+  }) => _post('/hoadon/phat-hanh-hang-loat', {
+    'Nam': ?year,
+    'Thang': ?month,
+    'Rows': ?rows,
+  });
+
+  /// Lấy danh sách hợp đồng lưu trú & phòng từ PostgreSQL (/api/hopdong)
+  Future<Map<String, dynamic>?> getContracts({
+    String? status,
+    String? search,
+  }) async {
+    final params = <String, String>{};
+    if (status != null && status.isNotEmpty && status != 'all') {
+      params['status'] = status;
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    final query = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    final res = await _get('/hopdong$query');
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// Tạo hợp đồng lưu trú mới (/api/hopdong)
+  Future<Map<String, dynamic>?> createContract(Map<String, dynamic> payload) =>
+      _post('/hopdong', payload);
+
+  /// Gia hạn hợp đồng thêm tháng (/api/hopdong/{id}/gia-han)
+  Future<Map<String, dynamic>?> renewContract(
+    int contractId, {
+    int additionalMonths = 12,
+  }) => _post('/hopdong/$contractId/gia-han', {
+    'AdditionalMonths': additionalMonths,
+  });
+
+  /// Kích hoạt bản nháp hợp đồng sang Đang hiệu lực (/api/hopdong/{id}/kich-hoat)
+  Future<Map<String, dynamic>?> activateContract(int contractId) =>
+      _post('/hopdong/$contractId/kich-hoat', {});
+
+  /// Lấy cấu hình hệ thống & biểu giá bậc thang (/api/hethong/cauhinh)
+  Future<Map<String, dynamic>?> getSystemConfig() async {
+    final res = await _get('/hethong/cauhinh');
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// Cập nhật cấu hình hệ thống & biểu giá bậc thang (/api/hethong/cauhinh)
+  Future<Map<String, dynamic>?> updateSystemConfig(
+    Map<String, dynamic> payload,
+  ) => _put('/hethong/cauhinh', payload);
 
   /// Lấy snapshot đồng bộ realtime (phòng, sự cố, chợ đồ cũ, cuộc gọi)
   Future<Map<String, dynamic>?> getSyncSnapshot() async {
@@ -370,22 +485,13 @@ class ApiService {
     return received;
   }
 
-  /// Phân tích ảnh công tơ điện / đồng hồ nước thực tế bằng AI Vision / Client OCR
+  /// Phân tích ảnh công tơ điện / đồng hồ nước thực tế:
+  /// Ưu tiên Gemini Vision trên Backend trước, tự động dự phòng Tesseract.js cục bộ khi cần
   Future<Map<String, dynamic>?> analyzeMeterOcr({
     required String dataUrl,
     required String meterType,
     required int previousReading,
   }) async {
-    final webOrEngine = await analyzeMeterImageOcr(
-      dataUrl: dataUrl,
-      meterType: meterType,
-      previousReading: previousReading,
-      apiBaseUrl: baseUrl,
-    );
-    if (webOrEngine != null && webOrEngine['reading'] is num) {
-      return webOrEngine;
-    }
-
     final res = await _post(
       '/ocr/read-meter',
       {
@@ -395,8 +501,23 @@ class ApiService {
       },
       timeout: const Duration(seconds: 25),
     );
-    if (res != null && res['success'] == true && res['reading'] is num) {
+    if (res != null &&
+        res['success'] == true &&
+        res['needsClientOcr'] != true &&
+        res['reading'] is num) {
       return res;
+    }
+
+    final fallback = await analyzeMeterImageOcr(
+      dataUrl: dataUrl,
+      meterType: meterType,
+      previousReading: previousReading,
+      apiBaseUrl: baseUrl,
+      authToken: authToken,
+      clientOnly: true,
+    );
+    if (fallback != null && fallback['reading'] is num) {
+      return fallback;
     }
     return null;
   }

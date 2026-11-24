@@ -7,7 +7,6 @@ import '../../models/ticket_model.dart';
 import '../../services/api_transport.dart';
 import '../../utils/formatters.dart';
 import '../ticket/ticket_detail_screen.dart';
-import 'admin_iot_screen.dart';
 
 class AdminKanbanScreen extends StatefulWidget {
   const AdminKanbanScreen({super.key});
@@ -107,16 +106,6 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             tooltip: 'Tạo phiếu sự cố kỹ thuật mới',
             icon: const Icon(Icons.add_circle_rounded, color: Color(0xFF2563EB)),
             onPressed: () => _showCreateTicketModal(context, ticketProvider, admin),
-          ),
-          IconButton(
-            tooltip: 'Điều khiển Khóa IoT & Nhật ký ra vào',
-            icon: const Icon(Icons.lock_open_rounded, color: Color(0xFF0284C7)),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminIotScreen()),
-              );
-            },
           ),
         ],
         bottom: isWide

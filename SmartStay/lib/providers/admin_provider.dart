@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/admin_models.dart';
 import '../models/invoice_model.dart';
 import '../models/managed_contract_model.dart';
+import '../services/api_service.dart';
 import '../services/invoice_data_service.dart';
 import '../services/supabase_direct_service.dart';
 
@@ -16,6 +17,10 @@ class AdminProvider extends ChangeNotifier {
   List<AccessLogModel> _accessLogs = [];
   final List<CheckOutSettlementModel> _settlements = [];
   final List<ManagedContractModel> _contracts = [];
+  DashboardSummaryModel? _cloudSummary;
+  String _latestBillingMonthLabel = 'Kỳ hiện tại';
+  List<({String month, double collected, double debt})> _sixMonthStats = const [];
+  String? _lastError;
   bool _isLoading = false;
 
   List<RoomItemModel> get rooms => _rooms;
@@ -24,6 +29,10 @@ class AdminProvider extends ChangeNotifier {
   List<InvoiceModel> get allInvoices => _invoiceDataService.allInvoices;
   List<CheckOutSettlementModel> get settlements => _settlements;
   List<ManagedContractModel> get contracts => List.unmodifiable(_contracts);
+  String get latestBillingMonthLabel => _latestBillingMonthLabel;
+  List<({String month, double collected, double debt})> get sixMonthStats =>
+      List.unmodifiable(_sixMonthStats);
+  String? get lastError => _lastError;
   bool get isLoading => _isLoading;
 
   AdminProvider() {
@@ -32,38 +41,104 @@ class AdminProvider extends ChangeNotifier {
     syncWithCloudSupabase();
   }
 
-  /// Đồng bộ dữ liệu thời gian thực từ Supabase (Phương án A) & Web Admin (smartstay-admin)
-  Future<bool> syncWithCloudSupabase() async {
-    final snapshot = await _supabase.fetchUnifiedSnapshot();
-    if (snapshot == null) return false;
+  /// Đồng bộ dữ liệu thời gian thực từ Backend API & Supabase PostgreSQL (1 nguồn số liệu duy nhất)
+  Future<bool> syncWithCloudSupabase({
+    String building = 'all',
+    bool includeAdminEndpoints = true,
+  }) async {
+    _lastError = null;
+    bool syncedAny = false;
 
-    final rawRooms = snapshot['phongs'];
-    if (rawRooms is List && rawRooms.isNotEmpty) {
-      bool changed = false;
-      for (final item in rawRooms) {
-        if (item is! Map) continue;
-        final code = (item['kyHieuPhong'] ?? item['KyHieuPhong'] ?? '').toString().trim();
-        final status = (item['trangThai'] ?? item['TrangThai'] ?? '').toString().trim();
-        final priceRaw = item['giaThue'] ?? item['GiaThue'];
-        if (code.isEmpty || status.isEmpty) continue;
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      final invoicesFuture = _invoiceDataService.syncFromBackend();
 
-        final idx = _rooms.indexWhere((r) => r.roomCode.toUpperCase() == code.toUpperCase());
-        if (idx != -1) {
-          final current = _rooms[idx];
-          final newPrice = priceRaw is num ? priceRaw.toDouble() : current.rentPrice;
-          if (current.status != status || current.rentPrice != newPrice) {
-            _rooms[idx] = current.copyWith(status: status, rentPrice: newPrice);
-            changed = true;
+      if (includeAdminEndpoints) {
+        final summaryFuture = ApiService().getDashboardSummary(building: building);
+        final contractsFuture = ApiService().getContracts();
+
+        final summaryData = await summaryFuture;
+        if (summaryData != null) {
+          _cloudSummary = DashboardSummaryModel(
+            totalRooms: (summaryData['totalRooms'] as num?)?.toInt() ?? 0,
+            occupiedRooms: (summaryData['occupiedRooms'] as num?)?.toInt() ?? 0,
+            emptyRooms: (summaryData['emptyRooms'] as num?)?.toInt() ?? 0,
+            maintenanceRooms: (summaryData['maintenanceRooms'] as num?)?.toInt() ?? 0,
+            reservedRooms: (summaryData['reservedRooms'] as num?)?.toInt() ?? 0,
+            occupancyRate: (summaryData['occupancyRate'] as num?)?.toDouble() ?? 0.0,
+            monthlyRevenue: (summaryData['monthlyRevenue'] as num?)?.toDouble() ?? 0.0,
+            pendingTickets: (summaryData['pendingTickets'] as num?)?.toInt() ?? 0,
+            uncollectedInvoices: (summaryData['uncollectedInvoices'] as num?)?.toInt() ?? 0,
+            uncollectedAmount: (summaryData['uncollectedAmount'] as num?)?.toDouble() ?? 0.0,
+          );
+          final periodLbl = (summaryData['latestBillingMonthLabel'] ?? '').toString().trim();
+          if (periodLbl.isNotEmpty) {
+            _latestBillingMonthLabel = periodLbl;
           }
+          final rawSeries = summaryData['sixMonthSeries'];
+          if (rawSeries is List) {
+            _sixMonthStats = rawSeries
+                .whereType<Map>()
+                .map(
+                  (pt) => (
+                    month: (pt['monthLabel'] ?? '').toString(),
+                    collected: (pt['collectedMillions'] as num?)?.toDouble() ?? 0.0,
+                    debt: (pt['debtMillions'] as num?)?.toDouble() ?? 0.0,
+                  ),
+                )
+                .toList();
+          }
+          syncedAny = true;
+        }
+
+        final contractsData = await contractsFuture;
+        if (contractsData != null && contractsData['contracts'] is List) {
+          final rawList = contractsData['contracts'] as List;
+          _contracts
+            ..clear()
+            ..addAll(
+              rawList
+                  .whereType<Map>()
+                  .map((e) => ManagedContractModel.fromJson(Map<String, dynamic>.from(e))),
+            );
+          syncedAny = true;
         }
       }
-      _lastSyncedAt = DateTime.now();
-      if (changed) {
-        notifyListeners();
+
+      if (await invoicesFuture) {
+        syncedAny = true;
       }
-      return true;
     }
-    return false;
+
+    final snapshot = await _supabase.fetchUnifiedSnapshot();
+    if (snapshot != null) {
+      final rawRooms = snapshot['phongs'];
+      if (rawRooms is List && rawRooms.isNotEmpty) {
+        for (final item in rawRooms) {
+          if (item is! Map) continue;
+          final code = (item['kyHieuPhong'] ?? item['KyHieuPhong'] ?? '').toString().trim();
+          final status = (item['trangThai'] ?? item['TrangThai'] ?? '').toString().trim();
+          final priceRaw = item['giaThue'] ?? item['GiaThue'];
+          if (code.isEmpty || status.isEmpty) continue;
+
+          final idx = _rooms.indexWhere((r) => r.roomCode.toUpperCase() == code.toUpperCase());
+          if (idx != -1) {
+            final current = _rooms[idx];
+            final newPrice = priceRaw is num ? priceRaw.toDouble() : current.rentPrice;
+            if (current.status != status || current.rentPrice != newPrice) {
+              _rooms[idx] = current.copyWith(status: status, rentPrice: newPrice);
+            }
+          }
+        }
+        syncedAny = true;
+      }
+    }
+
+    if (syncedAny) {
+      _lastSyncedAt = DateTime.now();
+      notifyListeners();
+    }
+    return syncedAny;
   }
 
   void _onInvoicesChanged() {
@@ -507,6 +582,9 @@ class AdminProvider extends ChangeNotifier {
   }
 
   DashboardSummaryModel get summary {
+    if (_cloudSummary != null) {
+      return _cloudSummary!;
+    }
     final total = _rooms.length;
     final occupied = _rooms.where((r) => r.status == 'Đang ở').length;
     final empty = _rooms.where((r) => r.status == 'Trống').length;
@@ -519,7 +597,7 @@ class AdminProvider extends ChangeNotifier {
       rev += r.rentPrice;
     }
 
-    final uncollected = allInvoices.where((i) => i.status == 'Chờ thanh toán' || i.status == 'Chờ đối soát' || i.status == 'Thanh toán một phần').toList();
+    final uncollected = allInvoices.where((i) => i.status == 'Chờ thanh toán' || i.status == 'Chờ đối soát' || i.status == 'Thanh toán một phần' || i.status == 'Chưa thanh toán').toList();
     final double uncollectedTotal = uncollected.fold(0, (sum, i) => sum + (i.totalAmount - i.paidAmount));
 
     return DashboardSummaryModel(
@@ -530,7 +608,7 @@ class AdminProvider extends ChangeNotifier {
       reservedRooms: reserved,
       occupancyRate: rate,
       monthlyRevenue: rev,
-      pendingTickets: 3,
+      pendingTickets: 0,
       uncollectedInvoices: uncollected.length,
       uncollectedAmount: uncollectedTotal,
     );
@@ -783,10 +861,36 @@ class AdminProvider extends ChangeNotifier {
     return true;
   }
 
-  // Phê duyệt biên lai thanh toán VietQR (xét số tiền thực nhận, hỗ trợ thanh toán từng phần)
-  bool approveInvoicePayment(int invoiceId, {double? approvedAmount, String? note}) {
-    final inv = allInvoices.firstWhere((i) => i.invoiceId == invoiceId, orElse: () => allInvoices.first);
-    final amountToApprove = approvedAmount ?? (inv.remainingAmount > 0 ? inv.remainingAmount : inv.totalAmount);
+  // Phê duyệt biên lai thanh toán VietQR qua Backend (/api/hoadon/{id}/duyet-thanh-toan)
+  Future<bool> approveInvoicePayment(
+    int invoiceId, {
+    double? approvedAmount,
+    String? note,
+  }) async {
+    _lastError = null;
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      _isLoading = true;
+      notifyListeners();
+      final res = await ApiService().approveInvoicePayment(invoiceId, note: note);
+      if (res == null || res['success'] != true) {
+        _lastError = ApiService().lastErrorMessage ?? 'Không thể duyệt thanh toán.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      await syncWithCloudSupabase();
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    }
+
+    final inv = allInvoices.firstWhere(
+      (i) => i.invoiceId == invoiceId,
+      orElse: () => allInvoices.first,
+    );
+    final amountToApprove =
+        approvedAmount ?? (inv.remainingAmount > 0 ? inv.remainingAmount : inv.totalAmount);
 
     final success = _invoiceDataService.approvePayment(
       invoiceId: invoiceId,
@@ -797,8 +901,26 @@ class AdminProvider extends ChangeNotifier {
     return success;
   }
 
-  // Từ chối biên lai thanh toán VietQR
-  bool rejectInvoicePayment(int invoiceId, String reason) {
+  // Từ chối biên lai thanh toán VietQR qua Backend (/api/hoadon/{id}/tu-choi-thanh-toan)
+  Future<bool> rejectInvoicePayment(int invoiceId, String reason) async {
+    _lastError = null;
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      _isLoading = true;
+      notifyListeners();
+      final res = await ApiService().rejectInvoicePayment(invoiceId, reason);
+      if (res == null || res['success'] != true) {
+        _lastError = ApiService().lastErrorMessage ?? 'Không thể từ chối biên lai.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      await syncWithCloudSupabase();
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    }
+
     final success = _invoiceDataService.rejectPayment(
       invoiceId: invoiceId,
       rejectionReason: reason,
@@ -807,21 +929,44 @@ class AdminProvider extends ChangeNotifier {
     return success;
   }
 
-  // Phát hành hóa đơn hàng loạt theo bậc thang thực tế cho tất cả phòng đang ở
-  Future<int> generateBatchInvoices() async {
+  // Phát hành hóa đơn hàng loạt theo bậc thang thực tế xuống PostgreSQL
+  Future<int> generateBatchInvoices({
+    List<Map<String, dynamic>>? rows,
+  }) async {
+    _lastError = null;
     _isLoading = true;
     notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 800));
+
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      final now = DateTime.now();
+      final res = await ApiService().generateBatchInvoices(
+        year: now.year,
+        month: now.month,
+        rows: rows,
+      );
+      if (res == null || res['success'] != true) {
+        _lastError = ApiService().lastErrorMessage ??
+            'Không thể phát hành hóa đơn hàng loạt xuống Supabase.';
+        _isLoading = false;
+        notifyListeners();
+        return -1;
+      }
+      final count = (res['count'] as num?)?.toInt() ?? 0;
+      await syncWithCloudSupabase();
+      _isLoading = false;
+      notifyListeners();
+      return count;
+    }
 
     final count = _invoiceDataService.generateBatchInvoices(_rooms);
-
     _isLoading = false;
     notifyListeners();
     return count;
   }
 
-  /// Lập hợp đồng mới & ký điện tử (tương đương /HopDong/Index trên Web)
-  ManagedContractModel? createNewContract({
+  /// Lập hợp đồng mới & lưu vào Supabase PostgreSQL (/api/hopdong)
+  Future<ManagedContractModel?> createNewContract({
     required int roomId,
     required String residentName,
     required String residentPhone,
@@ -830,11 +975,42 @@ class AdminProvider extends ChangeNotifier {
     required int durationMonths,
     required double monthlyRent,
     required double depositAmount,
-  }) {
+  }) async {
+    _lastError = null;
     final index = _rooms.indexWhere((r) => r.roomId == roomId);
     if (index == -1) return null;
-
     final room = _rooms[index];
+
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      _isLoading = true;
+      notifyListeners();
+      final res = await ApiService().createContract({
+        'KyHieuPhong': room.roomCode,
+        'ResidentName': residentName.trim(),
+        'ResidentPhone': residentPhone.trim(),
+        'NationalId': nationalId.trim(),
+        'StartDate': startDate.toIso8601String(),
+        'DurationMonths': durationMonths,
+        'MonthlyRent': monthlyRent,
+        'DepositAmount': depositAmount,
+      });
+      if (res == null || res['success'] != true) {
+        _lastError = ApiService().lastErrorMessage ?? 'Không thể tạo hợp đồng trên máy chủ.';
+        _isLoading = false;
+        notifyListeners();
+        return null;
+      }
+      await syncWithCloudSupabase();
+      _isLoading = false;
+      notifyListeners();
+      final rawContract = res['contract'];
+      if (rawContract is Map) {
+        return ManagedContractModel.fromJson(Map<String, dynamic>.from(rawContract));
+      }
+      return _contracts.isNotEmpty ? _contracts.first : null;
+    }
+
     final code = 'HD-${startDate.year}-0${room.roomId}';
     final endDate = DateTime(
       startDate.year,
@@ -868,19 +1044,31 @@ class AdminProvider extends ChangeNotifier {
     );
     _contracts.insert(0, created);
     notifyListeners();
-    _supabase.syncRoomStatus(
-      roomCode: room.roomCode,
-      status: 'Đang ở',
-      price: monthlyRent,
-    );
     return created;
   }
 
-  /// Gia hạn hợp đồng thêm [additionalMonths] tháng
-  bool renewContract(String contractCode, {int additionalMonths = 12}) {
+  /// Gia hạn hợp đồng thêm [additionalMonths] tháng xuống PostgreSQL
+  Future<bool> renewContract(String contractCode, {int additionalMonths = 12}) async {
+    _lastError = null;
     final idx = _contracts.indexWhere((c) => c.contractCode == contractCode);
     if (idx == -1) return false;
     final old = _contracts[idx];
+
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty && old.contractId != null) {
+      final res = await ApiService().renewContract(
+        old.contractId!,
+        additionalMonths: additionalMonths,
+      );
+      if (res == null || res['success'] != true) {
+        _lastError = ApiService().lastErrorMessage ?? 'Không thể gia hạn hợp đồng.';
+        notifyListeners();
+        return false;
+      }
+      await syncWithCloudSupabase();
+      return true;
+    }
+
     final base = old.endDate.isAfter(DateTime.now()) ? old.endDate : DateTime.now();
     _contracts[idx] = old.copyWith(
       endDate: DateTime(base.year, base.month + additionalMonths, base.day),
@@ -891,7 +1079,7 @@ class AdminProvider extends ChangeNotifier {
   }
 
   /// Nhập cư dân & hợp đồng hàng loạt từ bảng tính Excel (tương đương Modal Excel trên Web)
-  int bulkImportContracts(List<Map<String, String>> rows) {
+  Future<int> bulkImportContracts(List<Map<String, String>> rows) async {
     int imported = 0;
     for (final row in rows) {
       final name = (row['name'] ?? '').trim();
@@ -914,7 +1102,7 @@ class AdminProvider extends ChangeNotifier {
           double.tryParse((row['deposit'] ?? '').replaceAll('.', '')) ??
               (rent * 2);
 
-      createNewContract(
+      final created = await createNewContract(
         roomId: room.roomId,
         residentName: name,
         residentPhone: phone.isEmpty ? '0901234567' : phone,
@@ -924,7 +1112,7 @@ class AdminProvider extends ChangeNotifier {
         monthlyRent: rent,
         depositAmount: deposit,
       );
-      imported++;
+      if (created != null) imported++;
     }
     return imported;
   }
@@ -985,6 +1173,7 @@ class AdminProvider extends ChangeNotifier {
   Future<int> applyExcelMeterReadings(
     List<({int roomId, int oldElectric, int newElectric, int oldWater, int newWater})> rows,
   ) async {
+    final backendRows = <Map<String, dynamic>>[];
     for (final row in rows) {
       final idx = _rooms.indexWhere((r) => r.roomId == row.roomId);
       if (idx != -1) {
@@ -992,9 +1181,17 @@ class AdminProvider extends ChangeNotifier {
           lastElectricIndex: row.newElectric,
           lastWaterIndex: row.newWater,
         );
+        backendRows.add({
+          'KyHieuPhong': _rooms[idx].roomCode,
+          'ChiSoDienCu': row.oldElectric,
+          'ChiSoDienMoi': row.newElectric,
+          'ChiSoNuocCu': row.oldWater,
+          'ChiSoNuocMoi': row.newWater,
+          'TienDichVuCoDinh': 300000,
+        });
       }
     }
-    return generateBatchInvoices();
+    return generateBatchInvoices(rows: backendRows);
   }
 
   /// Xuất báo cáo danh sách hóa đơn kỳ ra CSV/Excel (tương đương exportToExcel() trên Web /HoaDon/Index)

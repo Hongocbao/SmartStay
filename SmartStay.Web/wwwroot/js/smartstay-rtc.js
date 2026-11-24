@@ -169,6 +169,7 @@
         this.activeCall = null;
         this.onlinePeers = [];
         this.ringtone = createRingtoneController();
+        this.enableCallPolling = !!(options && options.enableCallPolling);
         this.disposed = false;
     }
 
@@ -186,7 +187,9 @@
                 this.identity.roomCode
             ).catch(function () { });
         }
-        this.pollOnce();
+        if (this.enableCallPolling) {
+            this.pollOnce();
+        }
     };
 
     SmartStayRtcManager.prototype.signalUrl = function (path) {
@@ -197,11 +200,16 @@
         var self = this;
         self.disposed = false;
         self.connectSignalR();
-        self.pollOnce();
-        if (self.pollTimer) clearInterval(self.pollTimer);
-        self.pollTimer = setInterval(function () {
-            if (!self.disposed) self.pollOnce();
-        }, 1200);
+        if (self.pollTimer) {
+            clearInterval(self.pollTimer);
+            self.pollTimer = null;
+        }
+        if (self.enableCallPolling) {
+            self.pollOnce();
+            self.pollTimer = setInterval(function () {
+                if (!self.disposed) self.pollOnce();
+            }, 1200);
+        }
     };
 
     SmartStayRtcManager.prototype.dispose = function () {

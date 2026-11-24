@@ -175,13 +175,18 @@ class HomeScreen extends StatelessWidget {
                           onTap: () => onNavigateTab?.call(6),
                         ),
                         _buildResidentKpiCard(
-                          title: 'KHÓA THÔNG MINH IOT',
-                          badge: 'Pin 92%',
+                          title: 'AI QUÉT CÔNG TƠ',
+                          badge: 'Gemini OCR',
                           badgeColor: const Color(0xFF2563EB),
-                          value: '🔒 Khóa An Toàn',
-                          subtitle: 'Mã PIN phòng: 305888',
+                          value: '⚡ Điện • 💧 Nước',
+                          subtitle: 'Chụp ảnh đồng hồ & dự toán',
                           valueColor: const Color(0xFF16A34A),
-                          onTap: () => _showResidentSmartLockModal(context, roomCode),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ResidentServicesScreen(initialTab: 1),
+                            ),
+                          ),
                         ),
                         _buildResidentKpiCard(
                           title: 'SỰ CỐ ĐANG XỬ LÝ',
@@ -452,18 +457,7 @@ class HomeScreen extends StatelessWidget {
                   icon: Icons.camera_enhance_rounded,
                   color: const Color(0xFFEF4444),
                   title: 'AI Quét Công Tơ Điện Nước (AI OCR)',
-                  subtitle: 'Chụp ảnh đồng hồ điện nước, AI tự nhận diện chỉ số và tính tiền lũy tiến',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 2)),
-                  ),
-                ),
-                _buildBreakthroughShortcutTile(
-                  context,
-                  icon: Icons.qr_code_2_rounded,
-                  color: const Color(0xFF10B981),
-                  title: 'Vé Khách Vãng Lai (IoT Guest Pass)',
-                  subtitle: 'Cấp mã QR & PIN mở khóa thông minh có thời hạn cho bạn bè/người thân đến thăm',
+                  subtitle: 'Chụp ảnh đồng hồ điện nước, AI Gemini Vision tự nhận diện và tính tiền lũy tiến',
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 1)),
@@ -471,14 +465,11 @@ class HomeScreen extends StatelessWidget {
                 ),
                 _buildBreakthroughShortcutTile(
                   context,
-                  icon: Icons.recycling_rounded,
+                  icon: Icons.travel_explore_rounded,
                   color: const Color(0xFF0284C7),
-                  title: 'Chợ Đồ Cũ Sinh Viên (Green Eco-Market)',
-                  subtitle: 'Trao đổi, thanh lý hoặc tặng miễn phí 0đ giáo trình, đồ gia dụng nội khu',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 3)),
-                  ),
+                  title: 'Khám Phá Phòng Trống & Video Tour',
+                  subtitle: 'Xem ảnh thực tế, video tour các phòng đang mở cho thuê & gửi yêu cầu đăng ký',
+                  onTap: () => onNavigateTab?.call(7),
                 ),
                 _buildBreakthroughShortcutTile(
                   context,
@@ -947,6 +938,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  // ignore: unused_element
   void _showResidentSmartLockModal(BuildContext context, String roomCode) {
     final admin = context.read<AdminProvider>();
     showDialog(

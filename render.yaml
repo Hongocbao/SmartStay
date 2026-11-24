@@ -20,7 +20,7 @@ services:
       - key: Jwt__Key
         generateValue: true
       - key: Cors__AllowedOrigins__0
-        value: https://smartstay-client.onrender.com
+        value: https://smartstay-client-rp4w.onrender.com
       - key: Cors__AllowedOrigins__1
         value: https://smartstay-admin.onrender.com
 

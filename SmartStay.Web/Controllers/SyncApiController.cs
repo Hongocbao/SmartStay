@@ -15,12 +15,15 @@ namespace SmartStay.Web.Controllers;
 /// <summary>
 /// Cổng đồng bộ dữ liệu liên thông thời gian thực (Realtime Sync) giữa Web Admin, Web App và Android App
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/sync")]
 public class SyncApiController : ControllerBase
 {
+    public const long MaxMediaUploadBytes = 20_971_520; // 20 MB
     private readonly SmartStayDbContext _db;
     private readonly IHubContext<SmartStayHub> _hubContext;
+    private readonly ILogger<SyncApiController> _logger;
 
     // Bộ đệm đồng bộ tức thì (In-Memory Realtime State) kết hợp Database Supabase
     private static readonly ConcurrentDictionary<string, SyncRoomItem> _liveRooms = new(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +33,6 @@ public class SyncApiController : ControllerBase
     private static readonly ConcurrentQueue<SyncResidentMeterLogItem> _residentMeterLogs = new();
     private static readonly ConcurrentDictionary<string, SyncMarketItem> _liveMarketItems = InitDefaultMarketItems();
     private static readonly ConcurrentQueue<SyncCallLogItem> _liveCallLogs = new();
-    private static readonly ConcurrentDictionary<string, (byte[] Bytes, string ContentType)> _uploadedMediaBlobs = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HttpClient _storageHttp = new() { Timeout = TimeSpan.FromSeconds(45) };
     private readonly IConfiguration _config;
 
@@ -39,9 +41,10 @@ public class SyncApiController : ControllerBase
         if (string.IsNullOrWhiteSpace(rawUrl)) return null;
         var trimmed = rawUrl.Trim();
         if (trimmed.StartsWith("demo://", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Contains("interactive-examples.mdn.mozilla.net/media/cc0-videos/flower", StringComparison.OrdinalIgnoreCase))
+            trimmed.Contains("interactive-examples.mdn.mozilla.net/media/cc0-videos/flower", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("w3schools.com/html/mov_bbb.mp4", StringComparison.OrdinalIgnoreCase))
         {
-            return "https://www.w3schools.com/html/mov_bbb.mp4";
+            return null;
         }
         return trimmed;
     }
@@ -69,7 +72,7 @@ public class SyncApiController : ControllerBase
             TinhTrang = "Còn rất mới 95%",
             MoTa = "Dùng được 4 tháng, chạy êm ru, có remote điều khiển. Pass lại do phòng đã có máy lạnh.",
             HinhAnhUrl = "https://images.unsplash.com/photo-1585338107529-13afc5f02586?auto=format&fit=crop&w=600&q=80",
-            VideoUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+            VideoUrl = null,
             SoSaoTrungBinh = 4.9,
             SoLuotDanhGia = 2,
             TaoLuc = DateTime.UtcNow.AddHours(-6),
@@ -112,7 +115,7 @@ public class SyncApiController : ControllerBase
             TinhTrang = "Inox 304",
             MoTa = "Đun sôi siêu nhanh trong 3 phút, tự ngắt điện an toàn khi sôi, còn nguyên hộp.",
             HinhAnhUrl = "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=600&q=80",
-            VideoUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+            VideoUrl = null,
             SoSaoTrungBinh = 4.8,
             SoLuotDanhGia = 1,
             TaoLuc = DateTime.UtcNow.AddHours(-2),
@@ -124,14 +127,18 @@ public class SyncApiController : ControllerBase
         return dict;
     }
 
-    public SyncApiController(SmartStayDbContext db, IHubContext<SmartStayHub> hubContext, IConfiguration config)
+    public SyncApiController(
+        SmartStayDbContext db,
+        IHubContext<SmartStayHub> hubContext,
+        IConfiguration config,
+        ILogger<SyncApiController> logger)
     {
         _db = db;
         _hubContext = hubContext;
         _config = config;
+        _logger = logger;
     }
 
-    [AllowAnonymous]
     [HttpGet("snapshot")]
     public async Task<IActionResult> GetRealtimeSnapshot()
     {
@@ -399,9 +406,9 @@ public class SyncApiController : ControllerBase
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Nếu DB đang khởi tạo, vẫn trả về bộ đệm Realtime để Web & Android App đồng bộ tức thì
+            _logger.LogError(ex, "Failed to load realtime snapshot from SmartStayDB; serving live memory fallback.");
         }
 
         return Ok(new
@@ -420,7 +427,6 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpPost("chi-so-cu-dan")]
     public async Task<IActionResult> DongBoChiSoTuKiemTraCuDan([FromBody] SyncResidentMeterDto req)
     {
@@ -483,7 +489,11 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist ChiSoTuKiemTra for room {RoomCode}.", _latestResidentMeter.KyHieuPhong);
+            return StatusCode(500, new { success = false, message = "Không thể lưu chỉ số tự kiểm tra xuống CSDL." });
+        }
 
         return Ok(new
         {
@@ -554,7 +564,11 @@ public class SyncApiController : ControllerBase
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to approve resident meter reading for room {RoomCode}.", roomCode);
+            return StatusCode(500, new { success = false, message = "Không thể duyệt và lưu chỉ số chính thức xuống CSDL." });
+        }
 
         return Ok(new
         {
@@ -597,7 +611,11 @@ public class SyncApiController : ControllerBase
                 await _db.SaveChangesAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist status update for room {RoomCode}.", code);
+            return StatusCode(500, new { success = false, message = "Không thể cập nhật trạng thái phòng trong CSDL." });
+        }
 
         return Ok(new { success = true, kyHieuPhong = code, trangThai = req.TrangThai });
     }
@@ -640,7 +658,6 @@ public class SyncApiController : ControllerBase
         return item;
     }
 
-    [AllowAnonymous]
     [HttpPost("su-co")]
     public async Task<IActionResult> DongBoPhieuSuCo([FromBody] DongBoSuCoSyncDto req)
     {
@@ -689,12 +706,15 @@ public class SyncApiController : ControllerBase
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist PhieuSuCo {TicketCode} to SmartStayDB.", item.SoPhieuSuCo);
+            return StatusCode(500, new { success = false, message = "Không thể lưu phiếu sự cố xuống cơ sở dữ liệu." });
+        }
 
         return Ok(new { success = true, ticket = item });
     }
 
-    [AllowAnonymous]
     [HttpPost("cho-do-cu")]
     public async Task<IActionResult> DongBoTinChoDoCu([FromBody] DangTinChoDoCuDto req)
     {
@@ -775,7 +795,11 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist ChoDoCuTin item {MaTin}.", item.MaTin);
+            return StatusCode(500, new { success = false, message = "Không thể lưu tin Chợ Đồ Cũ xuống CSDL." });
+        }
 
         return Ok(new
         {
@@ -785,7 +809,6 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpPost("cho-do-cu/giu-cho")]
     public async Task<IActionResult> GiuChoTinChoDoCu([FromBody] GiuChoChoDoCuDto req)
     {
@@ -819,12 +842,15 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist reservation for ChoDoCuTin {MaTin}.", key);
+            return StatusCode(500, new { success = false, message = "Không thể cập nhật trạng thái giữ chỗ xuống CSDL." });
+        }
 
         return Ok(new { success = true, maTin = key, trangThai = "Đã giữ chỗ", nguoiGiuCho = claimer });
     }
 
-    [AllowAnonymous]
     [HttpPost("cho-do-cu/danh-gia")]
     public async Task<IActionResult> DanhGiaTinChoDoCu([FromBody] DanhGiaChoDoCuDto req)
     {
@@ -912,12 +938,15 @@ public class SyncApiController : ControllerBase
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist ChoDoCuDanhGia review for item {MaTin}.", key);
+            return StatusCode(500, new { success = false, message = "Không thể lưu đánh giá sản phẩm xuống CSDL." });
+        }
 
         return Ok(new { success = true, item });
     }
 
-    [AllowAnonymous]
     [HttpPost("ve-khach")]
     public async Task<IActionResult> TaoVeKhach([FromBody] VeKhachSyncDto req)
     {
@@ -953,12 +982,15 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist VeKhachVangLai {MaVe} for room {RoomCode}.", maVe, room);
+            return StatusCode(500, new { success = false, message = "Không thể lưu vé khách vãng lai xuống CSDL." });
+        }
 
         return Ok(new { success = true, maVe, maPin = pin });
     }
 
-    [AllowAnonymous]
     [HttpPost("chia-tien")]
     public async Task<IActionResult> LuuChiaTien([FromBody] ChiaTienSyncDto req)
     {
@@ -996,66 +1028,49 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist ChiaTienPhong {MaChia} for room {RoomCode}.", maChia, room);
+            return StatusCode(500, new { success = false, message = "Không thể lưu khoản chia tiền phòng xuống CSDL." });
+        }
 
         return Ok(new { success = true, maChia, moiNguoi = perMember });
     }
 
-    internal static async Task<(string PublicUrl, string Storage, string FileId)> PersistAndUploadMediaAsync(
-        SmartStayDbContext db,
-        IConfiguration config,
-        HttpRequest request,
-        byte[] bytes,
+    internal static async Task<(bool Success, string PublicUrl, string Storage, string? ErrorMessage)> UploadStreamToSupabaseStorageAsync(
+        Stream stream,
         string? rawFileName,
         string mimeType,
-        string? rawFolder)
+        string? rawFolder,
+        IConfiguration config,
+        ILogger logger,
+        long? knownLength = null)
     {
+        var effectiveLength = knownLength ?? (stream.CanSeek ? stream.Length : (long?)null);
+        if (effectiveLength.HasValue && effectiveLength.Value > MaxMediaUploadBytes)
+        {
+            return (false, string.Empty, "payload-too-large", "Dung lượng tệp vượt quá giới hạn 20MB.");
+        }
+
         var safeName = Regex.Replace(string.IsNullOrWhiteSpace(rawFileName) ? "media.bin" : rawFileName, @"[^a-zA-Z0-9._-]", "_");
         var folder = string.IsNullOrWhiteSpace(rawFolder) ? "marketplace" : Regex.Replace(rawFolder, @"[^a-zA-Z0-9_-]", "");
         var fileId = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{safeName}";
         var objectPath = $"{folder}/{fileId}";
 
-        // 1. Lưu ngay vào bộ đệm & bảng PostgreSQL bền vững để đảm bảo 100% phát được (kể cả khi Supabase Storage RLS chặn)
-        _uploadedMediaBlobs[fileId] = (bytes, mimeType);
-        try
-        {
-            if (db.Database.IsNpgsql())
-            {
-                var conn = db.Database.GetDbConnection();
-                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
-                using (var cmdCreate = conn.CreateCommand())
-                {
-                    cmdCreate.CommandText = @"
-                        CREATE TABLE IF NOT EXISTS ""SmartStayMediaStorage"" (
-                            ""FileId"" VARCHAR(180) PRIMARY KEY,
-                            ""ContentType"" VARCHAR(120) NOT NULL,
-                            ""Bytes"" BYTEA NOT NULL,
-                            ""TaoLuc"" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                        )";
-                    await cmdCreate.ExecuteNonQueryAsync();
-                }
-                using (var cmdInsert = conn.CreateCommand())
-                {
-                    cmdInsert.CommandText = @"
-                        INSERT INTO ""SmartStayMediaStorage"" (""FileId"", ""ContentType"", ""Bytes"")
-                        VALUES (@p0, @p1, @p2)
-                        ON CONFLICT (""FileId"") DO UPDATE SET ""Bytes"" = EXCLUDED.""Bytes"", ""ContentType"" = EXCLUDED.""ContentType""";
-                    AddDbParam(cmdInsert, "@p0", fileId);
-                    AddDbParam(cmdInsert, "@p1", mimeType);
-                    AddDbParam(cmdInsert, "@p2", bytes);
-                    await cmdInsert.ExecuteNonQueryAsync();
-                }
-            }
-        }
-        catch { }
-
-        // 2. Thử đẩy lên Supabase Storage bucket `smartstay-media`
-        var supabaseUrl = (config["Supabase:Url"] ?? Environment.GetEnvironmentVariable("SUPABASE_URL") ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
+        var supabaseUrl = (config["Supabase:Url"]
+                           ?? Environment.GetEnvironmentVariable("SUPABASE_URL")
+                           ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
         var supabaseKey = config["Supabase:ServiceRoleKey"]
                           ?? Environment.GetEnvironmentVariable("SUPABASE_SERVICE_ROLE_KEY")
                           ?? config["Supabase:AnonKey"]
                           ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
                           ?? "sb_publishable_GYfWQ4xJCkpgxjI2XBNVmg_6eWoUWP7";
+
+        if (string.IsNullOrWhiteSpace(supabaseUrl) || string.IsNullOrWhiteSpace(supabaseKey))
+        {
+            logger.LogError("Supabase Storage upload aborted: missing Supabase URL or key.");
+            return (false, string.Empty, "missing-config", "Thiếu cấu hình Supabase Storage trên máy chủ.");
+        }
 
         try
         {
@@ -1064,28 +1079,37 @@ public class SyncApiController : ControllerBase
             msg.Headers.Add("apikey", supabaseKey);
             msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", supabaseKey);
             msg.Headers.Add("x-upsert", "true");
-            msg.Content = new ByteArrayContent(bytes);
-            msg.Content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+            var streamContent = new StreamContent(stream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
+            msg.Content = streamContent;
 
-            var resp = await _storageHttp.SendAsync(msg);
+            using var resp = await _storageHttp.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead);
             if (resp.IsSuccessStatusCode)
             {
                 var publicUrl = $"{supabaseUrl}/storage/v1/object/public/smartstay-media/{objectPath}";
-                return (publicUrl, "supabase-storage", fileId);
+                return (true, publicUrl, "supabase-storage", null);
             }
-        }
-        catch { }
 
-        // 3. Fallback URL phát trực tiếp từ cổng Media Streaming của SmartStay (hỗ trợ HTTP 206 Byte-Range cho HTML5 Video & Android)
-        var host = request.Host.Value;
-        var scheme = host.Contains("onrender.com", StringComparison.OrdinalIgnoreCase) ? "https" : request.Scheme;
-        var fallbackPublicUrl = $"{scheme}://{host}/api/sync/media/{Uri.EscapeDataString(fileId)}";
-        return (fallbackPublicUrl, "smartstay-db-stream", fileId);
+            var errorBody = await resp.Content.ReadAsStringAsync();
+            logger.LogError(
+                "Supabase Storage upload failed with HTTP {StatusCode} for {ObjectPath}: {Body}",
+                (int)resp.StatusCode,
+                objectPath,
+                errorBody);
+            return (false, string.Empty, "supabase-storage-failed",
+                $"Supabase Storage từ chối lưu tệp (HTTP {(int)resp.StatusCode}).");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Exception while streaming media {ObjectPath} to Supabase Storage.", objectPath);
+            return (false, string.Empty, "supabase-storage-error",
+                "Lỗi kết nối tới Supabase Storage khi tải lên tệp media.");
+        }
     }
 
-    [AllowAnonymous]
     [HttpPost("upload-media")]
-    [RequestSizeLimit(52_428_800)]
+    [RequestSizeLimit(20_971_520)]
     public async Task<IActionResult> UploadMediaToSupabase([FromBody] UploadMediaSyncDto req)
     {
         if (string.IsNullOrWhiteSpace(req.Base64Data))
@@ -1101,58 +1125,50 @@ public class SyncApiController : ControllerBase
         }
 
         byte[] bytes;
-        try { bytes = Convert.FromBase64String(raw); }
-        catch { return BadRequest(new { success = false, message = "Dữ liệu Base64 không hợp lệ." }); }
+        try
+        {
+            bytes = Convert.FromBase64String(raw);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Invalid Base64 media upload payload rejected.");
+            return BadRequest(new { success = false, message = "Dữ liệu Base64 không hợp lệ." });
+        }
 
-        var (publicUrl, storage, _) = await PersistAndUploadMediaAsync(
-            _db,
-            _config,
-            Request,
-            bytes,
+        if (bytes.LongLength > MaxMediaUploadBytes)
+        {
+            return StatusCode(413, new { success = false, message = "Dung lượng tệp vượt quá giới hạn tối đa 20MB." });
+        }
+
+        await using var ms = new MemoryStream(bytes, writable: false);
+        var (ok, publicUrl, storage, errorMessage) = await UploadStreamToSupabaseStorageAsync(
+            ms,
             req.FileName ?? "video.mp4",
             mimeType,
-            req.Folder ?? "marketplace");
+            req.Folder ?? "marketplace",
+            _config,
+            _logger,
+            bytes.LongLength);
+
+        if (!ok)
+        {
+            var code = storage == "payload-too-large" ? 413 : 502;
+            return StatusCode(code, new { success = false, storage, message = errorMessage ?? "Không thể tải tệp lên Supabase Storage." });
+        }
 
         return Ok(new { success = true, publicUrl, storage });
     }
 
-    [AllowAnonymous]
     [HttpGet("media/{fileId}")]
-    public async Task<IActionResult> StreamUploadedMedia(string fileId)
+    public IActionResult StreamUploadedMedia(string fileId)
     {
-        if (string.IsNullOrWhiteSpace(fileId))
-            return NotFound();
-
-        if (_uploadedMediaBlobs.TryGetValue(fileId, out var cached))
+        return StatusCode(410, new
         {
-            return File(cached.Bytes, cached.ContentType, enableRangeProcessing: true);
-        }
-
-        try
-        {
-            if (_db.Database.IsNpgsql())
-            {
-                var conn = _db.Database.GetDbConnection();
-                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = @"SELECT ""ContentType"", ""Bytes"" FROM ""SmartStayMediaStorage"" WHERE ""FileId"" = @p0 LIMIT 1";
-                AddDbParam(cmd, "@p0", fileId);
-                using var r = await cmd.ExecuteReaderAsync();
-                if (await r.ReadAsync())
-                {
-                    var ct = r.IsDBNull(0) ? "video/mp4" : r.GetString(0);
-                    var data = (byte[])r.GetValue(1);
-                    _uploadedMediaBlobs[fileId] = (data, ct);
-                    return File(data, ct, enableRangeProcessing: true);
-                }
-            }
-        }
-        catch { }
-
-        return Redirect("https://www.w3schools.com/html/mov_bbb.mp4");
+            success = false,
+            message = "Cổng media proxy cũ đã ngưng hỗ trợ; vui lòng sử dụng URL trực tiếp từ Supabase Storage."
+        });
     }
 
-    [AllowAnonymous]
     [HttpPost("cuoc-goi")]
     public async Task<IActionResult> LuuCuocGoi([FromBody] LuuCuocGoiSyncDto req)
     {
@@ -1227,7 +1243,11 @@ public class SyncApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist NhatKyCuocGoi {CallId}.", log.MaCuocGoi);
+            return StatusCode(500, new { success = false, message = "Không thể lưu nhật ký cuộc gọi xuống CSDL." });
+        }
 
         return Ok(new
         {
@@ -1237,7 +1257,6 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpPost("call-signal")]
     public async Task<IActionResult> DispatchCallSignalRest([FromBody] CallSignalPacket req)
     {
@@ -1258,7 +1277,6 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpGet("call-signal/poll")]
     public IActionResult PollCallSignals(
         [FromQuery] string clientId,
@@ -1298,7 +1316,6 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpGet("call-presence")]
     public IActionResult GetCallPresence([FromQuery] string? excludeClientId = null)
     {
@@ -1337,12 +1354,16 @@ public class SyncApiController : ControllerBase
                 TrangThai = "Đã công bố",
                 ThoiDiemCongBo = DateTime.UtcNow,
                 ThoiDiemTao = DateTime.UtcNow,
-                NguoiTao = 1
+                NguoiTao = int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) && uid > 0 ? uid : 1
             };
             _db.ThongBaos.Add(tb);
             await _db.SaveChangesAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist ThongBao {Title} to SmartStayDB.", notice.TieuDe);
+            return StatusCode(500, new { success = false, message = "Không thể lưu thông báo xuống CSDL." });
+        }
 
         return Ok(new { success = true, maThongBao = notice.MaThongBao, tieuDe = notice.TieuDe });
     }

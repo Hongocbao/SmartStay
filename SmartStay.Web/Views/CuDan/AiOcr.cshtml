@@ -15,7 +15,7 @@
         <div class="flex-grow-1">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <span class="badge bg-danger text-white px-2 py-1 fs-9 rounded-pill">TỰ KIỂM TRA & DỰ TOÁN CÁ NHÂN</span>
-                <span class="badge bg-primary-subtle text-primary border px-2 py-1 fs-9 rounded-pill">Gemini Vision OCR</span>
+                <span class="badge bg-primary-subtle text-primary border px-2 py-1 fs-9 rounded-pill">Gemini Vision OCR • Dự phòng Tesseract</span>
                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-9 rounded-pill">
                     <i class="bi bi-shield-lock-fill me-1"></i>Riêng tư 100% • KHÔNG gửi về Admin
                 </span>
@@ -739,6 +739,6 @@
     document.addEventListener('DOMContentLoaded', () => {
         recalculateAll(false);
         pullMeterStateFromCloud();
-        setInterval(pullMeterStateFromCloud, 4000);
+        setInterval(pullMeterStateFromCloud, 30000);
     });
 </script>

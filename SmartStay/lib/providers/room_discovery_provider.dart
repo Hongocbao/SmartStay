@@ -61,6 +61,20 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         SupabaseDirectService.renderCloudApiUrl,
       }.toList();
 
+  String? get lastUploadError => _supabase.lastUploadError;
+
+  Map<String, String> _authHeaders({bool jsonContent = false}) {
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      if (jsonContent) 'Content-Type': 'application/json',
+    };
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
+
   void _initDefaultListings() {
     _listings = [
       RoomDiscoveryListing(
@@ -91,7 +105,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80',
           'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80',
         ],
-        videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+        videoTourUrl: null,
         updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
       ),
       RoomDiscoveryListing(
@@ -120,7 +134,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
           'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80',
         ],
-        videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+        videoTourUrl: null,
         updatedAt: DateTime.now().subtract(const Duration(hours: 1)),
       ),
       RoomDiscoveryListing(
@@ -150,7 +164,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80',
           'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
         ],
-        videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+        videoTourUrl: null,
         updatedAt: DateTime.now().subtract(const Duration(minutes: 45)),
       ),
       RoomDiscoveryListing(
@@ -178,7 +192,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80',
           'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80',
         ],
-        videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+        videoTourUrl: null,
         updatedAt: DateTime.now().subtract(const Duration(minutes: 30)),
       ),
       RoomDiscoveryListing(
@@ -208,7 +222,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
           'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=900&q=80',
           'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
         ],
-        videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+        videoTourUrl: null,
         updatedAt: DateTime.now().subtract(const Duration(minutes: 15)),
       ),
     ];
@@ -256,7 +270,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'GET',
           uri: uri,
-          headers: const {'Accept': 'application/json'},
+          headers: _authHeaders(),
           timeout: const Duration(seconds: 12),
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -332,7 +346,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'GET',
           uri: uri,
-          headers: const {'Accept': 'application/json'},
+          headers: _authHeaders(),
           timeout: const Duration(seconds: 12),
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -451,7 +465,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/phong-cho-thue/cap-nhat-phong'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _authHeaders(jsonContent: true),
           body: body,
           timeout: const Duration(seconds: 20),
         );
@@ -519,7 +533,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/phong-cho-thue/chuyen-trang-thai-nhanh'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _authHeaders(jsonContent: true),
           body: body,
           timeout: const Duration(seconds: 12),
         );
@@ -568,7 +582,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/phong-cho-thue/$encoded/tang-luot-xem'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _authHeaders(jsonContent: true),
           body: '{}',
         );
         if (res.statusCode >= 200 && res.statusCode < 300) break;
@@ -627,7 +641,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/phong-cho-thue/dang-ky'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _authHeaders(jsonContent: true),
           body: body,
           timeout: const Duration(seconds: 15),
         );
@@ -697,7 +711,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         final res = await sendApiRequest(
           method: 'POST',
           uri: Uri.parse('$base/phong-cho-thue/dang-ky/$encodedId/xu-ly'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _authHeaders(jsonContent: true),
           body: body,
           timeout: const Duration(seconds: 15),
         );

@@ -116,6 +116,10 @@ class RoomDiscoveryListing {
               ]);
 
     final rawVideo = (json['videoTourUrl'] ?? json['VideoTourUrl'] ?? '').toString().trim();
+    final isDemoVideo = rawVideo.isEmpty ||
+        rawVideo.startsWith('demo://') ||
+        rawVideo.contains('interactive-examples.mdn.mozilla.net/media/cc0-videos/flower') ||
+        rawVideo.contains('w3schools.com/html/mov_bbb.mp4');
     final updatedRaw = (json['capNhatLuc'] ?? json['CapNhatLuc'] ?? '').toString();
 
     return RoomDiscoveryListing(
@@ -140,7 +144,7 @@ class RoomDiscoveryListing {
           : const [
               'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
             ],
-      videoTourUrl: rawVideo.isEmpty ? null : rawVideo,
+      videoTourUrl: isDemoVideo ? null : rawVideo,
       updatedAt: DateTime.tryParse(updatedRaw) ?? DateTime.now(),
     );
   }

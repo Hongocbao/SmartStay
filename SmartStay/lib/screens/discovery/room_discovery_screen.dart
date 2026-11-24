@@ -39,7 +39,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
         showSmartStayToast(context, '🔄 $msg', isSuccess: true);
       });
       prov.syncAll(silent: prov.listings.isNotEmpty, emitToasts: false);
-      _livePollTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      _livePollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
         if (!mounted) return;
         prov.syncAll(silent: true, emitToasts: true);
       });
@@ -1055,6 +1055,35 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                         ),
                       ),
                     ),
+                  )
+                else
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.photo_library_outlined,
+                              color: Colors.white70, size: 13),
+                          SizedBox(width: 4),
+                          Text(
+                            'Chưa có Video Tour',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -1958,6 +1987,58 @@ class _RoomDetailSheetState extends State<_RoomDetailSheet> {
                             ],
                           ),
                         ),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: isDark
+                            ? SmartStayColors.bgDark
+                            : SmartStayColors.bgLight,
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: SmartStayColors.textSecondaryLight.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.photo_library_outlined,
+                              color: textSecondary,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Chưa có Video Tour — Đang hiển thị ảnh thực tế của phòng',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  'Ban Quản lý chưa tải lên Video Tour riêng cho phòng ${room.roomCode}.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

@@ -8,7 +8,7 @@ import '../../utils/formatters.dart';
 import 'admin_room_matrix_screen.dart';
 import 'admin_kanban_screen.dart';
 import 'admin_finance_screen.dart';
-import 'admin_iot_screen.dart';
+import 'admin_room_publishing_screen.dart';
 import 'admin_contracts_screen.dart';
 import 'admin_system_config_screen.dart';
 import '../community/community_screen.dart';
@@ -25,20 +25,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _selectedMonthIndex = 5;
   bool _isRefreshing = false;
 
-  static const List<({String month, double collected, double debt})> _sixMonthStats = [
-    (month: 'T5', collected: 98.0, debt: 8.0),
-    (month: 'T6', collected: 105.0, debt: 5.0),
-    (month: 'T7', collected: 110.0, debt: 4.0),
-    (month: 'T8', collected: 115.0, debt: 3.0),
-    (month: 'T9', collected: 114.0, debt: 2.0),
-    (month: 'T10', collected: 102.0, debt: 16.4),
-  ];
+  String get _buildingFilterKey {
+    if (_selectedBuilding == 'Tòa nhà A') return 'A';
+    if (_selectedBuilding == 'Tòa nhà B') return 'B';
+    return 'all';
+  }
 
   Future<void> _refreshDashboard() async {
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
-      final ok = await context.read<AdminProvider>().syncWithCloudSupabase();
+      final ok = await context.read<AdminProvider>().syncWithCloudSupabase(
+            building: _buildingFilterKey,
+          );
       if (!mounted) return;
       showSmartStayToast(
         context,
@@ -134,9 +133,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     bgColor: const Color(0xFFEFF6FF),
                   ),
                   _buildKpiCard(
-                    title: 'Doanh thu tháng 10',
+                    title: 'Doanh thu ${admin.latestBillingMonthLabel}',
                     value: Formatters.formatCurrency(summary.monthlyRevenue),
-                    subtitle: '20 phòng căn hộ Co-Living',
+                    subtitle: '${summary.occupiedRooms}/${summary.totalRooms} phòng hoạt động',
                     icon: Icons.monetization_on_rounded,
                     color: const Color(0xFF16A34A),
                     bgColor: const Color(0xFFF0FDF4),
@@ -243,7 +242,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               DropdownMenuItem(value: 'Tòa nhà B', child: Text('Tòa nhà B')),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => _selectedBuilding = v);
+                              if (v == null) return;
+                              setState(() => _selectedBuilding = v);
+                              context.read<AdminProvider>().syncWithCloudSupabase(
+                                    building: _buildingFilterKey,
+                                  );
                             },
                           ),
                         ),
@@ -251,114 +254,135 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _buildStatusLegend('Đã thu (triệu đ)', SmartStayColors.primary),
-                      _buildStatusLegend('Công nợ (triệu đ)', const Color(0xFFF87171)),
-                      Builder(
-                        builder: (_) {
-                          final sel = _sixMonthStats[_selectedMonthIndex];
-                          final factor = _selectedBuilding == 'Tòa nhà B' ? 0.45 : (_selectedBuilding == 'Tòa nhà A' ? 0.65 : 1.0);
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: SmartStayColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              '${sel.month}: Thu ${(sel.collected * factor).toStringAsFixed(1)}tr • Nợ ${(sel.debt * factor).toStringAsFixed(1)}tr',
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: SmartStayColors.primary,
+                  Builder(
+                    builder: (_) {
+                      final statsList = admin.sixMonthStats.isNotEmpty
+                          ? admin.sixMonthStats
+                          : const [
+                              (month: 'T6', collected: 0.0, debt: 0.0),
+                              (month: 'T7', collected: 0.0, debt: 0.0),
+                              (month: 'T8', collected: 0.0, debt: 0.0),
+                              (month: 'T9', collected: 0.0, debt: 0.0),
+                              (month: 'T10', collected: 0.0, debt: 0.0),
+                              (month: 'T11', collected: 0.0, debt: 0.0),
+                            ];
+                      final safeIdx = _selectedMonthIndex.clamp(0, statsList.length - 1);
+                      final sel = statsList[safeIdx];
+                      double maxVal = 1.0;
+                      for (final s in statsList) {
+                        if (s.collected > maxVal) maxVal = s.collected;
+                        if (s.debt > maxVal) maxVal = s.debt;
+                      }
+                      final scaleDenom = maxVal * 1.15;
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _buildStatusLegend('Đã thu (triệu đ)', SmartStayColors.primary),
+                              _buildStatusLegend('Công nợ (triệu đ)', const Color(0xFFF87171)),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: SmartStayColors.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  '${sel.month}: Thu ${sel.collected.toStringAsFixed(1)}tr • Nợ ${sel.debt.toStringAsFixed(1)}tr',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: SmartStayColors.primary,
+                                  ),
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 154,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: List.generate(_sixMonthStats.length, (idx) {
-                        final stat = _sixMonthStats[idx];
-                        final isSelected = idx == _selectedMonthIndex;
-                        final factor = _selectedBuilding == 'Tòa nhà B' ? 0.45 : (_selectedBuilding == 'Tòa nhà A' ? 0.65 : 1.0);
-                        final colVal = stat.collected * factor;
-                        final debtVal = stat.debt * factor;
-                        final colHeight = (colVal / 125.0) * 105.0;
-                        final debtHeight = (debtVal / 125.0) * 105.0;
-                        return InkWell(
-                          onTap: () => setState(() => _selectedMonthIndex = idx),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? SmartStayColors.primary.withValues(alpha: 0.08)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Text(
-                                  '${colVal.toStringAsFixed(0)}tr',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: isSelected ? SmartStayColors.primary : textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    AnimatedContainer(
-                                      duration: const Duration(milliseconds: 300),
-                                      width: 14,
-                                      height: colHeight.clamp(8.0, 105.0),
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? SmartStayColors.primary
-                                            : SmartStayColors.primary.withValues(alpha: 0.72),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 154,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: List.generate(statsList.length, (idx) {
+                                final stat = statsList[idx];
+                                final isSelected = idx == safeIdx;
+                                final colVal = stat.collected;
+                                final debtVal = stat.debt;
+                                final colHeight = (colVal / scaleDenom) * 105.0;
+                                final debtHeight = (debtVal / scaleDenom) * 105.0;
+                                return InkWell(
+                                  onTap: () => setState(() => _selectedMonthIndex = idx),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? SmartStayColors.primary.withValues(alpha: 0.08)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
-                                    const SizedBox(width: 4),
-                                    AnimatedContainer(
-                                      duration: const Duration(milliseconds: 300),
-                                      width: 10,
-                                      height: debtHeight.clamp(4.0, 105.0),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF87171),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '${colVal.toStringAsFixed(0)}tr',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: isSelected ? SmartStayColors.primary : textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            AnimatedContainer(
+                                              duration: const Duration(milliseconds: 300),
+                                              width: 14,
+                                              height: colHeight.clamp(8.0, 105.0),
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? SmartStayColors.primary
+                                                    : SmartStayColors.primary.withValues(alpha: 0.72),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            AnimatedContainer(
+                                              duration: const Duration(milliseconds: 300),
+                                              width: 10,
+                                              height: debtHeight.clamp(4.0, 105.0),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF87171),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          stat.month,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                            color: isSelected ? SmartStayColors.primary : textSecondary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  stat.month,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                                    color: isSelected ? SmartStayColors.primary : textSecondary,
                                   ),
-                                ),
-                              ],
+                                );
+                              }),
                             ),
                           ),
-                        );
-                      }),
-                    ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -494,12 +518,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Khóa IoT & Ra Vào',
-                      desc: 'Nhật ký thẻ/vân tay, mở khóa từ xa',
-                      icon: Icons.lock_open_rounded,
+                      title: 'Đăng Phòng & Video Tour',
+                      desc: 'Quản lý tin cho thuê, ảnh & video tour phòng',
+                      icon: Icons.video_camera_front_rounded,
                       color: const Color(0xFF0284C7),
                       onTap: () {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminIotScreen()));
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminRoomPublishingScreen()));
                       },
                     ),
                     _buildActionCard(
@@ -600,43 +624,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     actionLabel: 'Gia hạn',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminContractsScreen())),
                   ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Nhật Ký Truy Cập Gần Nhất
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Nhật Ký Cửa Khóa IoT',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminIotScreen()));
-                        },
-                        child: const Text('Xem tất cả >', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ...admin.accessLogs.take(4).map((log) => _buildLogItem(log)),
                 ],
               ),
             ),
@@ -791,50 +778,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildLogItem(dynamic log) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: log.isSuccess ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              log.isSuccess ? Icons.check_circle_outline_rounded : Icons.highlight_off_rounded,
-              size: 16,
-              color: log.isSuccess ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${log.roomCode} • ${log.personName}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  'Phương thức: ${log.method}',
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            Formatters.formatTime(log.timestamp),
-            style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-          ),
-        ],
       ),
     );
   }

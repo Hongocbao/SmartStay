@@ -14,6 +14,7 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
 
   late bool _isSandboxMode;
   late String _selectedBankBin;
+  bool _isSaving = false;
   late TextEditingController _accountNumberCtrl;
   late TextEditingController _accountHolderCtrl;
 
@@ -27,6 +28,11 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
   @override
   void initState() {
     super.initState();
+    _syncFieldsFromConfig();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFromCloud());
+  }
+
+  void _syncFieldsFromConfig() {
     _isSandboxMode = _cfg.isSandboxMode;
     _selectedBankBin = _cfg.bankBin;
     _accountNumberCtrl = TextEditingController(text: _cfg.accountNumber);
@@ -42,6 +48,25 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
     _mqttCtrl = TextEditingController(text: _cfg.mqttHost);
     _supabaseCtrl = TextEditingController(text: _cfg.supabaseHost);
     _heartbeatCtrl = TextEditingController(text: _cfg.heartbeatSeconds.toString());
+  }
+
+  Future<void> _loadFromCloud() async {
+    final ok = await _cfg.loadFromBackend();
+    if (!mounted || !ok) return;
+    setState(() {
+      _isSandboxMode = _cfg.isSandboxMode;
+      _selectedBankBin = _cfg.bankBin;
+      _accountNumberCtrl.text = _cfg.accountNumber;
+      _accountHolderCtrl.text = _cfg.accountHolder;
+      final ePrices = _cfg.electricPrices;
+      for (var i = 0; i < ePrices.length && i < _electricCtrls.length; i++) {
+        _electricCtrls[i].text = ePrices[i].round().toString();
+      }
+      final wPrices = _cfg.waterPrices;
+      for (var i = 0; i < wPrices.length && i < _waterCtrls.length; i++) {
+        _waterCtrls[i].text = wPrices[i].round().toString();
+      }
+    });
   }
 
   @override
@@ -60,7 +85,9 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
     super.dispose();
   }
 
-  void _saveConfig() {
+  Future<void> _saveConfig() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
     final ePrices = _electricCtrls
         .map((c) => double.tryParse(c.text.trim()) ?? 1800.0)
         .toList();
@@ -68,7 +95,7 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
         .map((c) => double.tryParse(c.text.trim()) ?? 12000.0)
         .toList();
 
-    _cfg.save(
+    final ok = await _cfg.saveToBackend(
       isSandboxMode: _isSandboxMode,
       bankBin: _selectedBankBin,
       accountNumber: _accountNumberCtrl.text,
@@ -80,13 +107,16 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
       heartbeatSeconds: int.tryParse(_heartbeatCtrl.text.trim()) ?? 30,
     );
 
-    setState(() {});
+    if (!mounted) return;
+    setState(() => _isSaving = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Đã lưu cấu hình hệ thống! Mã VietQR và biểu giá điện nước bậc thang đã được cập nhật.',
+          ok
+              ? 'Đã lưu cấu hình hệ thống & biểu giá xuống Supabase PostgreSQL!'
+              : (_cfg.lastError ?? 'Không thể lưu cấu hình lên máy chủ.'),
         ),
-        backgroundColor: Color(0xFF16A34A),
+        backgroundColor: ok ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
       ),
     );
   }
@@ -389,11 +419,17 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
             SizedBox(
               height: 48,
               child: FilledButton.icon(
-                onPressed: _saveConfig,
-                icon: const Icon(Icons.save_rounded),
-                label: const Text(
-                  'LƯU THAY ĐỔI CẤU HÌNH',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                onPressed: _isSaving ? null : _saveConfig,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.save_rounded),
+                label: Text(
+                  _isSaving ? 'ĐANG LƯU LÊN SUPABASE...' : 'LƯU THAY ĐỔI CẤU HÌNH',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ),

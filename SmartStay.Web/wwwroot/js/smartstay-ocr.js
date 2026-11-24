@@ -872,7 +872,7 @@
 
         return {
             success: true,
-            provider: 'SmartStay Client AI Vision (Tesseract WASM + Canvas CV)',
+            provider: 'Dự phòng Tesseract.js OCR (Client)',
             meterType: meterType,
             rawText: best.rawToken,
             reading: finalReading,

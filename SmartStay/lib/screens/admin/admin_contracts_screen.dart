@@ -607,15 +607,22 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
               child: const Text('Hủy'),
             ),
             FilledButton(
-              onPressed: () {
-                admin.renewContract(c.contractCode, additionalMonths: selectedMonths);
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                final ok = await admin.renewContract(
+                  c.contractCode,
+                  additionalMonths: selectedMonths,
+                );
+                if (!mounted) return;
+                messenger.showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Đã gia hạn hợp đồng ${c.contractCode} thêm $selectedMonths tháng!',
+                      ok
+                          ? 'Đã gia hạn hợp đồng ${c.contractCode} thêm $selectedMonths tháng!'
+                          : (admin.lastError ?? 'Không thể gia hạn hợp đồng.'),
                     ),
-                    backgroundColor: const Color(0xFF16A34A),
+                    backgroundColor: ok ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                   ),
                 );
               },
@@ -779,7 +786,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
                     if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -788,7 +795,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       );
                       return;
                     }
-                    final created = admin.createNewContract(
+                    final messenger = ScaffoldMessenger.of(context);
+                    Navigator.pop(ctx);
+                    final created = await admin.createNewContract(
                       roomId: selectedRoom.roomId,
                       residentName: nameCtrl.text,
                       residentPhone: phoneCtrl.text,
@@ -799,17 +808,17 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       depositAmount:
                           double.tryParse(depositCtrl.text) ?? (selectedRoom.rentPrice * 2),
                     );
-                    Navigator.pop(ctx);
-                    if (created != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Đã tạo & ký điện tử hợp đồng ${created.contractCode} cho phòng ${created.roomCode}!',
-                          ),
-                          backgroundColor: const Color(0xFF16A34A),
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          created != null
+                              ? 'Đã tạo & lưu hợp đồng ${created.contractCode} cho phòng ${created.roomCode}!'
+                              : (admin.lastError ?? 'Không thể tạo hợp đồng trên máy chủ.'),
                         ),
-                      );
-                    }
+                        backgroundColor: created != null ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.verified_user_rounded),
                   label: const Text('Tạo Hợp Đồng & Ký Điện Tử'),
@@ -986,7 +995,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
-              onPressed: () {
+              onPressed: () async {
                 final payload = rows
                     .map(
                       (r) => {
@@ -999,12 +1008,18 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       },
                     )
                     .toList();
-                final count = admin.bulkImportContracts(payload);
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                final count = await admin.bulkImportContracts(payload);
+                if (!mounted) return;
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Đã lưu $count cư dân & tạo hợp đồng hàng loạt thành công!'),
-                    backgroundColor: const Color(0xFF16A34A),
+                    content: Text(
+                      count > 0
+                          ? 'Đã lưu $count cư dân & tạo hợp đồng hàng loạt xuống Supabase!'
+                          : (admin.lastError ?? 'Không nhập được hợp đồng nào.'),
+                    ),
+                    backgroundColor: count > 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                   ),
                 );
               },

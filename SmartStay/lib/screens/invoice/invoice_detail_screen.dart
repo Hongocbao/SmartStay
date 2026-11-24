@@ -150,11 +150,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       receiptImageUrl: invoice.urlVietQr,
                       note: _receiptNoteController.text.trim(),
                     );
-                    if (mounted && success) {
+                    if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Đã gửi thông tin! Hóa đơn đã chuyển sang trạng thái "Chờ đối soát".'),
-                          backgroundColor: Color(0xFFD97706),
+                        SnackBar(
+                          content: Text(
+                            success
+                                ? 'Đã gửi thông tin! Hóa đơn đã chuyển sang trạng thái "Chờ đối soát".'
+                                : (prov.errorMessage ?? 'Không thể gửi xác nhận thanh toán lên máy chủ.'),
+                          ),
+                          backgroundColor: success ? const Color(0xFFD97706) : const Color(0xFFDC2626),
                         ),
                       );
                     }
@@ -338,13 +342,18 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                                     invoiceId: invoice.invoiceId,
                                     amount: invoice.remainingAmount,
                                     receiptImageUrl: _qrUrl(invoice),
+                                    transactionCode: txRef,
                                     note: 'Quét mã QR trực tiếp bằng Máy Quét Sandbox Nội Khu SmartStay ($txRef)',
                                   );
-                                  if (!mounted || !success) return;
+                                  if (!mounted) return;
                                   messenger.showSnackBar(
                                     SnackBar(
-                                      content: Text('⚡ Đã quét QR & đối soát tự động thành công! Mã GD: $txRef'),
-                                      backgroundColor: const Color(0xFF059669),
+                                      content: Text(
+                                        success
+                                            ? 'Đã gửi biên lai quét QR ($txRef)! Trạng thái: Chờ đối soát.'
+                                            : (invoiceProv.errorMessage ?? 'Không thể gửi xác nhận QR lên máy chủ.'),
+                                      ),
+                                      backgroundColor: success ? const Color(0xFF059669) : const Color(0xFFDC2626),
                                     ),
                                   );
                                 },
@@ -685,13 +694,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                             receiptImageUrl: _qrUrl(invoice),
                             note: 'Thanh toán qua Cổng Sandbox Định danh Ảo (VA-SMARTSTAY-8899)',
                           );
-                          if (mounted && success) {
+                          if (mounted) {
                             messenger.showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  '⚡ Giả lập Webhook Sandbox thành công! Đã ghi nhận giao dịch qua Tài khoản Định danh Ảo (Không cần STK thật).',
+                                  success
+                                      ? 'Đã ghi nhận thanh toán Sandbox & gửi đối soát xuống Supabase! (Mã VA định danh ảo)'
+                                      : (prov.errorMessage ?? 'Không thể ghi nhận thanh toán lên máy chủ.'),
                                 ),
-                                backgroundColor: Color(0xFF16A34A),
+                                backgroundColor: success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                               ),
                             );
                           }

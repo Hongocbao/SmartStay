@@ -744,12 +744,6 @@
                 <a href="/CuDan/AiConcierge" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiConcierge" ? "active" : "")">
                     <i class="bi bi-robot text-purple" style="color: #A78BFA;"></i> Trợ Lý Ảo AI Tự Hành
                 </a>
-                <a href="/CuDan/GuestPass" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "GuestPass" ? "active" : "")">
-                    <i class="bi bi-qr-code text-success"></i> Vé Khách Vãng Lai (IoT)
-                </a>
-                <a href="/CuDan/ChoDoCu" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChoDoCu" ? "active" : "")">
-                    <i class="bi bi-recycle text-info"></i> Chợ Đồ Cũ Sinh Viên
-                </a>
                 <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")">
                     <i class="bi bi-tools"></i> Báo Hỏng Hóc & Sự Cố
                 </a>
@@ -772,16 +766,11 @@
 
             <div class="topbar-actions">
                 <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill d-none d-md-inline-block">
-                    <i class="bi bi-database-check me-1"></i> SQL Server: SmartStayDB
+                    <i class="bi bi-database-check me-1"></i> Supabase PostgreSQL: SmartStayDB
                 </span>
 
                 <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 36px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối (Light/Dark Mode)">
                     <i id="ssThemeToggleIcon" class="bi bi-moon-stars-fill"></i>
-                </button>
-
-                <button type="button" id="ssTopbarCallBtn" class="btn btn-sm btn-primary rounded-pill px-2 px-sm-3 py-1 d-inline-flex align-items-center gap-1" style="min-height: 36px;" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal()" title="Gọi Thoại & Video Call trực tiếp giữa Người dùng, Quản lý & Admin">
-                    <i class="bi bi-camera-video-fill"></i>
-                    <span class="d-none d-sm-inline fw-semibold">Gọi / Video</span>
                 </button>
 
                 <div class="user-pill">
@@ -855,9 +844,6 @@
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                        <button type="button" id="ssAiCallBtn" class="btn btn-sm text-white p-1" title="Gọi Thoại / Video trực tiếp">
-                            <i class="bi bi-camera-video-fill"></i>
-                        </button>
                         <button type="button" id="ssAiClearBtn" class="btn btn-sm text-white p-1" title="Làm mới hội thoại">
                             <i class="bi bi-arrow-clockwise"></i>
                         </button>
@@ -1035,7 +1021,6 @@
             var popup = document.getElementById('ssAiChatPopup');
             var closeBtn = document.getElementById('ssAiCloseBtn');
             var clearBtn = document.getElementById('ssAiClearBtn');
-            var callBtnHeader = document.getElementById('ssAiCallBtn');
             var messagesEl = document.getElementById('ssAiMessages');
             var chipsBar = document.getElementById('ssAiChipsBar');
             var inputEl = document.getElementById('ssAiInput');
@@ -1101,12 +1086,29 @@
                 });
             }
 
+            function formatSafeAiMarkdown(text) {
+                var safe = String(text ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+                safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+                safe = safe.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+                safe = safe.replace(/\r?\n/g, '<br>');
+                return safe;
+            }
+
             function appendBubble(sender, text) {
                 var row = document.createElement('div');
                 row.className = 'ss-ai-msg-row ' + (sender === 'user' ? 'user' : 'bot');
                 var bubble = document.createElement('div');
                 bubble.className = 'ss-ai-msg-bubble';
-                bubble.innerText = text;
+                if (sender === 'user') {
+                    bubble.innerText = text;
+                } else {
+                    bubble.innerHTML = formatSafeAiMarkdown(text);
+                }
                 row.appendChild(bubble);
                 messagesEl.appendChild(row);
                 messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -1225,7 +1227,7 @@
                     if (sideNotes.length > 0) {
                         replyText = replyText + '\n\n' + sideNotes.join('\n');
                     }
-                    typingBubble.innerText = replyText;
+                    typingBubble.innerHTML = formatSafeAiMarkdown(replyText);
                 } catch (err) {
                     typingBubble.innerText = 'Không kết nối được máy chủ AI lúc này, vui lòng thử lại sau.';
                 }
@@ -1246,17 +1248,6 @@
             clearBtn.addEventListener('click', function () {
                 resetMessages();
             });
-
-            if (callBtnHeader) {
-                callBtnHeader.addEventListener('click', function () {
-                    popup.classList.add('d-none');
-                    if (window.openSmartStayCallModal) {
-                        var targetRole = activeMode === 'resident' ? 'QuanLy' : 'CuDan';
-                        var targetName = activeMode === 'resident' ? 'Ban Quản Lý (Trực ca 24/7)' : 'Hồ Ngọc Bảo (Cư dân P.305)';
-                        window.openSmartStayCallModal(targetRole, targetName, true);
-                    }
-                });
-            }
 
             sendBtn.addEventListener('click', function () { sendMessage(); });
             inputEl.addEventListener('keydown', function (e) {
@@ -1481,6 +1472,7 @@
                 role: serverRole,
                 displayName: fullName,
                 roomCode: roomCode,
+                enableCallPolling: false,
                 callbacks: {
                     onOnlinePeers: function (peers) {
                         renderOnlinePeers(peers);

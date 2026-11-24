@@ -4,13 +4,12 @@
 
 <div class="card-custom mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div class="d-flex align-items-center gap-3">
-            <h6 class="fw-bold mb-0 text-slate-800"><i class="bi bi-calendar3 me-2 text-primary"></i>KỲ HÓA ĐƠN: THÁNG 10/2026</h6>
-            <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill" id="badgeTotalInvoices">Đã phát hành: 28/28</span>
-            <span class="badge bg-success-subtle text-success px-3 py-2 rounded-pill" id="badgePaidInvoices">Đã thu: 24/28</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h6 class="fw-bold mb-0 text-slate-800" id="billingPeriodHeading"><i class="bi bi-calendar3 me-2 text-primary"></i>QUẢN LÝ HÓA ĐƠN &amp; VIETQR</h6>
+            <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill" id="badgeTotalInvoices">Đã phát hành: --</span>
+            <span class="badge bg-success-subtle text-success px-3 py-2 rounded-pill" id="badgePaidInvoices">Đã thu: --</span>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <!-- Nút Nhập Excel số lượng lớn -->
             <button class="btn btn-sm btn-success rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalImportExcel">
                 <i class="bi bi-file-earmark-excel-fill me-1"></i> Nhập Chỉ Số Điện Nước (Excel)
             </button>
@@ -29,7 +28,7 @@
 
 <!-- Alert thông báo tương tác -->
 <div id="actionAlert" class="alert alert-success alert-dismissible fade d-none rounded-3 shadow-sm" role="alert">
-    <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+    <i class="bi bi-info-circle-fill me-2 fs-5"></i>
     <span id="alertContent">Thông báo</span>
     <button type="button" class="btn-close" onclick="document.getElementById('actionAlert').classList.add('d-none')"></button>
 </div>
@@ -40,11 +39,14 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="fw-bold fs-7 text-muted">LỌC TRẠNG THÁI:</span>
             <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill active filter-invoice-btn" onclick="filterTable('all', this)">Tất cả</button>
-            <button type="button" class="btn btn-xs btn-outline-warning rounded-pill filter-invoice-btn" onclick="filterTable('Chờ đối soát', this)">Chờ đối soát (1)</button>
-            <button type="button" class="btn btn-xs btn-outline-success rounded-pill filter-invoice-btn" onclick="filterTable('Đã thanh toán', this)">Đã thanh toán</button>
+            <button type="button" class="btn btn-xs btn-outline-warning rounded-pill filter-invoice-btn" id="btnFilterPendingReview" onclick="filterTable('Chờ đối soát', this)">Chờ đối soát (0)</button>
+            <button type="button" class="btn btn-xs btn-outline-danger rounded-pill filter-invoice-btn" id="btnFilterUnpaid" onclick="filterTable('Chưa thanh toán', this)">Chưa thanh toán (0)</button>
+            <button type="button" class="btn btn-xs btn-outline-success rounded-pill filter-invoice-btn" id="btnFilterPaid" onclick="filterTable('Đã thanh toán', this)">Đã thanh toán</button>
         </div>
         <div class="fs-8 text-muted">
-            Tổng doanh thu kỳ: <strong class="text-primary fs-7" id="totalAmountText">118.500.000 đ</strong>
+            Tổng phát hành: <strong class="text-primary fs-7" id="totalAmountText">0 đ</strong>
+            <span class="mx-2">•</span>
+            Đã thu: <strong class="text-success fs-7" id="collectedAmountText">0 đ</strong>
         </div>
     </div>
 
@@ -58,7 +60,7 @@
                     <th>TIỀN PHÒNG</th>
                     <th>ĐIỆN (BẬC THANG)</th>
                     <th>NƯỚC (BẬC THANG)</th>
-                    <th>DỊCH VỤ CỐ ĐỊNH</th>
+                    <th>DỊCH VỤ</th>
                     <th>TỔNG TIỀN</th>
                     <th>VIETQR ĐỘNG</th>
                     <th>TRẠNG THÁI</th>
@@ -66,93 +68,11 @@
                 </tr>
             </thead>
             <tbody class="fs-7" id="invoiceTbody">
-                <!-- Hóa đơn của Hồ Ngọc Bảo (P.305) -->
-                <tr class="table-primary-subtle" id="row-305">
-                    <td class="fw-bold">HD-2026-10-305</td>
-                    <td><span class="badge bg-primary text-white">P.305</span></td>
-                    <td class="fw-bold">Hồ Ngọc Bảo</td>
-                    <td>3.500.000 đ</td>
-                    <td>
-                        <span class="text-primary fw-bold" id="dien-305">254.000 đ</span>
-                        <div class="fs-9 text-muted">120 kWh (Bậc 1, 2, 3)</div>
+                <tr>
+                    <td colspan="11" class="text-center text-muted py-4">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        Đang tải danh sách hóa đơn từ Supabase PostgreSQL...
                     </td>
-                    <td>
-                        <span class="text-info fw-bold" id="nuoc-305">105.000 đ</span>
-                        <div class="fs-9 text-muted">8 m³ (Bậc 1, 2)</div>
-                    </td>
-                    <td>300.000 đ</td>
-                    <td class="fw-bold fs-6 text-danger" id="tong-305">4.159.000 đ</td>
-                    <td>
-                        <a href="https://img.vietqr.io/image/970422-0987654321-compact2.png?amount=4159000&addInfo=HD1026%20P305%20HONGOCBAO&accountName=SMARTSTAY%20MANAGEMENT" target="_blank" class="badge bg-light text-primary border text-decoration-none">
-                            <i class="bi bi-qr-code-scan me-1"></i> Xem VietQR
-                        </a>
-                    </td>
-                    <td id="status-305"><span class="badge bg-warning text-dark status-badge">Chờ đối soát</span></td>
-                    <td class="text-end" id="action-305">
-                        <button class="btn btn-sm btn-success rounded-pill px-3 py-1 fs-8 shadow-sm" onclick="approveReceipt('P.305', 'Hồ Ngọc Bảo', '4.159.000 đ')">
-                            <i class="bi bi-check2-circle me-1"></i> Duyệt biên lai
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Hóa đơn P.301 -->
-                <tr id="row-301">
-                    <td class="fw-bold">HD-2026-10-301</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.301</span></td>
-                    <td>Trần Văn Nam</td>
-                    <td>3.500.000 đ</td>
-                    <td><span class="text-primary fw-bold" id="dien-301">210.000 đ</span> <div class="fs-9 text-muted" id="dienSub-301">100 kWh</div></td>
-                    <td><span class="text-info fw-bold" id="nuoc-301">90.000 đ</span> <div class="fs-9 text-muted" id="nuocSub-301">7 m³</div></td>
-                    <td>300.000 đ</td>
-                    <td class="fw-bold" id="tong-301">4.100.000 đ</td>
-                    <td><span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã quét</span></td>
-                    <td><span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span></td>
-                    <td class="text-end"><span class="text-muted fs-8"><i class="bi bi-check-all text-success"></i> Đã đối soát</span></td>
-                </tr>
-
-                <!-- Hóa đơn P.401 -->
-                <tr id="row-401">
-                    <td class="fw-bold">HD-2026-10-401</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.401</span></td>
-                    <td>Lê Văn Cường</td>
-                    <td>5.000.000 đ</td>
-                    <td><span class="text-primary fw-bold" id="dien-401">340.000 đ</span> <div class="fs-9 text-muted" id="dienSub-401">155 kWh</div></td>
-                    <td><span class="text-info fw-bold" id="nuoc-401">145.000 đ</span> <div class="fs-9 text-muted" id="nuocSub-401">11 m³</div></td>
-                    <td>350.000 đ</td>
-                    <td class="fw-bold" id="tong-401">5.835.000 đ</td>
-                    <td><span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã quét</span></td>
-                    <td><span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span></td>
-                    <td class="text-end"><span class="text-muted fs-8"><i class="bi bi-check-all text-success"></i> Đã đối soát</span></td>
-                </tr>
-
-                <!-- Hóa đơn P.201 -->
-                <tr id="row-201">
-                    <td class="fw-bold">HD-2026-10-201</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.201</span></td>
-                    <td>Nguyễn Dương Bảo</td>
-                    <td>3.800.000 đ</td>
-                    <td><span class="text-primary fw-bold" id="dien-201">220.000 đ</span> <div class="fs-9 text-muted" id="dienSub-201">105 kWh</div></td>
-                    <td><span class="text-info fw-bold" id="nuoc-201">95.000 đ</span> <div class="fs-9 text-muted" id="nuocSub-201">7.5 m³</div></td>
-                    <td>300.000 đ</td>
-                    <td class="fw-bold" id="tong-201">4.415.000 đ</td>
-                    <td><span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã quét</span></td>
-                    <td><span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span></td>
-                    <td class="text-end"><span class="text-muted fs-8"><i class="bi bi-check-all text-success"></i> Đã đối soát</span></td>
-                </tr>
-
-                <!-- Hóa đơn P.501 -->
-                <tr id="row-501">
-                    <td class="fw-bold">HD-2026-10-501</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.501</span></td>
-                    <td>Phạm Hoàng Yến</td>
-                    <td>6.500.000 đ</td>
-                    <td>420.000 đ <div class="fs-9 text-muted">180 kWh</div></td>
-                    <td>160.000 đ <div class="fs-9 text-muted">12 m³</div></td>
-                    <td>400.000 đ</td>
-                    <td class="fw-bold">7.480.000 đ</td>
-                    <td><span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã quét</span></td>
-                    <td><span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span></td>
-                    <td class="text-end"><span class="text-muted fs-8"><i class="bi bi-check-all text-success"></i> Đã đối soát</span></td>
                 </tr>
             </tbody>
         </table>
@@ -168,30 +88,28 @@
                     <h5 class="modal-title fw-bold text-success">
                         <i class="bi bi-file-earmark-spreadsheet-fill me-2"></i>Bảng Tính Excel - Nhập Chỉ Số Điện Nước Số Lượng Lớn
                     </h5>
-                    <p class="text-muted fs-8 mb-0">Hỗ trợ tải lên file Excel hoặc nhập liệu trực tiếp trên bảng tính để tự động tính tiền bậc thang</p>
+                    <p class="text-muted fs-8 mb-0">Hỗ trợ tải lên file CSV/Excel hoặc nhập liệu trực tiếp để lưu &amp; tính bậc thang vào Supabase PostgreSQL</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <!-- Thanh công cụ Excel -->
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 rounded-3 bg-light border mb-4">
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <label class="btn btn-sm btn-primary rounded-3 cursor-pointer mb-0">
-                            <i class="bi bi-upload me-1"></i> Tải Lên File Excel (.xlsx / .csv)
-                            <input type="file" id="fileExcelInput" accept=".xlsx, .xls, .csv" style="display: none;" onchange="handleExcelUpload(this)">
+                            <i class="bi bi-upload me-1"></i> Tải Lên File CSV (.csv)
+                            <input type="file" id="fileExcelInput" accept=".csv" style="display: none;" onchange="handleExcelUpload(this)">
                         </label>
-                        <button class="btn btn-sm btn-outline-success rounded-3" onclick="downloadExcelTemplate()">
-                            <i class="bi bi-file-arrow-down me-1"></i> Tải File Mẫu Excel
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-3" onclick="downloadExcelTemplate()">
+                            <i class="bi bi-file-arrow-down me-1"></i> Tải File Mẫu CSV
                         </button>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="badge bg-info-subtle text-info border px-3 py-2 rounded-pill fs-8">
-                            <i class="bi bi-lightning-charge me-1"></i> Áp dụng biểu giá bậc thang Bộ Công Thương 2026
+                            <i class="bi bi-lightning-charge me-1"></i> Áp dụng biểu giá bậc thang trong Cấu hình Hệ thống
                         </span>
                     </div>
                 </div>
 
-                <!-- Bảng Excel Grid (Có thể chỉnh sửa trực tiếp) -->
                 <div class="table-responsive border rounded-3" style="max-height: 420px; overflow-y: auto;">
                     <table class="table table-bordered table-sm align-middle mb-0 text-center" id="excelGridTable">
                         <thead class="table-secondary fs-8 sticky-top">
@@ -201,78 +119,16 @@
                                 <th style="width: 180px;">CƯ DÂN</th>
                                 <th style="width: 120px;" class="table-warning">ĐIỆN CŨ (kWh)</th>
                                 <th style="width: 120px;" class="table-warning">ĐIỆN MỚI (kWh)</th>
-                                <th style="width: 120px;" class="table-warning">TIÊU THỤ (kWh)</th>
+                                <th style="width: 110px;" class="table-warning">TIÊU THỤ</th>
                                 <th style="width: 120px;" class="table-info">NƯỚC CŨ (m³)</th>
                                 <th style="width: 120px;" class="table-info">NƯỚC MỚI (m³)</th>
-                                <th style="width: 120px;" class="table-info">TIÊU THỤ (m³)</th>
-                                <th style="width: 160px;" class="table-success">THÀNH TIỀN (VNĐ)</th>
+                                <th style="width: 110px;" class="table-info">TIÊU THỤ</th>
+                                <th style="width: 160px;" class="table-success">ƯỚC TÍNH ĐIỆN+NƯỚC</th>
                             </tr>
                         </thead>
                         <tbody class="fs-8" id="excelGridBody">
-                            <!-- Dòng P.305 -->
                             <tr>
-                                <td>1</td>
-                                <td class="fw-bold text-primary">P.305</td>
-                                <td>Hồ Ngọc Bảo</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="1420" id="dienCu-305" oninput="recalcRow('305')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="1540" id="dienMoi-305" oninput="recalcRow('305')"></td>
-                                <td class="fw-bold text-primary" id="dienTieuThu-305">120</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="84" id="nuocCu-305" oninput="recalcRow('305')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="92" id="nuocMoi-305" oninput="recalcRow('305')"></td>
-                                <td class="fw-bold text-info" id="nuocTieuThu-305">8</td>
-                                <td class="fw-bold text-success" id="thanhTien-305">359.000 đ</td>
-                            </tr>
-                            <!-- Dòng P.101 -->
-                            <tr>
-                                <td>2</td>
-                                <td class="fw-bold text-primary">P.101</td>
-                                <td>Nguyễn Văn An</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="850" id="dienCu-101" oninput="recalcRow('101')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="935" id="dienMoi-101" oninput="recalcRow('101')"></td>
-                                <td class="fw-bold text-primary" id="dienTieuThu-101">85</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="45" id="nuocCu-101" oninput="recalcRow('101')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="51" id="nuocMoi-101" oninput="recalcRow('101')"></td>
-                                <td class="fw-bold text-info" id="nuocTieuThu-101">6</td>
-                                <td class="fw-bold text-success" id="thanhTien-101">245.000 đ</td>
-                            </tr>
-                            <!-- Dòng P.201 -->
-                            <tr>
-                                <td>3</td>
-                                <td class="fw-bold text-primary">P.201</td>
-                                <td>Nguyễn Dương Bảo</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="1100" id="dienCu-201" oninput="recalcRow('201')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="1205" id="dienMoi-201" oninput="recalcRow('201')"></td>
-                                <td class="fw-bold text-primary" id="dienTieuThu-201">105</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="62" id="nuocCu-201" oninput="recalcRow('201')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="69" id="nuocMoi-201" oninput="recalcRow('201')"></td>
-                                <td class="fw-bold text-info" id="nuocTieuThu-201">7</td>
-                                <td class="fw-bold text-success" id="thanhTien-201">315.000 đ</td>
-                            </tr>
-                            <!-- Dòng P.301 -->
-                            <tr>
-                                <td>4</td>
-                                <td class="fw-bold text-primary">P.301</td>
-                                <td>Trần Văn Nam</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="980" id="dienCu-301" oninput="recalcRow('301')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="1080" id="dienMoi-301" oninput="recalcRow('301')"></td>
-                                <td class="fw-bold text-primary" id="dienTieuThu-301">100</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="55" id="nuocCu-301" oninput="recalcRow('301')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="62" id="nuocMoi-301" oninput="recalcRow('301')"></td>
-                                <td class="fw-bold text-info" id="nuocTieuThu-301">7</td>
-                                <td class="fw-bold text-success" id="thanhTien-301">300.000 đ</td>
-                            </tr>
-                            <!-- Dòng P.401 -->
-                            <tr>
-                                <td>5</td>
-                                <td class="fw-bold text-primary">P.401</td>
-                                <td>Lê Văn Cường</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="1300" id="dienCu-401" oninput="recalcRow('401')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="1455" id="dienMoi-401" oninput="recalcRow('401')"></td>
-                                <td class="fw-bold text-primary" id="dienTieuThu-401">155</td>
-                                <td><input type="number" class="form-control form-control-sm text-center" value="70" id="nuocCu-401" oninput="recalcRow('401')"></td>
-                                <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="81" id="nuocMoi-401" oninput="recalcRow('401')"></td>
-                                <td class="fw-bold text-info" id="nuocTieuThu-401">11</td>
-                                <td class="fw-bold text-success" id="thanhTien-401">485.000 đ</td>
+                                <td colspan="10" class="text-muted py-3">Đang nạp danh sách phòng từ hợp đồng hiệu lực...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -280,8 +136,8 @@
             </div>
             <div class="modal-footer px-4 pb-4 pt-0 border-0 bg-light rounded-bottom-4 d-flex flex-wrap gap-2 justify-content-end">
                 <button type="button" class="btn btn-outline-secondary rounded-3 btn-sm" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" class="btn btn-success rounded-3 btn-sm px-4 fw-semibold shadow-sm" onclick="applyExcelBatch()">
-                    <i class="bi bi-check-circle-fill me-1"></i> Áp Dụng Chỉ Số & Cập Nhật Toàn Bộ Hóa Đơn
+                <button type="button" class="btn btn-success rounded-3 btn-sm px-4 fw-semibold shadow-sm" onclick="applyExcelBatch(false)">
+                    <i class="bi bi-check-circle-fill me-1"></i> Phát Hành &amp; Cập Nhật Vào CSDL
                 </button>
             </div>
         </div>
@@ -289,194 +145,444 @@
 </div>
 
 <script>
-    const baseRoomFees = {
-        '305': { rent: 3500000, service: 300000 },
-        '301': { rent: 3500000, service: 300000 },
-        '401': { rent: 5000000, service: 350000 },
-        '201': { rent: 3800000, service: 300000 }
-    };
+    let loadedInvoices = [];
+    let currentFilter = 'all';
+    let gridRows = [];
+    let electricTiers = [
+        { from: 0, to: 50, price: 1800 },
+        { from: 51, to: 100, price: 2200 },
+        { from: 101, to: 200, price: 2700 },
+        { from: 201, to: null, price: 3200 }
+    ];
+    let waterTiers = [
+        { from: 0, to: 5, price: 12000 },
+        { from: 6, to: 10, price: 15000 },
+        { from: 11, to: null, price: 18000 }
+    ];
 
-    // 1. Duyệt biên lai chuyển khoản phòng P.305
-    function approveReceipt(roomCode, residentName, amount) {
-        document.getElementById('status-305').innerHTML = '<span class="badge bg-success text-white status-badge"><i class="bi bi-check-circle me-1"></i>Đã thanh toán</span>';
-        document.getElementById('action-305').innerHTML = '<span class="text-success fs-8 fw-semibold"><i class="bi bi-patch-check-fill text-success"></i> Đã khớp VietQR</span>';
-        document.getElementById('row-305').classList.remove('table-primary-subtle');
-        document.getElementById('badgePaidInvoices').innerText = 'Đã thu: 25/28';
-        
-        showAlert(`Đã duyệt xác nhận biên lai ${amount} của phòng ${roomCode} (${residentName}) thành công! Hóa đơn đã cập nhật trạng thái [Đã thanh toán] trên toàn hệ thống.`);
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
     }
 
-    // 2. Tính bậc thang tự động
+    function formatVnd(amount) {
+        return Math.round(Number(amount || 0)).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function showAlert(msg, isError) {
+        const alertBox = document.getElementById('actionAlert');
+        alertBox.classList.remove('alert-success', 'alert-danger', 'd-none');
+        alertBox.classList.add(isError ? 'alert-danger' : 'alert-success', 'show');
+        document.getElementById('alertContent').innerText = msg;
+        setTimeout(() => {
+            alertBox.classList.remove('show');
+            alertBox.classList.add('d-none');
+        }, 5500);
+    }
+
+    async function loadConfigTiers() {
+        try {
+            const res = await fetch('/api/hethong/cauhinh');
+            if (!res.ok) return;
+            const cfg = await res.json();
+            if (Array.isArray(cfg.electricTiers) && cfg.electricTiers.length > 0) {
+                electricTiers = cfg.electricTiers.map(t => ({
+                    from: Number(t.soLuongTu ?? t.from ?? 0),
+                    to: t.soLuongDen !== null && t.soLuongDen !== undefined ? Number(t.soLuongDen) : null,
+                    price: Number(t.donGia ?? t.price ?? 0)
+                }));
+            }
+            if (Array.isArray(cfg.waterTiers) && cfg.waterTiers.length > 0) {
+                waterTiers = cfg.waterTiers.map(t => ({
+                    from: Number(t.soLuongTu ?? t.from ?? 0),
+                    to: t.soLuongDen !== null && t.soLuongDen !== undefined ? Number(t.soLuongDen) : null,
+                    price: Number(t.donGia ?? t.price ?? 0)
+                }));
+            }
+        } catch (err) {
+            console.warn('Không tải được bậc giá từ /api/hethong/cauhinh:', err);
+        }
+    }
+
+    function computeProgressive(units, tiers) {
+        let rem = Math.max(0, Number(units || 0));
+        let total = 0;
+        for (let i = 0; i < tiers.length && rem > 0; i++) {
+            const t = tiers[i];
+            const prevCap = i === 0 ? 0 : Number(tiers[i - 1].to ?? (t.from > 0 ? t.from - 1 : 0));
+            const cap = t.to !== null ? Math.max(0, Number(t.to) - prevCap) : Infinity;
+            const used = Math.min(rem, cap);
+            total += used * Number(t.price || 0);
+            rem -= used;
+        }
+        return Math.round(total);
+    }
+
+    function computeUtilityCharges(dienTieuThu, nuocTieuThu) {
+        return {
+            tienDien: computeProgressive(dienTieuThu, electricTiers),
+            tienNuoc: computeProgressive(nuocTieuThu, waterTiers)
+        };
+    }
+
+    async function loadInvoicesFromApi() {
+        try {
+            const res = await fetch('/api/hoadon');
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            const data = await res.json();
+            loadedInvoices = Array.isArray(data.invoices) ? data.invoices : [];
+
+            const totalCount = data.totalCount ?? loadedInvoices.length;
+            const paidCount = data.paidCount ?? loadedInvoices.filter(i => i.status === 'Đã thanh toán').length;
+            const pendingCount = data.pendingReviewCount ?? loadedInvoices.filter(i => i.status === 'Chờ đối soát').length;
+            const unpaidCount = loadedInvoices.filter(i => i.status === 'Chưa thanh toán').length;
+
+            document.getElementById('badgeTotalInvoices').innerText = `Đã phát hành: ${totalCount}`;
+            document.getElementById('badgePaidInvoices').innerText = `Đã thu: ${paidCount}/${totalCount}`;
+            document.getElementById('btnFilterPendingReview').innerText = `Chờ đối soát (${pendingCount})`;
+            document.getElementById('btnFilterUnpaid').innerText = `Chưa thanh toán (${unpaidCount})`;
+            document.getElementById('totalAmountText').innerText = formatVnd(data.totalRevenue || 0);
+            document.getElementById('collectedAmountText').innerText = formatVnd(data.collectedAmount || 0);
+
+            if (loadedInvoices.length > 0 && loadedInvoices[0].billingMonth) {
+                const bm = String(loadedInvoices[0].billingMonth).split('-');
+                if (bm.length >= 2) {
+                    document.getElementById('billingPeriodHeading').innerHTML =
+                        `<i class="bi bi-calendar3 me-2 text-primary"></i>KỲ HÓA ĐƠN: THÁNG ${escapeHtml(bm[1])}/${escapeHtml(bm[0])}`;
+                }
+            }
+
+            renderInvoiceTable();
+            await populateExcelGrid();
+        } catch (err) {
+            console.error('Lỗi tải /api/hoadon:', err);
+            document.getElementById('invoiceTbody').innerHTML = `
+                <tr>
+                    <td colspan="11" class="text-center text-danger py-4">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Không thể tải danh sách hóa đơn từ /api/hoadon (${escapeHtml(err.message)}).
+                    </td>
+                </tr>`;
+        }
+    }
+
+    function renderInvoiceTable() {
+        const tbody = document.getElementById('invoiceTbody');
+        const rows = currentFilter === 'all'
+            ? loadedInvoices
+            : loadedInvoices.filter(inv => inv.status === currentFilter);
+
+        if (rows.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="11" class="text-center text-muted py-4">
+                        Không có hóa đơn nào khớp bộ lọc "${escapeHtml(currentFilter === 'all' ? 'Tất cả' : currentFilter)}".
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tbody.innerHTML = rows.map(inv => {
+            const st = inv.status || 'Chưa thanh toán';
+            const isPending = st === 'Chờ đối soát';
+            const isPaid = st === 'Đã thanh toán';
+            const statusBadge = isPaid
+                ? '<span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span>'
+                : (isPending
+                    ? '<span class="badge bg-warning text-dark status-badge">Chờ đối soát</span>'
+                    : '<span class="badge bg-danger-subtle text-danger status-badge">Chưa thanh toán</span>');
+
+            const qrCell = isPaid
+                ? '<span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã tất toán</span>'
+                : `<a href="${escapeHtml(inv.urlVietQr || '#')}" target="_blank" class="badge bg-light text-primary border text-decoration-none"><i class="bi bi-qr-code-scan me-1"></i> Xem QR</a>`;
+
+            const latestPay = Array.isArray(inv.payments) && inv.payments.length > 0 ? inv.payments[0] : null;
+            const receiptHint = latestPay && (latestPay.receiptImageUrl || latestPay.transactionCode)
+                ? `<div class="fs-9 text-muted mt-1">${latestPay.transactionCode ? 'Mã GD: ' + escapeHtml(latestPay.transactionCode) : 'Đã gửi biên lai'}</div>`
+                : '';
+
+            let actionCell = '';
+            if (isPaid) {
+                actionCell = '<span class="text-success fs-8 fw-semibold"><i class="bi bi-check-all"></i> Đã đối soát</span>';
+            } else if (isPending) {
+                actionCell = `
+                    <div class="d-flex justify-content-end gap-1 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-success rounded-pill px-3 py-1 fs-8 shadow-sm" onclick="approveReceipt(${inv.invoiceId}, '${escapeHtml(inv.invoiceCode)}', '${escapeHtml(inv.roomCode)}', ${Number(inv.totalAmount || 0)})">
+                            <i class="bi bi-check2-circle me-1"></i> Duyệt
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1 fs-8" onclick="rejectReceipt(${inv.invoiceId}, '${escapeHtml(inv.invoiceCode)}')">
+                            Từ chối
+                        </button>
+                    </div>${receiptHint}`;
+            } else {
+                actionCell = `
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fs-8" onclick="approveReceipt(${inv.invoiceId}, '${escapeHtml(inv.invoiceCode)}', '${escapeHtml(inv.roomCode)}', ${Number(inv.totalAmount || 0)})">
+                        <i class="bi bi-cash-coin me-1"></i> Xác nhận đã thu
+                    </button>`;
+            }
+
+            return `
+                <tr class="${isPending ? 'table-warning-subtle' : ''}">
+                    <td class="fw-bold">${escapeHtml(inv.invoiceCode)}</td>
+                    <td><span class="badge bg-primary-subtle text-primary">${escapeHtml(inv.roomCode)}</span></td>
+                    <td class="fw-semibold">${escapeHtml(inv.residentName)}</td>
+                    <td>${formatVnd(inv.roomPrice)}</td>
+                    <td>
+                        <span class="text-primary fw-bold">${formatVnd(inv.electricPrice)}</span>
+                        <div class="fs-9 text-muted">${Number(inv.electricKwh || 0)} kWh</div>
+                    </td>
+                    <td>
+                        <span class="text-info fw-bold">${formatVnd(inv.waterPrice)}</span>
+                        <div class="fs-9 text-muted">${Number(inv.waterM3 || 0)} m³</div>
+                    </td>
+                    <td>${formatVnd(inv.servicePrice)}</td>
+                    <td class="fw-bold ${isPaid ? 'text-success' : 'text-danger'}">${formatVnd(inv.totalAmount)}</td>
+                    <td>${qrCell}</td>
+                    <td>${statusBadge}</td>
+                    <td class="text-end">${actionCell}</td>
+                </tr>`;
+        }).join('');
+    }
+
+    async function approveReceipt(invoiceId, invoiceCode, roomCode, amount) {
+        try {
+            const res = await fetch(`/api/hoadon/${invoiceId}/duyet-thanh-toan`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ghiChu: `Duyệt trực tiếp trên Web Admin (${invoiceCode})` })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || `HTTP ${res.status}`);
+            }
+            showAlert(data.message || `Đã duyệt thanh toán ${invoiceCode} (${roomCode} - ${formatVnd(amount)})!`, false);
+            await loadInvoicesFromApi();
+        } catch (err) {
+            showAlert(`Không thể duyệt hóa đơn ${invoiceCode}: ${err.message}`, true);
+        }
+    }
+
+    async function rejectReceipt(invoiceId, invoiceCode) {
+        const reason = prompt(`Nhập lý do từ chối biên lai hóa đơn ${invoiceCode}:`, 'Ảnh biên lai chưa rõ hoặc chưa nhận được tiền');
+        if (!reason) return;
+        try {
+            const res = await fetch(`/api/hoadon/${invoiceId}/tu-choi-thanh-toan`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lyDo: reason })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || `HTTP ${res.status}`);
+            }
+            showAlert(data.message || `Đã từ chối biên lai ${invoiceCode}.`, false);
+            await loadInvoicesFromApi();
+        } catch (err) {
+            showAlert(`Không thể từ chối biên lai ${invoiceCode}: ${err.message}`, true);
+        }
+    }
+
+    function filterTable(status, btn) {
+        currentFilter = status;
+        document.querySelectorAll('.filter-invoice-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        renderInvoiceTable();
+    }
+
+    async function populateExcelGrid() {
+        try {
+            let contracts = [];
+            const res = await fetch('/api/hopdong');
+            if (res.ok) {
+                const cData = await res.json();
+                contracts = (cData.contracts || []).filter(c => c.trangThai === 'Đang hiệu lực' || c.trangThai === 'Sắp hết hạn');
+            }
+
+            if (contracts.length > 0) {
+                gridRows = contracts.map(c => {
+                    const matchedInv = loadedInvoices.find(i => i.roomCode === c.roomCode);
+                    const kwh = matchedInv ? Number(matchedInv.electricKwh || 100) : 100;
+                    const m3 = matchedInv ? Number(matchedInv.waterM3 || 8) : 8;
+                    return {
+                        roomCode: c.roomCode,
+                        residentName: c.residentName || 'Cư dân',
+                        dienCu: 1000,
+                        dienMoi: 1000 + kwh,
+                        nuocCu: 50,
+                        nuocMoi: 50 + m3
+                    };
+                });
+            } else {
+                gridRows = loadedInvoices.map(i => ({
+                    roomCode: i.roomCode,
+                    residentName: i.residentName || 'Cư dân',
+                    dienCu: 1000,
+                    dienMoi: 1000 + Number(i.electricKwh || 100),
+                    nuocCu: 50,
+                    nuocMoi: 50 + Number(i.waterM3 || 8)
+                }));
+            }
+            renderExcelGrid();
+        } catch (err) {
+            console.warn('Không tải được danh sách hợp đồng cho bảng Excel:', err);
+        }
+    }
+
+    function renderExcelGrid() {
+        const tbody = document.getElementById('excelGridBody');
+        if (!gridRows || gridRows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="10" class="text-muted py-3">Chưa có hợp đồng đang hiệu lực để nhập chỉ số.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = gridRows.map((row, idx) => {
+            const dienTT = Math.max(0, row.dienMoi - row.dienCu);
+            const nuocTT = Math.max(0, row.nuocMoi - row.nuocCu);
+            const calc = computeUtilityCharges(dienTT, nuocTT);
+            return `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td class="fw-bold text-primary">${escapeHtml(row.roomCode)}</td>
+                    <td>${escapeHtml(row.residentName)}</td>
+                    <td><input type="number" class="form-control form-control-sm text-center" value="${row.dienCu}" onchange="updateGridRow(${idx}, 'dienCu', this.value)"></td>
+                    <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="${row.dienMoi}" onchange="updateGridRow(${idx}, 'dienMoi', this.value)"></td>
+                    <td class="fw-bold text-primary" id="dienTieuThu-${idx}">${dienTT}</td>
+                    <td><input type="number" class="form-control form-control-sm text-center" value="${row.nuocCu}" onchange="updateGridRow(${idx}, 'nuocCu', this.value)"></td>
+                    <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="${row.nuocMoi}" onchange="updateGridRow(${idx}, 'nuocMoi', this.value)"></td>
+                    <td class="fw-bold text-info" id="nuocTieuThu-${idx}">${nuocTT}</td>
+                    <td class="fw-bold text-success" id="thanhTien-${idx}">${formatVnd(calc.tienDien + calc.tienNuoc)}</td>
+                </tr>`;
+        }).join('');
+    }
+
+    function updateGridRow(idx, field, val) {
+        if (!gridRows[idx]) return;
+        gridRows[idx][field] = parseFloat(val) || 0;
+        const row = gridRows[idx];
+        const dienTT = Math.max(0, row.dienMoi - row.dienCu);
+        const nuocTT = Math.max(0, row.nuocMoi - row.nuocCu);
+        const calc = computeUtilityCharges(dienTT, nuocTT);
+        document.getElementById(`dienTieuThu-${idx}`).innerText = dienTT;
+        document.getElementById(`nuocTieuThu-${idx}`).innerText = nuocTT;
+        document.getElementById(`thanhTien-${idx}`).innerText = formatVnd(calc.tienDien + calc.tienNuoc);
+    }
+
+    async function applyExcelBatch(silentModal) {
+        const modal = bootstrap.Modal.getInstance(document.getElementById('modalImportExcel'));
+        if (modal && !silentModal) modal.hide();
+
+        const now = new Date();
+        const payload = {
+            nam: now.getFullYear(),
+            thang: now.getMonth() + 1,
+            rows: gridRows.map(r => ({
+                kyHieuPhong: r.roomCode,
+                chiSoDienCu: r.dienCu,
+                chiSoDienMoi: r.dienMoi,
+                chiSoNuocCu: r.nuocCu,
+                chiSoNuocMoi: r.nuocMoi,
+                tienDichVuCoDinh: 300000
+            }))
+        };
+
+        try {
+            const res = await fetch('/api/hoadon/phat-hanh-hang-loat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || `HTTP ${res.status}`);
+            }
+            showAlert(data.message || `Đã phát hành ${data.count} hóa đơn xuống Supabase PostgreSQL!`, false);
+            await loadInvoicesFromApi();
+        } catch (err) {
+            showAlert(`Lỗi phát hành hóa đơn hàng loạt: ${err.message}`, true);
+        }
+    }
+
     function calculateTieredBilling() {
         applyExcelBatch(true);
     }
 
-    // 3. Phát hành VietQR hàng loạt
     function publishBatchVietQR() {
-        showAlert('Đã phát hành thành công 28 mã VietQR NAPAS 247 động gắn kèm thông tin số tài khoản và nội dung cú pháp thanh toán!');
+        applyExcelBatch(true);
     }
 
-    // 4. Lọc trạng thái
-    function filterTable(status, btn) {
-        document.querySelectorAll('.filter-invoice-btn').forEach(b => b.classList.remove('active'));
-        if (btn) btn.classList.add('active');
-        const rows = document.querySelectorAll('#invoiceTbody tr');
-        rows.forEach(r => {
-            if (status === 'all') {
-                r.style.display = '';
-            } else {
-                const text = r.innerText;
-                r.style.display = text.includes(status) ? '' : 'none';
-            }
-        });
-    }
-
-    function computeUtilityCharges(dienTieuThu, nuocTieuThu) {
-        let tienDien = 0;
-        if (dienTieuThu <= 50) tienDien = dienTieuThu * 1806;
-        else if (dienTieuThu <= 100) tienDien = 50 * 1806 + (dienTieuThu - 50) * 1866;
-        else tienDien = 50 * 1806 + 50 * 1866 + (dienTieuThu - 100) * 2167;
-
-        let tienNuoc = nuocTieuThu <= 10 ? nuocTieuThu * 12000 : 10 * 12000 + (nuocTieuThu - 10) * 15000;
-        return { tienDien: Math.round(tienDien), tienNuoc: Math.round(tienNuoc) };
-    }
-
-    // 5. Tính toán dòng Excel
-    function recalcRow(id) {
-        const dienCu = parseFloat(document.getElementById('dienCu-' + id).value) || 0;
-        const dienMoi = parseFloat(document.getElementById('dienMoi-' + id).value) || 0;
-        const nuocCu = parseFloat(document.getElementById('nuocCu-' + id).value) || 0;
-        const nuocMoi = parseFloat(document.getElementById('nuocMoi-' + id).value) || 0;
-
-        const dienTieuThu = Math.max(0, dienMoi - dienCu);
-        const nuocTieuThu = Math.max(0, nuocMoi - nuocCu);
-
-        document.getElementById('dienTieuThu-' + id).innerText = dienTieuThu;
-        document.getElementById('nuocTieuThu-' + id).innerText = nuocTieuThu;
-
-        const { tienDien, tienNuoc } = computeUtilityCharges(dienTieuThu, nuocTieuThu);
-        const tongTien = tienDien + tienNuoc;
-
-        document.getElementById('thanhTien-' + id).innerText = tongTien.toLocaleString('vi-VN') + ' đ';
-        return { dienTieuThu, nuocTieuThu, tienDien, tienNuoc };
-    }
-
-    // 6. Áp dụng bảng tính Excel vào danh sách
-    function applyExcelBatch(silentModal) {
-        const modal = bootstrap.Modal.getInstance(document.getElementById('modalImportExcel'));
-        if (modal && !silentModal) modal.hide();
-
-        let deltaRevenue = 0;
-        const baseSamples = 4159000 + 4100000 + 5835000 + 4415000;
-        let updatedSamples = 0;
-
-        Object.keys(baseRoomFees).forEach(id => {
-            if (!document.getElementById('dienCu-' + id)) return;
-            const calc = recalcRow(id);
-            const fee = baseRoomFees[id];
-            const total = fee.rent + fee.service + calc.tienDien + calc.tienNuoc;
-            updatedSamples += total;
-
-            const dienEl = document.getElementById('dien-' + id);
-            const nuocEl = document.getElementById('nuoc-' + id);
-            const tongEl = document.getElementById('tong-' + id);
-            if (dienEl) dienEl.innerText = calc.tienDien.toLocaleString('vi-VN') + ' đ';
-            if (nuocEl) nuocEl.innerText = calc.tienNuoc.toLocaleString('vi-VN') + ' đ';
-            if (tongEl) tongEl.innerText = total.toLocaleString('vi-VN') + ' đ';
-
-            const dienSub = dienEl && dienEl.parentElement ? dienEl.parentElement.querySelector('.fs-9') : null;
-            const nuocSub = nuocEl && nuocEl.parentElement ? nuocEl.parentElement.querySelector('.fs-9') : null;
-            if (dienSub) dienSub.innerText = `${calc.dienTieuThu} kWh (Bậc thang)`;
-            if (nuocSub) nuocSub.innerText = `${calc.nuocTieuThu} m³ (Bậc thang)`;
-        });
-
-        deltaRevenue = updatedSamples - baseSamples;
-        const newTotalRevenue = 118500000 + deltaRevenue;
-        document.getElementById('totalAmountText').innerText = newTotalRevenue.toLocaleString('vi-VN') + ' đ';
-
-        showAlert('Đã tính toán lũy tiến và áp dụng thành công chỉ số điện nước vào toàn bộ bảng hóa đơn!');
-    }
-
-    // 7. Xử lý tải file Excel (.CSV) lên
     function handleExcelUpload(input) {
         if (!input.files || !input.files[0]) return;
         const file = input.files[0];
-        const fileName = file.name;
-        if (fileName.toLowerCase().endsWith('.csv')) {
-            const reader = new FileReader();
-            reader.onload = function (evt) {
-                const lines = (evt.target.result || '').split(/\r?\n/).filter(l => l.trim().length > 0);
-                let matched = 0;
-                lines.slice(1).forEach(line => {
-                    const cols = line.split(',').map(c => c.trim());
-                    if (cols.length >= 7) {
-                        const id = cols[1].replace(/[^0-9]/g, '');
-                        if (document.getElementById('dienCu-' + id)) {
-                            document.getElementById('dienCu-' + id).value = parseFloat(cols[3]) || 0;
-                            document.getElementById('dienMoi-' + id).value = parseFloat(cols[4]) || 0;
-                            document.getElementById('nuocCu-' + id).value = parseFloat(cols[5]) || 0;
-                            document.getElementById('nuocMoi-' + id).value = parseFloat(cols[6]) || 0;
-                            recalcRow(id);
-                            matched++;
-                        }
-                    }
-                });
-                showAlert(`Đã đọc và điền tự động ${matched} dòng chỉ số điện nước từ file CSV "${fileName}" vào bảng tính!`);
-            };
-            reader.readAsText(file);
-        } else {
-            showAlert(`Đã nạp file "${fileName}". Các chỉ số điện nước đã sẵn sàng trong bảng tính để áp dụng!`);
+        if (!file.name.toLowerCase().endsWith('.csv')) {
+            showAlert('Vui lòng dùng file CSV theo mẫu (.csv) để nạp trực tiếp vào bảng tính.', true);
+            return;
         }
+        const reader = new FileReader();
+        reader.onload = function (evt) {
+            const lines = (evt.target.result || '').split(/\r?\n/).filter(l => l.trim().length > 0);
+            let matched = 0;
+            lines.slice(1).forEach(line => {
+                const cols = line.split(',').map(c => c.trim());
+                if (cols.length >= 7) {
+                    const rCode = cols[1];
+                    const idx = gridRows.findIndex(r => r.roomCode.toLowerCase() === rCode.toLowerCase());
+                    const rowObj = {
+                        roomCode: rCode,
+                        residentName: cols[2] || 'Cư dân',
+                        dienCu: parseFloat(cols[3]) || 0,
+                        dienMoi: parseFloat(cols[4]) || 0,
+                        nuocCu: parseFloat(cols[5]) || 0,
+                        nuocMoi: parseFloat(cols[6]) || 0
+                    };
+                    if (idx >= 0) gridRows[idx] = rowObj;
+                    else gridRows.push(rowObj);
+                    matched++;
+                }
+            });
+            renderExcelGrid();
+            showAlert(`Đã nạp ${matched} dòng chỉ số điện nước từ file "${file.name}". Nhấn "Phát Hành & Cập Nhật Vào CSDL" để lưu!`, false);
+        };
+        reader.readAsText(file);
     }
 
-    // 8. Tải file Excel mẫu
     function downloadExcelTemplate() {
-        const csvContent = "data:text/csv;charset=utf-8,\uFEFF"
-            + "STT,MaPhong,TenCuDan,ChiSoDienCu,ChiSoDienMoi,ChiSoNuocCu,ChiSoNuocMoi\n"
-            + "1,P.305,Ho Ngoc Bao,1420,1540,84,92\n"
-            + "2,P.101,Nguyen Van An,850,935,45,51\n"
-            + "3,P.201,Nguyen Duong Bao,1100,1205,62,69\n"
-            + "4,P.301,Tran Van Nam,980,1080,55,62\n"
-            + "5,P.401,Le Van Cuong,1300,1455,70,81\n";
-        
-        const encodedUri = encodeURI(csvContent);
+        const lines = ["STT,MaPhong,TenCuDan,ChiSoDienCu,ChiSoDienMoi,ChiSoNuocCu,ChiSoNuocMoi"];
+        gridRows.forEach((r, i) => {
+            lines.push(`${i + 1},${r.roomCode},"${r.residentName}",${r.dienCu},${r.dienMoi},${r.nuocCu},${r.nuocMoi}`);
+        });
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + lines.join("\n");
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
+        link.setAttribute("href", encodeURI(csvContent));
         link.setAttribute("download", "Template_ChiSoDienNuoc_SmartStay.csv");
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
     }
 
-    // 9. Xuất danh sách hóa đơn ra Excel
     function exportToExcel() {
-        const csvContent = "data:text/csv;charset=utf-8,\uFEFF"
-            + "MaHoaDon,Phong,CuDan,TienPhong,TienDien,TienNuoc,DichVu,TongTien,TrangThai\n"
-            + "HD-2026-10-305,P.305,Ho Ngoc Bao,3500000,254000,105000,300000,4159000,Cho doi soat\n"
-            + "HD-2026-10-301,P.301,Tran Van Nam,3500000,210000,90000,300000,4100000,Da thanh toan\n"
-            + "HD-2026-10-401,P.401,Le Van Cuong,5000000,340000,145000,350000,5835000,Da thanh toan\n"
-            + "HD-2026-10-201,P.201,Nguyen Duong Bao,3800000,220000,95000,300000,4415000,Da thanh toan\n"
-            + "HD-2026-10-501,P.501,Pham Hoang Yen,6500000,420000,160000,400000,7480000,Da thanh toan\n";
-
-        const encodedUri = encodeURI(csvContent);
+        if (!loadedInvoices || loadedInvoices.length === 0) {
+            showAlert('Chưa có hóa đơn thực tế nào để xuất CSV.', true);
+            return;
+        }
+        const lines = ["MaHoaDon,Phong,CuDan,TienPhong,TienDien,TienNuoc,DichVu,TongTien,TrangThai"];
+        loadedInvoices.forEach(i => {
+            lines.push(`"${i.invoiceCode}","${i.roomCode}","${i.residentName}",${i.roomPrice || 0},${i.electricPrice || 0},${i.waterPrice || 0},${i.servicePrice || 0},${i.totalAmount || 0},"${i.status || ''}"`);
+        });
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + lines.join("\n");
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "DanhSach_HoaDon_Thang10_2026.csv");
+        link.setAttribute("href", encodeURI(csvContent));
+        link.setAttribute("download", "DanhSach_HoaDon_SmartStay.csv");
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-
-        showAlert('Đã xuất báo cáo hóa đơn kỳ tháng 10/2026 ra file Excel (.CSV) thành công!');
+        showAlert(`Đã xuất ${loadedInvoices.length} hóa đơn từ Supabase PostgreSQL ra CSV!`, false);
     }
 
-    function showAlert(msg) {
-        const alertBox = document.getElementById('actionAlert');
-        document.getElementById('alertContent').innerText = msg;
-        alertBox.classList.remove('d-none');
-        alertBox.classList.add('show');
-        setTimeout(() => {
-            alertBox.classList.remove('show');
-            alertBox.classList.add('d-none');
-        }, 5000);
-    }
+    document.addEventListener('DOMContentLoaded', async function () {
+        await loadConfigTiers();
+        await loadInvoicesFromApi();
+    });
 </script>

@@ -50,15 +50,13 @@ class _SmartStayVideoPlayerDialogState
     _initPlayer();
   }
 
-  static const String _defaultSampleAudioVideoUrl =
-      'https://www.w3schools.com/html/mov_bbb.mp4';
-
   String _resolvePlayableVideoUrl(String rawUrl) {
     final trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return '';
     if (trimmed.startsWith('demo://') ||
-        trimmed.contains('interactive-examples.mdn.mozilla.net/media/cc0-videos/flower')) {
-      return _defaultSampleAudioVideoUrl;
+        trimmed.contains('interactive-examples.mdn.mozilla.net/media/cc0-videos/flower') ||
+        trimmed.contains('w3schools.com/html/mov_bbb.mp4')) {
+      return '';
     }
     return trimmed;
   }

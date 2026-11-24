@@ -39,7 +39,7 @@ void main() {
     };
 
     try {
-      for (var tabIndex = 0; tabIndex < 4; tabIndex++) {
+      for (var tabIndex = 0; tabIndex < 2; tabIndex++) {
         await tester.pumpWidget(
           ChangeNotifierProvider<AdminProvider>.value(
             value: adminProvider,

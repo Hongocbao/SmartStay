@@ -4,13 +4,13 @@
 
 <div class="card-custom mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <h6 class="fw-bold mb-0 text-slate-800"><i class="bi bi-person-lines-fill me-2 text-primary"></i>HỢP ĐỒNG LƯU TRÚ</h6>
-            <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill" id="badgeTotalContracts">Đang hiệu lực: 28</span>
-            <span class="badge bg-warning-subtle text-warning px-3 py-2 rounded-pill">Sắp hết hạn: 1</span>
+            <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill" id="badgeTotalContracts">Đang hiệu lực: --</span>
+            <span class="badge bg-warning-subtle text-warning px-3 py-2 rounded-pill" id="badgeExpiringContracts">Sắp hết hạn: --</span>
+            <span class="badge bg-info-subtle text-info px-3 py-2 rounded-pill" id="badgeDraftContracts">Bản nháp: --</span>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <!-- Nút Nhập danh sách cư dân số lượng lớn bằng Excel -->
             <button class="btn btn-sm btn-success rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalImportResidentExcel">
                 <i class="bi bi-file-earmark-excel-fill me-1"></i> Nhập Cư Dân Hàng Loạt (Excel)
             </button>
@@ -26,7 +26,7 @@
 
 <!-- Alert thông báo -->
 <div id="contractAlert" class="alert alert-success alert-dismissible fade d-none rounded-3 shadow-sm" role="alert">
-    <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+    <i class="bi bi-info-circle-fill me-2 fs-5"></i>
     <span id="contractAlertText">Thông báo</span>
     <button type="button" class="btn-close" onclick="document.getElementById('contractAlert').classList.add('d-none')"></button>
 </div>
@@ -43,7 +43,8 @@
                 <option value="all">Tất cả trạng thái</option>
                 <option value="Đang hiệu lực">Đang hiệu lực</option>
                 <option value="Sắp hết hạn">Sắp hết hạn</option>
-                <option value="Đã gia hạn">Đã gia hạn</option>
+                <option value="Bản nháp">Bản nháp (Chờ kích hoạt)</option>
+                <option value="Đã thanh lý">Đã thanh lý</option>
             </select>
         </div>
     </div>
@@ -63,88 +64,10 @@
                 </tr>
             </thead>
             <tbody class="fs-7" id="contractTbody">
-                <!-- Hồ Ngọc Bảo -->
-                <tr class="table-primary-subtle" id="contract-305">
-                    <td class="fw-bold">HD-2026-0305</td>
-                    <td><span class="badge bg-primary text-white">P.305</span></td>
-                    <td class="fw-bold">Hồ Ngọc Bảo</td>
-                    <td>0901234567</td>
-                    <td>01/08/2026 - 31/07/2027 (12 tháng)</td>
-                    <td class="fw-bold text-primary">3.500.000 đ</td>
-                    <td class="fw-bold">7.000.000 đ</td>
-                    <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0305', 'Hồ Ngọc Bảo', 'P.305', '3.500.000 đ', '01/08/2026', '31/07/2027')">
-                            <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- P.301 -->
                 <tr>
-                    <td class="fw-bold">HD-2026-0301</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.301</span></td>
-                    <td>Trần Văn Nam</td>
-                    <td>0912345678</td>
-                    <td>01/05/2026 - 30/04/2027</td>
-                    <td>3.500.000 đ</td>
-                    <td>7.000.000 đ</td>
-                    <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-secondary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0301', 'Trần Văn Nam', 'P.301', '3.500.000 đ', '01/05/2026', '30/04/2027')">
-                            <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- P.201 -->
-                <tr>
-                    <td class="fw-bold">HD-2026-0201</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.201</span></td>
-                    <td>Nguyễn Dương Bảo</td>
-                    <td>0902234567</td>
-                    <td>01/09/2026 - 31/08/2027</td>
-                    <td>3.800.000 đ</td>
-                    <td>7.600.000 đ</td>
-                    <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-secondary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0201', 'Nguyễn Dương Bảo', 'P.201', '3.800.000 đ', '01/09/2026', '31/08/2027')">
-                            <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- P.401 -->
-                <tr>
-                    <td class="fw-bold">HD-2026-0401</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.401</span></td>
-                    <td>Trần Hoàng Gia Bảo</td>
-                    <td>0903234567</td>
-                    <td>15/07/2026 - 14/07/2027</td>
-                    <td>5.000.000 đ</td>
-                    <td>10.000.000 đ</td>
-                    <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-secondary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0401', 'Trần Hoàng Gia Bảo', 'P.401', '5.000.000 đ', '15/07/2026', '14/07/2027')">
-                            <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- P.302 (Sắp hết hạn) -->
-                <tr id="contract-302">
-                    <td class="fw-bold text-warning">HD-2026-0302</td>
-                    <td><span class="badge bg-primary-subtle text-primary">P.302</span></td>
-                    <td>Lê Thị Hoa</td>
-                    <td>0933445566</td>
-                    <td>05/11/2025 - 05/11/2026 (Còn 5 ngày)</td>
-                    <td>3.500.000 đ</td>
-                    <td>7.000.000 đ</td>
-                    <td id="status-302"><span class="badge bg-warning text-dark">Sắp hết hạn</span></td>
-                    <td class="text-end" id="action-302">
-                        <button class="btn btn-sm btn-warning rounded-3 py-1 fs-8 shadow-sm" onclick="renewContract('HD-2026-0302', 'Lê Thị Hoa', 'P.302')">
-                            <i class="bi bi-arrow-repeat me-1"></i> Gia hạn
-                        </button>
+                    <td colspan="9" class="text-center text-muted py-4">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        Đang tải danh sách hợp đồng từ Supabase PostgreSQL...
                     </td>
                 </tr>
             </tbody>
@@ -159,25 +82,28 @@
             <div class="modal-header border-bottom px-4 pt-4 pb-3 bg-light rounded-top-4">
                 <div>
                     <h5 class="modal-title fw-bold text-success">
-                        <i class="bi bi-file-earmark-excel-fill me-2"></i>Nhập Danh Sách Cư Dân & Hợp Đồng Bằng Excel
+                        <i class="bi bi-file-earmark-excel-fill me-2"></i>Nhập Danh Sách Cư Dân &amp; Hợp Đồng Bằng Excel/CSV
                     </h5>
-                    <p class="text-muted fs-8 mb-0">Hỗ trợ tải lên file Excel hoặc nhập liệu hàng loạt cư dân mới vào hệ thống</p>
+                    <p class="text-muted fs-8 mb-0">Hỗ trợ tải lên file CSV theo mẫu hoặc nhập liệu trực tiếp để lưu đồng bộ vào Supabase PostgreSQL</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 rounded-3 bg-light border mb-4">
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <label class="btn btn-sm btn-primary rounded-3 cursor-pointer mb-0">
-                            <i class="bi bi-upload me-1"></i> Chọn File Excel Cư Dân (.xlsx / .csv)
-                            <input type="file" id="fileResidentExcel" accept=".xlsx, .xls, .csv" style="display: none;" onchange="handleResidentExcelUpload(this)">
+                            <i class="bi bi-upload me-1"></i> Chọn File CSV Cư Dân (.csv)
+                            <input type="file" id="fileResidentExcel" accept=".csv" style="display: none;" onchange="handleResidentExcelUpload(this)">
                         </label>
-                        <button class="btn btn-sm btn-outline-success rounded-3" onclick="downloadResidentTemplate()">
-                            <i class="bi bi-file-arrow-down me-1"></i> Tải Mẫu Excel Cư Dân
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-3" onclick="downloadResidentTemplate()">
+                            <i class="bi bi-file-arrow-down me-1"></i> Tải Mẫu CSV Cư Dân
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-3" onclick="addResidentBatchRow()">
+                            <i class="bi bi-plus-circle me-1"></i> Thêm dòng
                         </button>
                     </div>
                     <span class="badge bg-success-subtle text-success border px-3 py-2 rounded-pill fs-8">
-                        <i class="bi bi-check2-circle me-1"></i> Tự động đồng bộ Supabase Cloud
+                        <i class="bi bi-check2-circle me-1"></i> Lưu trực tiếp bảng HopDong &amp; CuDan
                     </span>
                 </div>
 
@@ -191,30 +117,20 @@
                                 <th>SỐ CCCD</th>
                                 <th>MÃ PHÒNG</th>
                                 <th>NGÀY VÀO Ở</th>
-                                <th>GIÁ THUÊ</th>
-                                <th>TIỀN CỌC</th>
+                                <th>GIÁ THUÊ (VNĐ)</th>
+                                <th>TIỀN CỌC (VNĐ)</th>
                             </tr>
                         </thead>
                         <tbody class="fs-8" id="residentExcelTbody">
                             <tr>
                                 <td>1</td>
-                                <td><input type="text" class="form-control form-control-sm" value="Nguyễn Văn Hùng"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="0987112233"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="079203001234"></td>
-                                <td><input type="text" class="form-control form-control-sm text-center fw-bold text-primary" value="P.102"></td>
-                                <td><input type="date" class="form-control form-control-sm" value="2026-11-01"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="3.500.000 đ"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="7.000.000 đ"></td>
-                            </tr>
-                            <tr>
-                                <td>2</td>
-                                <td><input type="text" class="form-control form-control-sm" value="Trần Thị Mai"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="0977223344"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="079203005678"></td>
-                                <td><input type="text" class="form-control form-control-sm text-center fw-bold text-primary" value="P.202"></td>
-                                <td><input type="date" class="form-control form-control-sm" value="2026-11-01"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="3.800.000 đ"></td>
-                                <td><input type="text" class="form-control form-control-sm" value="7.600.000 đ"></td>
+                                <td><input type="text" class="form-control form-control-sm" placeholder="Họ và tên cư dân"></td>
+                                <td><input type="text" class="form-control form-control-sm" placeholder="09xxxxxxxx"></td>
+                                <td><input type="text" class="form-control form-control-sm" placeholder="079xxxxxxxxx"></td>
+                                <td><input type="text" class="form-control form-control-sm text-center fw-bold text-primary" placeholder="P.102"></td>
+                                <td><input type="date" class="form-control form-control-sm"></td>
+                                <td><input type="number" class="form-control form-control-sm" placeholder="3500000"></td>
+                                <td><input type="number" class="form-control form-control-sm" placeholder="7000000"></td>
                             </tr>
                         </tbody>
                     </table>
@@ -223,7 +139,7 @@
             <div class="modal-footer px-4 pb-4 pt-0 border-0 bg-light rounded-bottom-4 d-flex flex-wrap gap-2 justify-content-end">
                 <button type="button" class="btn btn-outline-secondary rounded-3 btn-sm" data-bs-dismiss="modal">Đóng</button>
                 <button type="button" class="btn btn-success rounded-3 btn-sm px-4 fw-semibold shadow-sm" onclick="applyResidentBatch()">
-                    <i class="bi bi-person-check-fill me-1"></i> Lưu Cư Dân & Tạo Hợp Đồng Hàng Loạt
+                    <i class="bi bi-person-check-fill me-1"></i> Lưu Cư Dân &amp; Tạo Hợp Đồng Hàng Loạt
                 </button>
             </div>
         </div>
@@ -237,7 +153,7 @@
             <div class="modal-header border-bottom px-4 pt-4 pb-3">
                 <div>
                     <h5 class="modal-title fw-bold text-slate-900">Lập Hợp Đồng Lưu Trú Mới</h5>
-                    <p class="text-muted fs-8 mb-0">Tạo hồ sơ cư trú và kích hoạt tài khoản cư dân vào phòng</p>
+                    <p class="text-muted fs-8 mb-0">Tạo hồ sơ cư trú và kích hoạt tài khoản cư dân vào phòng trên Supabase DB</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -254,42 +170,39 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Số CCCD / CMND</label>
-                            <input type="text" id="ncCccd" class="form-control rounded-3" placeholder="07920300xxxx" required>
+                            <input type="text" id="ncCccd" class="form-control rounded-3" placeholder="07920300xxxx">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Chọn phòng cho thuê</label>
-                            <select id="ncRoom" class="form-select rounded-3">
-                                <option value="P.102">P.102 (Phòng Standard - Tầng 1)</option>
-                                <option value="P.202">P.202 (Studio Ban Công - Tầng 2)</option>
-                                <option value="P.302">P.302 (Studio Ban Công - Tầng 3)</option>
-                                <option value="P.402">P.402 (Duplex 2 Giường - Tầng 4)</option>
+                            <select id="ncRoom" class="form-select rounded-3" onchange="onSelectContractRoom()" required>
+                                <option value="">Đang tải danh sách phòng...</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Ngày bắt đầu thuê</label>
-                            <input type="date" id="ncStartDate" class="form-control rounded-3" value="2026-11-01" required>
+                            <input type="date" id="ncStartDate" class="form-control rounded-3" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Thời hạn hợp đồng</label>
                             <select id="ncDuration" class="form-select rounded-3">
-                                <option value="6 tháng">6 tháng</option>
-                                <option value="12 tháng" selected>12 tháng (1 năm)</option>
-                                <option value="24 tháng">24 tháng (2 năm)</option>
+                                <option value="6">6 tháng</option>
+                                <option value="12" selected>12 tháng (1 năm)</option>
+                                <option value="24">24 tháng (2 năm)</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Giá thuê hàng tháng (VNĐ)</label>
-                            <input type="text" id="ncRentPrice" class="form-control rounded-3" value="3.500.000 đ" required>
+                            <input type="number" id="ncRentPrice" class="form-control rounded-3" min="500000" step="50000" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Tiền cọc đảm bảo (VNĐ)</label>
-                            <input type="text" id="ncDeposit" class="form-control rounded-3" value="7.000.000 đ" required>
+                            <input type="number" id="ncDeposit" class="form-control rounded-3" min="0" step="50000" required>
                         </div>
                     </div>
                     <div class="modal-footer px-0 pb-0 pt-4 border-0 d-flex flex-wrap gap-2 justify-content-end">
                         <button type="button" class="btn btn-outline-secondary rounded-3" data-bs-dismiss="modal">Hủy</button>
-                        <button type="submit" class="btn btn-primary rounded-3 px-4 fw-semibold shadow-sm">
-                            <i class="bi bi-check2-circle me-1"></i> Tạo Hợp Đồng & Ký Điện Tử
+                        <button type="submit" class="btn btn-primary rounded-3 px-4 fw-semibold shadow-sm" id="btnSubmitCreateContract">
+                            <i class="bi bi-check2-circle me-1"></i> Tạo Hợp Đồng &amp; Lưu Supabase
                         </button>
                     </div>
                 </form>
@@ -305,7 +218,7 @@
             <div class="modal-header border-bottom px-4 pt-3 pb-2 bg-light rounded-top-4">
                 <div>
                     <h5 class="modal-title fw-bold text-slate-900"><i class="bi bi-file-earmark-pdf-fill text-danger me-2"></i>Bản Hợp Đồng Điện Tử Lưu Trú</h5>
-                    <span class="fs-8 text-muted" id="pdfContractCode">HD-2026-0305</span>
+                    <span class="fs-8 text-muted" id="pdfContractCode">HD</span>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -315,32 +228,32 @@
                     <div class="fw-bold fs-7">Độc lập - Tự do - Hạnh phúc</div>
                     <div class="my-2">***</div>
                     <h5 class="fw-bold text-uppercase mt-2">HỢP ĐỒNG THUÊ PHÒNG LƯU TRÚ CO-LIVING</h5>
-                    <div class="fst-italic fs-8 text-muted">Số: <span id="pdfContractNum">HD-2026-0305</span>/HĐT-SMARTSTAY</div>
+                    <div class="fst-italic fs-8 text-muted">Số: <span id="pdfContractNum">HD</span>/HĐT-SMARTSTAY</div>
                 </div>
 
                 <div class="fs-7 mb-2"><strong>BÊN CHO THUÊ (BÊN A):</strong> BAN QUẢN LÝ TÒA NHÀ SMARTSTAY</div>
-                <div class="fs-7 mb-3">Đại diện: <strong>Ông Nguyễn Hoàng Nam</strong> • Hotline: 1900 888 999</div>
+                <div class="fs-7 mb-3">Hệ thống Quản trị Lưu trú Thông minh SmartStay</div>
 
-                <div class="fs-7 mb-2"><strong>BÊN THUÊ (BÊN B):</strong> <span id="pdfResidentName" class="fw-bold">Hồ Ngọc Bảo</span></div>
-                <div class="fs-7 mb-3">Căn hộ/Phòng thuê: <strong id="pdfRoomCode" class="text-primary">P.305</strong> • Thời hạn: <span id="pdfDuration">01/08/2026 đến 31/07/2027</span></div>
+                <div class="fs-7 mb-2"><strong>BÊN THUÊ (BÊN B):</strong> <span id="pdfResidentName" class="fw-bold">--</span></div>
+                <div class="fs-7 mb-3">Căn hộ/Phòng thuê: <strong id="pdfRoomCode" class="text-primary">--</strong> • Thời hạn: <span id="pdfDuration">--</span></div>
 
                 <div class="fs-7 mb-2"><strong>ĐIỀU KHOẢN TÀI CHÍNH:</strong></div>
                 <ul class="fs-8 mb-3">
-                    <li>Giá thuê hàng tháng: <strong id="pdfRentPrice">3.500.000 VNĐ/tháng</strong> (thanh toán từ ngày 01 đến ngày 05 qua VietQR).</li>
-                    <li>Tiền cọc thế chân: <strong>7.000.000 VNĐ</strong> (hoàn trả khi thanh lý hợp đồng và nghiệm thu tài sản).</li>
-                    <li>Điện nước: Thanh toán theo chỉ số công tơ thực tế áp dụng biểu giá bậc thang Bộ Công Thương.</li>
+                    <li>Giá thuê hàng tháng: <strong id="pdfRentPrice">-- VNĐ/tháng</strong> (thanh toán qua VietQR / Biên lai đối soát).</li>
+                    <li>Tiền cọc thế chân: <strong id="pdfDeposit">-- VNĐ</strong> (hoàn trả khi thanh lý hợp đồng và nghiệm thu tài sản).</li>
+                    <li>Điện nước: Thanh toán theo chỉ số công tơ thực tế áp dụng biểu giá bậc thang trong hệ thống.</li>
                 </ul>
 
                 <div class="d-flex justify-content-between text-center mt-4 pt-3 border-top">
                     <div>
                         <div class="fw-bold fs-7">ĐẠI DIỆN BÊN A</div>
-                        <div class="fst-italic fs-8 text-muted mb-4">(Ký, đóng dấu điện tử)</div>
-                        <div class="badge bg-success-subtle text-success border border-success p-2">ĐÃ KÝ SỐ CA: BAN QUẢN LÝ</div>
+                        <div class="fst-italic fs-8 text-muted mb-4">(Xác nhận quản trị)</div>
+                        <div class="badge bg-success-subtle text-success border border-success p-2">BAN QUẢN LÝ SMARTSTAY</div>
                     </div>
                     <div>
                         <div class="fw-bold fs-7">ĐẠI DIỆN BÊN B</div>
-                        <div class="fst-italic fs-8 text-muted mb-4">(Ký tên điện tử)</div>
-                        <div class="badge bg-primary-subtle text-primary border border-primary p-2">XÁC THỰC OTP: CƯ DÂN</div>
+                        <div class="fst-italic fs-8 text-muted mb-4">(Xác thực cư dân)</div>
+                        <div class="badge bg-primary-subtle text-primary border border-primary p-2" id="pdfResidentBadge">CƯ DÂN ĐẠI DIỆN</div>
                     </div>
                 </div>
             </div>
@@ -355,124 +268,328 @@
 </div>
 
 <script>
-    function viewPdfContract(code, name, room, price, start, end) {
-        document.getElementById('pdfContractCode').innerText = code;
-        document.getElementById('pdfContractNum').innerText = code;
-        document.getElementById('pdfResidentName').innerText = name;
-        document.getElementById('pdfRoomCode').innerText = room;
-        document.getElementById('pdfRentPrice').innerText = price;
-        document.getElementById('pdfDuration').innerText = `${start} đến ${end}`;
-        
-        new bootstrap.Modal(document.getElementById('modalViewPdf')).show();
+    let loadedContracts = [];
+    let loadedRooms = [];
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function formatVnd(amount) {
+        return Math.round(Number(amount || 0)).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function formatDateVi(iso) {
+        if (!iso) return '--';
+        const parts = String(iso).split('-');
+        if (parts.length !== 3) return iso;
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function showContractAlert(msg, isError) {
+        const alertBox = document.getElementById('contractAlert');
+        alertBox.classList.remove('alert-success', 'alert-danger', 'd-none');
+        alertBox.classList.add(isError ? 'alert-danger' : 'alert-success', 'show');
+        document.getElementById('contractAlertText').innerText = msg;
+        setTimeout(() => {
+            alertBox.classList.remove('show');
+            alertBox.classList.add('d-none');
+        }, 5500);
+    }
+
+    async function loadContractsFromApi() {
+        try {
+            const res = await fetch('/api/hopdong');
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            loadedContracts = Array.isArray(data.contracts) ? data.contracts : [];
+            loadedRooms = Array.isArray(data.rooms) ? data.rooms : [];
+
+            document.getElementById('badgeTotalContracts').innerText = `Đang hiệu lực: ${data.activeCount ?? 0}`;
+            document.getElementById('badgeExpiringContracts').innerText = `Sắp hết hạn: ${data.expiringCount ?? 0}`;
+            document.getElementById('badgeDraftContracts').innerText = `Bản nháp: ${data.draftCount ?? 0}`;
+
+            populateRoomDropdown();
+            filterContracts();
+        } catch (err) {
+            console.error('Lỗi tải /api/hopdong:', err);
+            document.getElementById('contractTbody').innerHTML = `
+                <tr>
+                    <td colspan="9" class="text-center text-danger py-4">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Không thể tải danh sách hợp đồng từ /api/hopdong (${escapeHtml(err.message)}).
+                    </td>
+                </tr>`;
+        }
+    }
+
+    function populateRoomDropdown() {
+        const sel = document.getElementById('ncRoom');
+        if (!sel) return;
+        if (!loadedRooms || loadedRooms.length === 0) {
+            sel.innerHTML = '<option value="">Không có dữ liệu phòng</option>';
+            return;
+        }
+        sel.innerHTML = loadedRooms.map(r =>
+            `<option value="${escapeHtml(r.kyHieuPhong)}" data-id="${r.maPhong}" data-price="${r.giaThue}">${escapeHtml(r.kyHieuPhong)} - Tầng ${r.soTang} (${escapeHtml(r.trangThai)} • ${formatVnd(r.giaThue)})</option>`
+        ).join('');
+        onSelectContractRoom();
+    }
+
+    function onSelectContractRoom() {
+        const sel = document.getElementById('ncRoom');
+        const opt = sel && sel.selectedOptions ? sel.selectedOptions[0] : null;
+        if (!opt) return;
+        const price = Number(opt.dataset.price || 3500000);
+        document.getElementById('ncRentPrice').value = price;
+        document.getElementById('ncDeposit').value = price * 2;
     }
 
     function filterContracts() {
         const q = (document.getElementById('contractSearch')?.value || '').trim().toLowerCase();
         const st = document.getElementById('contractStatusFilter')?.value || 'all';
-        document.querySelectorAll('#contractTbody tr').forEach(tr => {
-            const text = tr.innerText.toLowerCase();
-            const matchQ = !q || text.includes(q);
-            const matchSt = st === 'all' || tr.innerText.includes(st);
-            tr.style.display = (matchQ && matchSt) ? '' : 'none';
+        const filtered = loadedContracts.filter(c => {
+            const matchQ = !q
+                || (c.soHopDong || '').toLowerCase().includes(q)
+                || (c.kyHieuPhong || '').toLowerCase().includes(q)
+                || (c.residentName || '').toLowerCase().includes(q)
+                || (c.residentPhone || '').toLowerCase().includes(q);
+            const matchSt = st === 'all' || c.trangThai === st || c.displayStatus === st;
+            return matchQ && matchSt;
         });
+
+        const tbody = document.getElementById('contractTbody');
+        if (filtered.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Không tìm thấy hợp đồng nào khớp bộ lọc.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = filtered.map(c => {
+            const st = c.displayStatus || c.trangThai;
+            const isDraft = c.trangThai === 'Bản nháp';
+            const isExpiring = st === 'Sắp hết hạn' || st === 'Quá hạn';
+            const isClosed = c.trangThai === 'Đã thanh lý';
+            const badgeHtml = isClosed
+                ? '<span class="badge bg-secondary-subtle text-secondary">Đã thanh lý</span>'
+                : (isDraft
+                    ? '<span class="badge bg-info text-dark">Bản nháp</span>'
+                    : (isExpiring
+                        ? `<span class="badge bg-warning text-dark">${escapeHtml(st)} (${c.daysRemaining} ngày)</span>`
+                        : '<span class="badge bg-success-subtle text-success">Đang hiệu lực</span>'));
+
+            const startVi = formatDateVi(c.ngayBatDau);
+            const endVi = formatDateVi(c.ngayKetThuc);
+
+            let actionsHtml = `
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract(${c.maHopDong})">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
+                </button>`;
+            if (isDraft) {
+                actionsHtml = `
+                    <button type="button" class="btn btn-sm btn-success rounded-3 py-1 fs-8 me-1" onclick="activateDraftContract(${c.maHopDong}, '${escapeHtml(c.soHopDong)}')">
+                        <i class="bi bi-check2-circle me-1"></i> Kích hoạt
+                    </button>` + actionsHtml;
+            } else if (!isClosed) {
+                actionsHtml = `
+                    <button type="button" class="btn btn-sm ${isExpiring ? 'btn-warning' : 'btn-outline-secondary'} rounded-3 py-1 fs-8 me-1" onclick="renewContract(${c.maHopDong}, '${escapeHtml(c.soHopDong)}', '${escapeHtml(c.residentName)}', '${escapeHtml(c.kyHieuPhong)}')">
+                        <i class="bi bi-arrow-repeat me-1"></i> Gia hạn
+                    </button>` + actionsHtml;
+            }
+
+            return `
+                <tr class="${isDraft ? 'table-info-subtle' : ''}">
+                    <td class="fw-bold ${isExpiring ? 'text-warning' : ''}">${escapeHtml(c.soHopDong)}</td>
+                    <td><span class="badge bg-primary-subtle text-primary">${escapeHtml(c.kyHieuPhong)}</span></td>
+                    <td class="fw-bold">${escapeHtml(c.residentName)}</td>
+                    <td>${escapeHtml(c.residentPhone || '--')}</td>
+                    <td>${startVi} - ${endVi} (${c.durationMonths || 12} tháng)</td>
+                    <td class="fw-bold text-primary">${formatVnd(c.tienThueHangThang)}</td>
+                    <td class="fw-bold">${formatVnd(c.tienDatCoc)}</td>
+                    <td>${badgeHtml}</td>
+                    <td class="text-end">${actionsHtml}</td>
+                </tr>`;
+        }).join('');
     }
 
-    function renewContract(code, name, room) {
-        document.getElementById('status-302').innerHTML = '<span class="badge bg-success text-white"><i class="bi bi-check-circle me-1"></i>Đã gia hạn (Đến 2027)</span>';
-        document.getElementById('action-302').innerHTML = '<span class="text-success fs-8 fw-semibold"><i class="bi bi-shield-check"></i> Hiệu lực 12 tháng</span>';
-        filterContracts();
-        showContractAlert(`Đã gia hạn hợp đồng ${code} cho cư dân ${name} (${room}) thêm 12 tháng thành công!`);
+    function viewPdfContract(contractId) {
+        const c = loadedContracts.find(x => x.maHopDong === contractId);
+        if (!c) return;
+        document.getElementById('pdfContractCode').innerText = c.soHopDong;
+        document.getElementById('pdfContractNum').innerText = c.soHopDong;
+        document.getElementById('pdfResidentName').innerText = c.residentName || 'Cư dân';
+        document.getElementById('pdfRoomCode').innerText = c.kyHieuPhong || '';
+        document.getElementById('pdfRentPrice').innerText = `${formatVnd(c.tienThueHangThang)}/tháng`;
+        document.getElementById('pdfDeposit').innerText = formatVnd(c.tienDatCoc);
+        document.getElementById('pdfDuration').innerText = `${formatDateVi(c.ngayBatDau)} đến ${formatDateVi(c.ngayKetThuc)}`;
+        document.getElementById('pdfResidentBadge').innerText = (c.residentName || 'CƯ DÂN').toUpperCase();
+        new bootstrap.Modal(document.getElementById('modalViewPdf')).show();
     }
 
-    function handleCreateContract(e) {
+    async function renewContract(id, code, name, room) {
+        try {
+            const res = await fetch(`/api/hopdong/${id}/gia-han`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ additionalMonths: 12 })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+            showContractAlert(data.message || `Đã gia hạn hợp đồng ${code} (${room} - ${name}) thêm 12 tháng!`, false);
+            await loadContractsFromApi();
+        } catch (err) {
+            showContractAlert(`Không thể gia hạn hợp đồng ${code}: ${err.message}`, true);
+        }
+    }
+
+    async function activateDraftContract(id, code) {
+        try {
+            const res = await fetch(`/api/hopdong/${id}/kich-hoat`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+            showContractAlert(data.message || `Đã kích hoạt hợp đồng ${code} sang Đang hiệu lực!`, false);
+            await loadContractsFromApi();
+        } catch (err) {
+            showContractAlert(`Lỗi kích hoạt hợp đồng ${code}: ${err.message}`, true);
+        }
+    }
+
+    async function handleCreateContract(e) {
         e.preventDefault();
-        const name = document.getElementById('ncName').value;
-        const phone = document.getElementById('ncPhone').value;
-        const room = document.getElementById('ncRoom').value;
-        const rentPrice = document.getElementById('ncRentPrice').value;
-        const deposit = document.getElementById('ncDeposit').value;
-        const duration = document.getElementById('ncDuration').value;
+        const sel = document.getElementById('ncRoom');
+        const opt = sel.selectedOptions[0];
+        const payload = {
+            maPhong: opt && opt.dataset.id ? Number(opt.dataset.id) : null,
+            kyHieuPhong: sel.value,
+            residentName: document.getElementById('ncName').value.trim(),
+            residentPhone: document.getElementById('ncPhone').value.trim(),
+            nationalId: document.getElementById('ncCccd').value.trim(),
+            startDate: document.getElementById('ncStartDate').value,
+            durationMonths: Number(document.getElementById('ncDuration').value || 12),
+            monthlyRent: Number(document.getElementById('ncRentPrice').value || 0),
+            depositAmount: Number(document.getElementById('ncDeposit').value || 0)
+        };
 
-        const newRow = `
-            <tr class="table-success-subtle">
-                <td class="fw-bold">HD-2026-0${room.replace('P.', '')}</td>
-                <td><span class="badge bg-success text-white">${room}</span></td>
-                <td class="fw-bold">${name}</td>
-                <td>${phone}</td>
-                <td>01/11/2026 - 31/10/2027 (${duration})</td>
-                <td class="fw-bold text-primary">${rentPrice}</td>
-                <td class="fw-bold">${deposit}</td>
-                <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                <td class="text-end">
-                    <button class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0${room.replace('P.', '')}', '${name}', '${room}', '${rentPrice}', '01/11/2026', '31/10/2027')">
-                        <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                    </button>
-                </td>
-            </tr>
-        `;
-
-        document.getElementById('contractTbody').insertAdjacentHTML('afterbegin', newRow);
-        bootstrap.Modal.getInstance(document.getElementById('modalNewContract')).hide();
-        document.getElementById('badgeTotalContracts').innerText = 'Đang hiệu lực: 29';
-        showContractAlert(`Đã lập thành công hợp đồng cho cư dân ${name} tại phòng ${room}! Tài khoản cư dân đã được kích hoạt.`);
+        try {
+            const res = await fetch('/api/hopdong', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+            bootstrap.Modal.getInstance(document.getElementById('modalNewContract')).hide();
+            document.getElementById('newContractForm').reset();
+            showContractAlert(data.message || 'Đã tạo hợp đồng mới và lưu vào Supabase PostgreSQL!', false);
+            await loadContractsFromApi();
+        } catch (err) {
+            showContractAlert(`Không thể tạo hợp đồng: ${err.message}`, true);
+        }
     }
 
-    function applyResidentBatch() {
-        const modal = bootstrap.Modal.getInstance(document.getElementById('modalImportResidentExcel'));
-        if (modal) modal.hide();
-        
-        const newRows = `
-            <tr class="table-info-subtle">
-                <td class="fw-bold">HD-2026-0102</td>
-                <td><span class="badge bg-primary text-white">P.102</span></td>
-                <td class="fw-bold">Nguyễn Văn Hùng</td>
-                <td>0987112233</td>
-                <td>01/11/2026 - 31/10/2027</td>
-                <td class="fw-bold text-primary">3.500.000 đ</td>
-                <td class="fw-bold">7.000.000 đ</td>
-                <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                <td class="text-end">
-                    <button class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0102', 'Nguyễn Văn Hùng', 'P.102', '3.500.000 đ', '01/11/2026', '31/10/2027')">
-                        <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                    </button>
-                </td>
-            </tr>
-            <tr class="table-info-subtle">
-                <td class="fw-bold">HD-2026-0202</td>
-                <td><span class="badge bg-primary text-white">P.202</span></td>
-                <td class="fw-bold">Trần Thị Mai</td>
-                <td>0977223344</td>
-                <td>01/11/2026 - 31/10/2027</td>
-                <td class="fw-bold text-primary">3.800.000 đ</td>
-                <td class="fw-bold">7.600.000 đ</td>
-                <td><span class="badge bg-success-subtle text-success">Đang hiệu lực</span></td>
-                <td class="text-end">
-                    <button class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract('HD-2026-0202', 'Trần Thị Mai', 'P.202', '3.800.000 đ', '01/11/2026', '31/10/2027')">
-                        <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
-                    </button>
-                </td>
-            </tr>
-        `;
-        document.getElementById('contractTbody').insertAdjacentHTML('afterbegin', newRows);
-        document.getElementById('badgeTotalContracts').innerText = 'Đang hiệu lực: 30';
-        showContractAlert('Đã nhập thành công 2 cư dân và tạo hợp đồng hàng loạt từ file Excel vào cơ sở dữ liệu Supabase!');
+    function addResidentBatchRow() {
+        const tbody = document.getElementById('residentExcelTbody');
+        const idx = tbody.querySelectorAll('tr').length + 1;
+        const todayStr = new Date().toISOString().split('T')[0];
+        tbody.insertAdjacentHTML('beforeend', `
+            <tr>
+                <td>${idx}</td>
+                <td><input type="text" class="form-control form-control-sm" placeholder="Họ và tên cư dân"></td>
+                <td><input type="text" class="form-control form-control-sm" placeholder="09xxxxxxxx"></td>
+                <td><input type="text" class="form-control form-control-sm" placeholder="079xxxxxxxxx"></td>
+                <td><input type="text" class="form-control form-control-sm text-center fw-bold text-primary" placeholder="P.102"></td>
+                <td><input type="date" class="form-control form-control-sm" value="${todayStr}"></td>
+                <td><input type="number" class="form-control form-control-sm" placeholder="3500000"></td>
+                <td><input type="number" class="form-control form-control-sm" placeholder="7000000"></td>
+            </tr>`);
+    }
+
+    async function applyResidentBatch() {
+        const rows = [];
+        document.querySelectorAll('#residentExcelTbody tr').forEach(tr => {
+            const inputs = tr.querySelectorAll('input');
+            if (inputs.length >= 7) {
+                const name = inputs[0].value.trim();
+                const phone = inputs[1].value.trim();
+                const room = inputs[3].value.trim();
+                if (name && room) {
+                    rows.push({
+                        residentName: name,
+                        residentPhone: phone,
+                        nationalId: inputs[2].value.trim(),
+                        kyHieuPhong: room,
+                        startDate: inputs[4].value || null,
+                        durationMonths: 12,
+                        monthlyRent: Number(inputs[5].value || 0),
+                        depositAmount: Number(inputs[6].value || 0)
+                    });
+                }
+            }
+        });
+        if (rows.length === 0) {
+            showContractAlert('Vui lòng nhập ít nhất 1 dòng đầy đủ Họ tên và Mã phòng.', true);
+            return;
+        }
+        try {
+            const res = await fetch('/api/hopdong/nhap-hang-loat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(rows)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+            const modal = bootstrap.Modal.getInstance(document.getElementById('modalImportResidentExcel'));
+            if (modal) modal.hide();
+            showContractAlert(data.message || `Đã nhập ${data.importedCount} hợp đồng xuống Supabase PostgreSQL!`, false);
+            await loadContractsFromApi();
+        } catch (err) {
+            showContractAlert(`Lỗi nhập hàng loạt hợp đồng: ${err.message}`, true);
+        }
     }
 
     function handleResidentExcelUpload(input) {
-        if (input.files && input.files[0]) {
-            showContractAlert(`Đã đọc dữ liệu thành công từ file Excel: "${input.files[0].name}". Dữ liệu cư dân đã sẵn sàng vào bảng tính!`);
+        if (!input.files || !input.files[0]) return;
+        const file = input.files[0];
+        if (!file.name.toLowerCase().endsWith('.csv')) {
+            showContractAlert('Vui lòng dùng file CSV (.csv) theo mẫu.', true);
+            return;
         }
+        const reader = new FileReader();
+        reader.onload = function (evt) {
+            const lines = (evt.target.result || '').split(/\r?\n/).filter(l => l.trim().length > 0);
+            const tbody = document.getElementById('residentExcelTbody');
+            tbody.innerHTML = '';
+            let count = 0;
+            lines.slice(1).forEach(line => {
+                const cols = line.split(',').map(c => c.trim());
+                if (cols.length >= 8) {
+                    count++;
+                    tbody.insertAdjacentHTML('beforeend', `
+                        <tr>
+                            <td>${count}</td>
+                            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(cols[1])}"></td>
+                            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(cols[2])}"></td>
+                            <td><input type="text" class="form-control form-control-sm" value="${escapeHtml(cols[3])}"></td>
+                            <td><input type="text" class="form-control form-control-sm text-center fw-bold text-primary" value="${escapeHtml(cols[4])}"></td>
+                            <td><input type="date" class="form-control form-control-sm" value="${escapeHtml(cols[5])}"></td>
+                            <td><input type="number" class="form-control form-control-sm" value="${Number(cols[6]) || 0}"></td>
+                            <td><input type="number" class="form-control form-control-sm" value="${Number(cols[7]) || 0}"></td>
+                        </tr>`);
+                }
+            });
+            showContractAlert(`Đã đọc ${count} dòng từ file "${file.name}". Nhấn Lưu Cư Dân để ghi vào CSDL!`, false);
+        };
+        reader.readAsText(file);
     }
 
     function downloadResidentTemplate() {
         const csvContent = "data:text/csv;charset=utf-8,\uFEFF"
             + "STT,HoTen,SoDienThoai,SoCCCD,MaPhong,NgayVaoO,GiaThue,TienCoc\n"
-            + "1,Nguyen Van Hung,0987112233,079203001234,P.102,2026-11-01,3500000,7000000\n"
-            + "2,Tran Thi Mai,0977223344,079203005678,P.202,2026-11-01,3800000,7600000\n";
-        
-        const encodedUri = encodeURI(csvContent);
+            + "1,Nguyen Van Hung,0987112233,079203001234,P.102,2026-11-01,3500000,7000000\n";
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
+        link.setAttribute("href", encodeURI(csvContent));
         link.setAttribute("download", "Template_CuDan_HopDong_SmartStay.csv");
         document.body.appendChild(link);
         link.click();
@@ -480,31 +597,32 @@
     }
 
     function exportContractExcel() {
-        const csvContent = "data:text/csv;charset=utf-8,\uFEFF"
-            + "MaHopDong,Phong,CuDanDaiDien,SoDienThoai,ThoiHanThue,GiaThue,TienCoc,TrangThai\n"
-            + "HD-2026-0305,P.305,Ho Ngoc Bao,0901234567,12 thang,3500000,7000000,Dang hieu luc\n"
-            + "HD-2026-0301,P.301,Tran Van Nam,0912345678,12 thang,3500000,7000000,Dang hieu luc\n"
-            + "HD-2026-0201,P.201,Nguyen Duong Bao,0902234567,12 thang,3800000,7600000,Dang hieu luc\n"
-            + "HD-2026-0401,P.401,Tran Hoang Gia Bao,0903234567,12 thang,5000000,10000000,Dang hieu luc\n";
-
-        const encodedUri = encodeURI(csvContent);
+        if (!loadedContracts || loadedContracts.length === 0) {
+            showContractAlert('Chưa có hợp đồng thực tế để xuất.', true);
+            return;
+        }
+        const lines = ["MaHopDong,Phong,CuDanDaiDien,SoDienThoai,NgayBatDau,NgayKetThuc,GiaThue,TienCoc,TrangThai"];
+        loadedContracts.forEach(c => {
+            lines.push(`"${c.soHopDong}","${c.kyHieuPhong}","${c.residentName}","${c.residentPhone || ''}","${c.ngayBatDau}","${c.ngayKetThuc}",${c.tienThueHangThang || 0},${c.tienDatCoc || 0},"${c.trangThai}"`);
+        });
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "DanhSach_HopDong_SmartStay_2026.csv");
+        link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8,\uFEFF" + lines.join("\n")));
+        link.setAttribute("download", "DanhSach_HopDong_SmartStay.csv");
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        showContractAlert('Đã xuất toàn bộ danh sách hợp đồng lưu trú ra file Excel (.CSV) thành công!');
+        showContractAlert(`Đã xuất ${loadedContracts.length} hợp đồng từ Supabase PostgreSQL ra CSV!`, false);
     }
 
-    function showContractAlert(msg) {
-        const alertBox = document.getElementById('contractAlert');
-        document.getElementById('contractAlertText').innerText = msg;
-        alertBox.classList.remove('d-none');
-        alertBox.classList.add('show');
-        setTimeout(() => {
-            alertBox.classList.remove('show');
-            alertBox.classList.add('d-none');
-        }, 5000);
-    }
+    document.addEventListener('DOMContentLoaded', function () {
+        const startInput = document.getElementById('ncStartDate');
+        if (startInput && !startInput.value) {
+            startInput.value = new Date().toISOString().split('T')[0];
+        }
+        const batchDate = document.querySelector('#residentExcelTbody input[type="date"]');
+        if (batchDate && !batchDate.value) {
+            batchDate.value = new Date().toISOString().split('T')[0];
+        }
+        loadContractsFromApi();
+    });
 </script>

@@ -1126,7 +1126,7 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                           imageUrls: const [
                             'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
                           ],
-                          videoTourUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+                          videoTourUrl: null,
                         );
                     Navigator.pop(dialogCtx);
                     showSmartStayToast(

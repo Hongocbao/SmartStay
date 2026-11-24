@@ -23,13 +23,13 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
     final invoices = admin.allInvoices;
 
     final pendingReview = invoices.where((i) => i.status == 'Chờ đối soát').toList();
-    final uncollected = invoices.where((i) => i.status == 'Chờ thanh toán' || i.status == 'Thanh toán một phần').toList();
+    final uncollected = invoices.where((i) => i.status == 'Chưa thanh toán' || i.status == 'Chờ thanh toán' || i.status == 'Thanh toán một phần').toList();
     final collected = invoices.where((i) => i.status == 'Đã thanh toán').toList();
 
     final filteredInvoices = invoices.where((inv) {
       if (_selectedFilter == 'Tất cả') return true;
       if (_selectedFilter == 'Chưa đóng') {
-        return inv.status == 'Chờ thanh toán' || inv.status == 'Thanh toán một phần';
+        return inv.status == 'Chưa thanh toán' || inv.status == 'Chờ thanh toán' || inv.status == 'Thanh toán một phần';
       }
       return inv.status == _selectedFilter;
     }).toList();
@@ -169,10 +169,15 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                           : () async {
                               final count = await admin.generateBatchInvoices();
                               if (context.mounted) {
+                                final ok = count >= 0;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('Đã hoàn tất tính toán và phát hành hóa đơn theo bậc thang cho $count phòng đang ở!'),
-                                    backgroundColor: const Color(0xFF10B981),
+                                    content: Text(
+                                      ok
+                                          ? 'Đã hoàn tất tính toán và phát hành hóa đơn theo bậc thang cho $count phòng đang ở!'
+                                          : (admin.lastError ?? 'Không thể phát hành hóa đơn hàng loạt.'),
+                                    ),
+                                    backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFDC2626),
                                   ),
                                 );
                               }
@@ -557,14 +562,20 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
-              onPressed: () {
+              onPressed: () async {
                 final approved = double.tryParse(amountCtrl.text) ?? claimedAmount;
-                admin.approveInvoicePayment(inv.invoiceId, approvedAmount: approved);
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                final ok = await admin.approveInvoicePayment(inv.invoiceId, approvedAmount: approved);
+                if (!mounted) return;
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Đã phê duyệt đối soát ${Formatters.formatCurrency(approved)} cho phòng ${inv.roomCode}!'),
-                    backgroundColor: const Color(0xFF10B981),
+                    content: Text(
+                      ok
+                          ? 'Đã phê duyệt đối soát ${Formatters.formatCurrency(approved)} cho phòng ${inv.roomCode}!'
+                          : (admin.lastError ?? 'Không thể duyệt biên lai.'),
+                    ),
+                    backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFDC2626),
                   ),
                 );
               },
@@ -600,13 +611,19 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-              onPressed: () {
-                admin.rejectInvoicePayment(inv.invoiceId, reasonCtrl.text);
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(ctx);
                 onDone();
-                ScaffoldMessenger.of(context).showSnackBar(
+                final ok = await admin.rejectInvoicePayment(inv.invoiceId, reasonCtrl.text);
+                if (!mounted) return;
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Đã từ chối biên lai của ${inv.roomCode}. Hóa đơn đã được mở lại.'),
+                    content: Text(
+                      ok
+                          ? 'Đã từ chối biên lai của ${inv.roomCode}. Hóa đơn đã được mở lại.'
+                          : (admin.lastError ?? 'Không thể từ chối biên lai.'),
+                    ),
                     backgroundColor: const Color(0xFFEF4444),
                   ),
                 );
@@ -642,12 +659,25 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 final amt = double.tryParse(amountCtrl.text) ?? inv.remainingAmount;
-                admin.approveInvoicePayment(inv.invoiceId, approvedAmount: amt, note: 'Thu tiền mặt tại văn phòng');
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Đã ghi nhận thanh toán ${Formatters.formatCurrency(amt)}!')),
+                final ok = await admin.approveInvoicePayment(
+                  inv.invoiceId,
+                  approvedAmount: amt,
+                  note: 'Thu tiền mặt tại văn phòng',
+                );
+                if (!mounted) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Đã ghi nhận thanh toán ${Formatters.formatCurrency(amt)}!'
+                          : (admin.lastError ?? 'Không thể xác nhận thanh toán.'),
+                    ),
+                    backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFDC2626),
+                  ),
                 );
               },
               child: const Text('Xác nhận thu'),

@@ -101,7 +101,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       'Dùng được 4 tháng, chạy êm ru, có remote điều khiển. Pass lại do phòng đã có máy lạnh.',
       'https://images.unsplash.com/photo-1585338107529-13afc5f02586?auto=format&fit=crop&w=600&q=80',
       id: 'MKT-001',
-      videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+      videoUrl: null,
       rating: 5.0,
       reviews: [
         const _MarketReview(
@@ -146,7 +146,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       'Đun sôi siêu nhanh trong 3 phút, tự ngắt điện an toàn khi sôi, còn nguyên hộp.',
       'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=600&q=80',
       id: 'MKT-003',
-      videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
+      videoUrl: null,
       rating: 4.8,
       reviews: const [],
     ),
@@ -192,13 +192,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 4,
+      length: 2,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 3),
+      initialIndex: widget.initialTab.clamp(0, 1),
     );
     _pullResidentMeterFromCloud();
     _residentMeterSyncTimer = Timer.periodic(
-      const Duration(seconds: 8),
+      const Duration(seconds: 30),
       (_) => _pullResidentMeterFromCloud(),
     );
   }
@@ -289,9 +289,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           final desc = (raw['moTa'] ?? raw['MoTa'] ?? '').toString();
           final imgUrl = (raw['hinhAnhUrl'] ?? raw['HinhAnhUrl'] ?? '').toString();
           final rawVidUrl = (raw['videoUrl'] ?? raw['VideoUrl'] ?? '').toString().trim();
-          final vidUrl = (rawVidUrl.startsWith('demo://') ||
-                  rawVidUrl.contains('interactive-examples.mdn.mozilla.net/media/cc0-videos/flower'))
-              ? 'https://www.w3schools.com/html/mov_bbb.mp4'
+          final vidUrl = (rawVidUrl.isEmpty ||
+                  rawVidUrl.startsWith('demo://') ||
+                  rawVidUrl.contains('interactive-examples.mdn.mozilla.net/media/cc0-videos/flower') ||
+                  rawVidUrl.contains('w3schools.com/html/mov_bbb.mp4'))
+              ? null
               : rawVidUrl;
           final trangThai = (raw['trangThai'] ?? raw['TrangThai'] ?? 'Đang bán').toString();
           final rating = (raw['soSaoTrungBinh'] ?? raw['SoSaoTrungBinh'] ?? 5.0) as num;
@@ -333,7 +335,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             desc,
             imgUrl.isNotEmpty ? imgUrl : _listings.first.imageUrl,
             id: maTin.isNotEmpty ? maTin : null,
-            videoUrl: vidUrl.isNotEmpty ? vidUrl : null,
+            videoUrl: vidUrl,
             rating: rating.toDouble(),
             reviews: parsedReviews,
           );
@@ -394,7 +396,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   @override
   void didUpdateWidget(covariant ResidentServicesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final target = widget.initialTab.clamp(0, 3);
+    final target = widget.initialTab.clamp(0, 1);
     if (_tabController.index != target) {
       _tabController.animateTo(target);
     }
@@ -435,7 +437,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text(
-          'Hệ Sinh Thái Tiện Ích Đột Phá Cư Dân - SmartStay',
+          'Tiện Ích Cư Dân Thông Minh - SmartStay',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
         ),
         backgroundColor: Colors.white,
@@ -449,9 +451,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: const [
             Tab(icon: Icon(Icons.pie_chart_rounded, size: 18), text: 'Chia Tiền Phòng Ở Ghép'),
-            Tab(icon: Icon(Icons.qr_code_2_rounded, size: 18), text: 'Vé Khách Vãng Lai (IoT)'),
             Tab(icon: Icon(Icons.camera_alt_rounded, size: 18), text: 'AI Quét Công Tơ Điện Nước'),
-            Tab(icon: Icon(Icons.recycling_rounded, size: 18), text: 'Chợ Đồ Cũ Sinh Viên'),
           ],
         ),
       ),
@@ -459,9 +459,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         controller: _tabController,
         children: [
           _buildSplitBill(),
-          _buildGuestPasses(),
           _buildMeterReader(),
-          _buildMarketplace(),
         ],
       ),
     );
@@ -1043,6 +1041,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   // ===========================================================================
   // TAB 2: VÉ KHÁCH VÃNG LAI & KHÓA THÔNG MINH IOT (/CuDan/GuestPass)
   // ===========================================================================
+  // ignore: unused_element
   Widget _buildGuestPasses() {
     final admin = context.watch<AdminProvider>();
 
@@ -1828,7 +1827,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Colors.white,
                 ),
                 _buildPillBadge(
-                  'Gemini Vision OCR',
+                  'Gemini Vision OCR • Dự phòng Tesseract',
                   const Color(0xFFEFF6FF),
                   const Color(0xFF2563EB),
                   borderColor: const Color(0xFFBFDBFE),
@@ -3947,6 +3946,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   // ===========================================================================
   // TAB 4: CHỢ TRAO ĐỔI ĐỒ CŨ SINH VIÊN (/CuDan/ChoDoCu)
   // ===========================================================================
+  // ignore: unused_element
   Widget _buildMarketplace() {
     final visible = _listings
         .where((item) => _marketFilter == 'Tất cả' || item.category == _marketFilter)

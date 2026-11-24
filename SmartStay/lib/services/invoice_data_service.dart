@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../models/invoice_model.dart';
 import '../models/admin_models.dart';
+import '../services/api_service.dart';
 import '../services/mock_data_service.dart';
 import '../services/tiered_utility_service.dart';
 import '../services/system_config.dart';
@@ -12,12 +13,44 @@ class InvoiceDataService extends ChangeNotifier {
 
   final MockDataService _mock = MockDataService();
   final List<InvoiceModel> _invoices = [];
+  String? lastSyncError;
 
   InvoiceDataService._internal() {
     _invoices.addAll(_mock.invoices);
   }
 
   List<InvoiceModel> get allInvoices => List.unmodifiable(_invoices);
+
+  /// Đồng bộ danh sách hóa đơn thật từ Supabase PostgreSQL (/api/hoadon)
+  Future<bool> syncFromBackend({String? status}) async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) {
+      return false;
+    }
+
+    lastSyncError = null;
+    final data = await ApiService().getInvoices(status: status);
+    if (data == null) {
+      lastSyncError = ApiService().lastErrorMessage ?? 'Không thể tải danh sách hóa đơn từ máy chủ.';
+      return false;
+    }
+
+    final rawList = data['invoices'];
+    if (rawList is List) {
+      final parsed = <InvoiceModel>[];
+      for (final item in rawList) {
+        if (item is Map) {
+          parsed.add(InvoiceModel.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+      _invoices
+        ..clear()
+        ..addAll(parsed);
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
 
   List<InvoiceModel> getInvoicesForRoom(String roomCode) {
     return _invoices.where((i) => i.roomCode == roomCode).toList();

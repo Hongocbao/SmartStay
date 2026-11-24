@@ -13,6 +13,7 @@ namespace SmartStay.Web.Controllers;
 /// Cổng API cho Module "Khám phá, Xem Video Tour & Đăng ký thuê phòng trực tuyến"
 /// Hỗ trợ lưu bền vững Supabase PostgreSQL (Phong, PhongMedia, PhieuDangKyPhong) + Đồng bộ Real-time (SignalR & Event Stream)
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/phong-cho-thue")]
 public class RoomDiscoveryApiController : ControllerBase
@@ -20,6 +21,7 @@ public class RoomDiscoveryApiController : ControllerBase
     private readonly SmartStayDbContext _db;
     private readonly IHubContext<SmartStayHub> _hubContext;
     private readonly IConfiguration _config;
+    private readonly ILogger<RoomDiscoveryApiController> _logger;
 
     private static volatile bool _ensuredFeaturedCol;
     private static long _eventSeq = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -27,14 +29,19 @@ public class RoomDiscoveryApiController : ControllerBase
     private static readonly ConcurrentDictionary<string, RoomListingDto> _liveListings = InitDefaultListings();
     private static readonly ConcurrentDictionary<string, RoomRegistrationDto> _liveRegistrations = new(StringComparer.OrdinalIgnoreCase);
 
-    public RoomDiscoveryApiController(SmartStayDbContext db, IHubContext<SmartStayHub> hubContext, IConfiguration config)
+    public RoomDiscoveryApiController(
+        SmartStayDbContext db,
+        IHubContext<SmartStayHub> hubContext,
+        IConfiguration config,
+        ILogger<RoomDiscoveryApiController> logger)
     {
         _db = db;
         _hubContext = hubContext;
         _config = config;
+        _logger = logger;
     }
 
-    private static async Task EnsureFeaturedColumnAsync(IDbConnection conn)
+    private async Task EnsureFeaturedColumnAsync(IDbConnection conn)
     {
         if (_ensuredFeaturedCol) return;
         try
@@ -47,7 +54,10 @@ public class RoomDiscoveryApiController : ControllerBase
                 cmd.ExecuteNonQuery();
             _ensuredFeaturedCol = true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "EnsureFeaturedColumnAsync could not alter Phong table.");
+        }
     }
 
     private static void AddParam(IDbCommand cmd, string name, object? value)
@@ -94,7 +104,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     "https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80",
                     "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80"
                 },
-                VideoTourUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+                VideoTourUrl = null,
                 CapNhatLuc = DateTime.UtcNow.AddHours(-3)
             },
             new RoomListingDto
@@ -109,7 +119,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80",
                     "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80"
                 },
-                VideoTourUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+                VideoTourUrl = null,
                 CapNhatLuc = DateTime.UtcNow.AddHours(-2)
             },
             new RoomListingDto
@@ -124,7 +134,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80",
                     "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80"
                 },
-                VideoTourUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+                VideoTourUrl = null,
                 CapNhatLuc = DateTime.UtcNow.AddHours(-1)
             },
             new RoomListingDto
@@ -139,7 +149,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80",
                     "https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80"
                 },
-                VideoTourUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+                VideoTourUrl = null,
                 CapNhatLuc = DateTime.UtcNow.AddMinutes(-45)
             },
             new RoomListingDto
@@ -154,7 +164,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=900&q=80",
                     "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80"
                 },
-                VideoTourUrl = "https://www.w3schools.com/html/mov_bbb.mp4",
+                VideoTourUrl = null,
                 CapNhatLuc = DateTime.UtcNow.AddMinutes(-20)
             }
         };
@@ -184,14 +194,14 @@ public class RoomDiscoveryApiController : ControllerBase
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
         var s = raw.Trim();
         if (s.StartsWith("demo://", StringComparison.OrdinalIgnoreCase) ||
-            s.Contains("interactive-examples.mdn.mozilla.net/media/cc0-videos/flower", StringComparison.OrdinalIgnoreCase))
+            s.Contains("interactive-examples.mdn.mozilla.net/media/cc0-videos/flower", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("w3schools.com/html/mov_bbb.mp4", StringComparison.OrdinalIgnoreCase))
         {
-            return "https://www.w3schools.com/html/mov_bbb.mp4";
+            return string.Empty;
         }
         return s;
     }
 
-    [AllowAnonymous]
     [HttpGet("danh-sach")]
     public async Task<IActionResult> LayDanhSachPhongChoThue([FromQuery] long sinceEventSeq = 0)
     {
@@ -272,7 +282,7 @@ public class RoomDiscoveryApiController : ControllerBase
                                 : new List<string> { "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80" });
                         var videoUrl = hasMedia && !string.IsNullOrWhiteSpace(mediaBucket.Video)
                             ? mediaBucket.Video
-                            : (merged.TryGetValue(code, out var fbVid) ? fbVid.VideoTourUrl : "https://www.w3schools.com/html/mov_bbb.mp4");
+                            : (merged.TryGetValue(code, out var fbVid) ? fbVid.VideoTourUrl : null);
 
                         merged[code] = new RoomListingDto
                         {
@@ -300,9 +310,10 @@ public class RoomDiscoveryApiController : ControllerBase
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Fallback sang bộ đệm live nếu bảng mới đang chạy migration
+            _logger.LogError(ex, "Failed to query room discovery listings from Supabase PostgreSQL.");
+            return StatusCode(503, new { success = false, message = "Không thể tải danh sách phòng từ cơ sở dữ liệu." });
         }
 
         var events = _recentEvents
@@ -322,7 +333,7 @@ public class RoomDiscoveryApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("cap-nhat-phong")]
     public async Task<IActionResult> CapNhatPhongVaMedia([FromBody] UpdateRoomDiscoveryDto req)
     {
@@ -481,7 +492,11 @@ public class RoomDiscoveryApiController : ControllerBase
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist room listing/media update for {RoomCode}.", code);
+            return StatusCode(500, new { success = false, message = "Không thể lưu thông tin & media phòng xuống cơ sở dữ liệu." });
+        }
 
         var saved = new RoomListingDto
         {
@@ -532,12 +547,15 @@ public class RoomDiscoveryApiController : ControllerBase
                 Status = effectiveStatus
             });
         }
-        catch { }
+        catch (Exception hubEx)
+        {
+            _logger.LogWarning(hubEx, "SignalR broadcast failed for RoomListingUpdated {RoomCode}.", code);
+        }
 
         return Ok(new { success = true, item = saved, realtimeEvent = evt });
     }
 
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("chuyen-trang-thai-nhanh")]
     public async Task<IActionResult> ChuyenTrangThaiNhanh([FromBody] QuickToggleRoomListingDto req)
     {
@@ -578,7 +596,11 @@ public class RoomDiscoveryApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update quick toggle state for room {RoomCode}.", code);
+            return StatusCode(500, new { success = false, message = "Không thể cập nhật trạng thái cho thuê xuống CSDL." });
+        }
 
         if (existing != null)
         {
@@ -635,32 +657,46 @@ public class RoomDiscoveryApiController : ControllerBase
                 });
             }
         }
-        catch { }
+        catch (Exception hubEx)
+        {
+            _logger.LogWarning(hubEx, "SignalR broadcast failed during ChuyenTrangThaiNhanh for {RoomCode}.", code);
+        }
 
         return Ok(new { success = true, item = updatedItem, realtimeEvent = evt });
     }
 
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("upload-media-file")]
-    [RequestSizeLimit(104_857_600)]
+    [RequestSizeLimit(20_971_520)]
     public async Task<IActionResult> UploadMediaFileFromForm([FromForm] IFormFile? file, [FromForm] string? folder = "room-tours")
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { success = false, message = "Vui lòng chọn tệp ảnh hoặc video hợp lệ." });
 
-        await using var ms = new MemoryStream();
-        await file.CopyToAsync(ms);
-        var bytes = ms.ToArray();
-        var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+        if (file.Length > SyncApiController.MaxMediaUploadBytes)
+            return StatusCode(413, new { success = false, message = "Dung lượng tệp vượt quá giới hạn tối đa 20MB." });
 
-        var (publicUrl, storage, _) = await SyncApiController.PersistAndUploadMediaAsync(
-            _db,
-            _config,
-            Request,
-            bytes,
+        var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+        await using var stream = file.OpenReadStream();
+        var (ok, publicUrl, storage, errorMessage) = await SyncApiController.UploadStreamToSupabaseStorageAsync(
+            stream,
             file.FileName,
             contentType,
-            folder ?? "room-tours");
+            folder ?? "room-tours",
+            _config,
+            _logger,
+            file.Length);
+
+        if (!ok)
+        {
+            var code = storage == "payload-too-large" ? 413 : 502;
+            return StatusCode(code, new
+            {
+                success = false,
+                storage,
+                message = errorMessage ?? "Không thể tải tệp lên Supabase Storage."
+            });
+        }
 
         return Ok(new
         {
@@ -672,7 +708,6 @@ public class RoomDiscoveryApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpPost("{kyHieuPhong}/tang-luot-xem")]
     public async Task<IActionResult> TangLuotXemPhong(string kyHieuPhong)
     {
@@ -695,11 +730,13 @@ public class RoomDiscoveryApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to increment LuotXem counter for room {RoomCode}.", code);
+        }
         return Ok(new { success = true, kyHieuPhong = code });
     }
 
-    [AllowAnonymous]
     [HttpGet("dang-ky")]
     public async Task<IActionResult> LayDanhSachPhieuDangKy([FromQuery] string? trangThai = null, [FromQuery] string? soDienThoai = null)
     {
@@ -752,9 +789,34 @@ public class RoomDiscoveryApiController : ControllerBase
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to query PhieuDangKyPhong from SmartStayDB.");
+            return StatusCode(503, new { success = false, message = "Không thể tải danh sách phiếu đăng ký phòng từ CSDL." });
+        }
 
         IEnumerable<RoomRegistrationDto> query = merged.Values;
+
+        // Cư dân chỉ được xem danh sách phiếu đăng ký của chính mình
+        if (User.IsInRole("CuDan"))
+        {
+            int? residentId = null;
+            string? residentPhone = null;
+            if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) && uid > 0)
+            {
+                var cuDanInfo = await _db.CuDans.AsNoTracking()
+                    .Include(c => c.MaNguoiDungNavigation)
+                    .Where(c => c.MaNguoiDung == uid)
+                    .Select(c => new { c.MaCuDan, Phone = c.MaNguoiDungNavigation.SoDienThoai })
+                    .FirstOrDefaultAsync();
+                residentId = cuDanInfo?.MaCuDan;
+                residentPhone = cuDanInfo?.Phone;
+            }
+            query = query.Where(x =>
+                (residentId.HasValue && x.MaCuDan == residentId.Value) ||
+                (!string.IsNullOrWhiteSpace(residentPhone) && x.SoDienThoai == residentPhone));
+        }
+
         if (!string.IsNullOrWhiteSpace(trangThai))
         {
             query = query.Where(x => x.TrangThai.Equals(trangThai.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -772,7 +834,6 @@ public class RoomDiscoveryApiController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
     [HttpPost("dang-ky")]
     public async Task<IActionResult> TaoPhieuDangKyPhong([FromBody] CreateRoomRegistrationDto req)
     {
@@ -783,6 +844,15 @@ public class RoomDiscoveryApiController : ControllerBase
 
         var code = req.KyHieuPhong.Trim().ToUpperInvariant();
         if (!code.StartsWith("P.")) code = "P." + code;
+
+        int? resolvedResidentId = req.MaCuDan;
+        if (User.IsInRole("CuDan") && int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var authUid) && authUid > 0)
+        {
+            resolvedResidentId = await _db.CuDans.AsNoTracking()
+                .Where(c => c.MaNguoiDung == authUid)
+                .Select(c => (int?)c.MaCuDan)
+                .FirstOrDefaultAsync();
+        }
 
         var maPhieu = string.IsNullOrWhiteSpace(req.MaPhieu)
             ? $"DKP-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
@@ -828,7 +898,7 @@ public class RoomDiscoveryApiController : ControllerBase
                 AddParam(cmd, "@p0", maPhieu);
                 AddParam(cmd, "@p1", resolvedRoomId);
                 AddParam(cmd, "@p2", code);
-                AddParam(cmd, "@p3", req.MaCuDan);
+                AddParam(cmd, "@p3", resolvedResidentId);
                 AddParam(cmd, "@p4", loai);
                 AddParam(cmd, "@p5", req.HoTen.Trim());
                 AddParam(cmd, "@p6", req.SoDienThoai.Trim());
@@ -838,14 +908,18 @@ public class RoomDiscoveryApiController : ControllerBase
                 await cmd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist PhieuDangKyPhong {MaPhieu} for room {RoomCode}.", maPhieu, code);
+            return StatusCode(500, new { success = false, message = "Không thể lưu phiếu đăng ký phòng xuống cơ sở dữ liệu." });
+        }
 
         var dto = new RoomRegistrationDto
         {
             MaPhieu = maPhieu,
             MaPhong = resolvedRoomId,
             KyHieuPhong = code,
-            MaCuDan = req.MaCuDan,
+            MaCuDan = resolvedResidentId,
             LoaiYeuCau = loai,
             HoTen = req.HoTen.Trim(),
             SoDienThoai = req.SoDienThoai.Trim(),
@@ -863,12 +937,15 @@ public class RoomDiscoveryApiController : ControllerBase
         {
             await _hubContext.Clients.All.SendAsync("BookingRequestCreated", dto);
         }
-        catch { }
+        catch (Exception hubEx)
+        {
+            _logger.LogWarning(hubEx, "SignalR broadcast failed for BookingRequestCreated {MaPhieu}.", maPhieu);
+        }
 
         return Ok(new { success = true, item = dto, realtimeEvent = evt });
     }
 
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("dang-ky/{maPhieu}/xu-ly")]
     public async Task<IActionResult> XuLyPhieuDangKy(string maPhieu, [FromBody] ProcessRoomRegistrationDto req)
     {
@@ -927,7 +1004,7 @@ public class RoomDiscoveryApiController : ControllerBase
                     {
                         using var cmdHd = conn.CreateCommand();
                         cmdHd.CommandText = @"
-                            INSERT INTO ""HopDong"" (""SoHopDong"", ""MaPhong"", ""NgayBatDau"", ""NgayKetThuc"", ""TienThueThang"", ""TienCoc"", ""TrangThai"", ""NguoiTao"")
+                            INSERT INTO ""HopDong"" (""SoHopDong"", ""MaPhong"", ""NgayBatDau"", ""NgayKetThuc"", ""TienThueHangThang"", ""TienDatCoc"", ""TrangThai"", ""NguoiTao"")
                             SELECT @p0, p.""MaPhong"", CURRENT_DATE, CURRENT_DATE + INTERVAL '12 months', p.""GiaThue"", p.""GiaThue"" * 2, 'Bản nháp',
                                    COALESCE((SELECT ""MaNguoiDung"" FROM ""NguoiDung"" ORDER BY ""MaNguoiDung"" LIMIT 1), 1)
                             FROM ""Phong"" p
@@ -940,9 +1017,22 @@ public class RoomDiscoveryApiController : ControllerBase
                         if (hdObj != null && hdObj != DBNull.Value)
                         {
                             createdContractId = Convert.ToInt32(hdObj);
+                            using var cmdLink = conn.CreateCommand();
+                            cmdLink.CommandText = @"
+                                INSERT INTO ""CuDanHopDong"" (""MaHopDong"", ""MaCuDan"", ""LaDaiDien"", ""NgayChuyenVao"")
+                                SELECT @hdId, pk.""MaCuDan"", TRUE, COALESCE(pk.""NgayDuKienVaoO"", CURRENT_DATE)
+                                FROM ""PhieuDangKyPhong"" pk
+                                WHERE pk.""MaPhieu"" = @maPhieu AND pk.""MaCuDan"" IS NOT NULL
+                                ON CONFLICT DO NOTHING";
+                            AddParam(cmdLink, "@hdId", createdContractId.Value);
+                            AddParam(cmdLink, "@maPhieu", maPhieu);
+                            await cmdLink.ExecuteNonQueryAsync();
                         }
                     }
-                    catch { }
+                    catch (Exception hdEx)
+                    {
+                        _logger.LogWarning(hdEx, "Could not create draft HopDong for registration {MaPhieu}.", maPhieu);
+                    }
                 }
 
                 using var cmdUpd = conn.CreateCommand();
@@ -960,7 +1050,11 @@ public class RoomDiscoveryApiController : ControllerBase
                 await cmdUpd.ExecuteNonQueryAsync();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to process PhieuDangKyPhong {MaPhieu}.", maPhieu);
+            return StatusCode(500, new { success = false, message = "Không thể xử lý phiếu đăng ký phòng trong CSDL." });
+        }
 
         if (approve && !string.IsNullOrWhiteSpace(roomCode) && _liveListings.TryGetValue(roomCode, out var liveRoom))
         {
@@ -991,7 +1085,10 @@ public class RoomDiscoveryApiController : ControllerBase
                 UpdatedAt = evt.UpdatedAt
             });
         }
-        catch { }
+        catch (Exception hubEx)
+        {
+            _logger.LogWarning(hubEx, "SignalR broadcast failed during XuLyPhieuDangKy {MaPhieu}.", maPhieu);
+        }
 
         return Ok(new
         {

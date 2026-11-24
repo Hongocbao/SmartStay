@@ -251,5 +251,15 @@ public partial class SmartStayDbContext
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("FK_PhieuDangKyPhong_HopDong");
         });
+
+        modelBuilder.Entity<BacGium>(entity =>
+        {
+            entity.ToTable("BacGia");
+        });
+
+        modelBuilder.Entity<ThanhToan>(entity =>
+        {
+            entity.Property(e => e.TrangThai).HasMaxLength(20);
+        });
     }
 }

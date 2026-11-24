@@ -872,7 +872,7 @@
 
         return {
             success: true,
-            provider: 'SmartStay Client AI Vision (Tesseract WASM + Canvas CV)',
+            provider: 'Dự phòng Tesseract.js OCR (Client)',
             meterType: meterType,
             rawText: best.rawToken,
             reading: finalReading,
@@ -884,15 +884,19 @@
         };
     }
 
-    async function analyzeMeterImage(dataUrl, meterType, previousReading, apiBaseUrl) {
+    async function analyzeMeterImage(dataUrl, meterType, previousReading, apiBaseUrl, authToken) {
         var cleanType = String(meterType || 'electric').toLowerCase() === 'water' ? 'water' : 'electric';
         var base = String(apiBaseUrl || '').replace(/\/$/, '');
         var endpoint = base ? (base + '/ocr/read-meter') : '/api/ocr/read-meter';
+        var reqHeaders = { 'Content-Type': 'application/json' };
+        if (authToken && String(authToken).trim().length > 0) {
+            reqHeaders['Authorization'] = 'Bearer ' + String(authToken).trim();
+        }
 
         try {
             var res = await fetch(endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: reqHeaders,
                 body: JSON.stringify({
                     ImageBase64: dataUrl,
                     MeterType: cleanType,
@@ -905,7 +909,9 @@
                     return serverJson;
                 }
             }
-        } catch (_) { }
+        } catch (err) {
+            console.warn('Server OCR fallback -> Client Vision OCR:', err);
+        }
 
         return await runClientVisionOcr(dataUrl, cleanType, previousReading);
     }
