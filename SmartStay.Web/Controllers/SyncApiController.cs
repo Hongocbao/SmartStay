@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartStay.Web.Data;
 using SmartStay.Web.Hubs;
 using SmartStay.Web.Models;
+using SmartStay.Web.Services;
 
 namespace SmartStay.Web.Controllers;
 
@@ -1053,7 +1054,10 @@ public class SyncApiController : ControllerBase
         }
 
         var safeName = Regex.Replace(string.IsNullOrWhiteSpace(rawFileName) ? "media.bin" : rawFileName, @"[^a-zA-Z0-9._-]", "_");
-        var folder = string.IsNullOrWhiteSpace(rawFolder) ? "marketplace" : Regex.Replace(rawFolder, @"[^a-zA-Z0-9_-]", "");
+        var folder = string.IsNullOrWhiteSpace(rawFolder) ? "marketplace" : Regex.Replace(rawFolder, @"[^a-zA-Z0-9/_-]", "");
+        folder = string.Join('/', folder.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(segment => segment != "." && segment != ".."));
+        if (string.IsNullOrWhiteSpace(folder)) folder = "marketplace";
         var fileId = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{safeName}";
         var objectPath = $"{folder}/{fileId}";
 
@@ -1109,7 +1113,7 @@ public class SyncApiController : ControllerBase
     }
 
     [HttpPost("upload-media")]
-    [RequestSizeLimit(20_971_520)]
+    [RequestSizeLimit(28_000_000)]
     public async Task<IActionResult> UploadMediaToSupabase([FromBody] UploadMediaSyncDto req)
     {
         if (string.IsNullOrWhiteSpace(req.Base64Data))
@@ -1140,12 +1144,34 @@ public class SyncApiController : ControllerBase
             return StatusCode(413, new { success = false, message = "Dung lượng tệp vượt quá giới hạn tối đa 20MB." });
         }
 
+        var folder = req.Folder?.Trim();
+        if (string.Equals(folder, "incident-media", StringComparison.OrdinalIgnoreCase))
+        {
+            var security = HttpContext.RequestServices.GetRequiredService<IIncidentCallSecurityService>();
+            var user = await security.ResolveUserContextAsync(User, HttpContext.RequestAborted);
+            if (user == null) return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+            if (!user.IsStaff && (!user.ActiveCuDanId.HasValue || !user.ActiveRoomId.HasValue))
+                return Forbid();
+
+            var allowedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"
+            };
+            if (!allowedTypes.Contains(mimeType))
+                return BadRequest(new { success = false, message = "Chỉ chấp nhận ảnh JPEG/PNG/WebP hoặc video MP4/WebM." });
+            folder = $"incident-media/{user.UserId}";
+        }
+        else if (string.Equals(folder, "avatars", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { success = false, message = "Avatar phải dùng API hồ sơ để xác minh nội dung và gắn với tài khoản." });
+        }
+
         await using var ms = new MemoryStream(bytes, writable: false);
         var (ok, publicUrl, storage, errorMessage) = await UploadStreamToSupabaseStorageAsync(
             ms,
             req.FileName ?? "video.mp4",
             mimeType,
-            req.Folder ?? "marketplace",
+            folder ?? "marketplace",
             _config,
             _logger,
             bytes.LongLength);

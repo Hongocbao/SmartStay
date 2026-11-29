@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
 import '../services/mock_data_service.dart';
@@ -53,6 +54,26 @@ class TicketProvider extends ChangeNotifier {
         _ => 'Chờ xử lý',
       };
       if (id <= 0 || code.isEmpty) continue;
+      final rawMedia = item['mediaItems'];
+      final media = rawMedia is List
+          ? rawMedia
+                .whereType<Map>()
+                .map((entry) {
+                  final data = Map<String, dynamic>.from(entry);
+                  final type = (data['mediaType'] ?? '')
+                      .toString()
+                      .toLowerCase();
+                  return TicketImageModel(
+                    imageId: (data['mediaId'] as num?)?.toInt() ?? 0,
+                    mediaUrl: (data['url'] ?? '').toString(),
+                    imageType: type.contains('video')
+                        ? 'VideoSuCo'
+                        : 'TruocSuaChua',
+                  );
+                })
+                .where((entry) => entry.mediaUrl.isNotEmpty)
+                .toList()
+          : <TicketImageModel>[];
       synced.add(
         TicketModel(
           ticketId: id,
@@ -73,6 +94,7 @@ class TicketProvider extends ChangeNotifier {
                 (item['createdAtUtc'] ?? '').toString(),
               )?.toLocal() ??
               DateTime.now(),
+          images: media,
         ),
       );
     }
@@ -98,6 +120,12 @@ class TicketProvider extends ChangeNotifier {
     String? authorName,
     String? imageUrl,
     String? videoUrl,
+    Uint8List? imageBytes,
+    Uint8List? videoBytes,
+    String? imageFileName,
+    String? videoFileName,
+    String? imageContentType,
+    String? videoContentType,
   }) async {
     _isLoading = true;
     notifyListeners();
@@ -114,12 +142,84 @@ class TicketProvider extends ChangeNotifier {
         : priority == 'Cao'
         ? 'Urgent'
         : 'Normal';
+    var persistedImageUrl = imageUrl;
+    var persistedVideoUrl = videoUrl;
+    if (imageBytes != null && imageBytes.isNotEmpty) {
+      persistedImageUrl = await api.uploadIncidentMedia(
+        base64Data: base64Encode(imageBytes),
+        fileName: imageFileName ?? 'incident-image.jpg',
+        contentType: imageContentType ?? 'image/jpeg',
+      );
+      if (persistedImageUrl == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } else if (persistedImageUrl?.startsWith('data:') == true) {
+      final match = RegExp(
+        r'^data:([^;]+);base64,(.+)$',
+        dotAll: true,
+      ).firstMatch(persistedImageUrl!);
+      if (match == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      persistedImageUrl = await api.uploadIncidentMedia(
+        base64Data: match.group(2)!,
+        fileName: imageFileName ?? 'incident-image.jpg',
+        contentType: match.group(1)!,
+      );
+      if (persistedImageUrl == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    }
+    if (videoBytes != null && videoBytes.isNotEmpty) {
+      persistedVideoUrl = await api.uploadIncidentMedia(
+        base64Data: base64Encode(videoBytes),
+        fileName: videoFileName ?? 'incident-video.mp4',
+        contentType: videoContentType ?? 'video/mp4',
+      );
+      if (persistedVideoUrl == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } else if (persistedVideoUrl?.startsWith('data:') == true) {
+      final match = RegExp(
+        r'^data:([^;]+);base64,(.+)$',
+        dotAll: true,
+      ).firstMatch(persistedVideoUrl!);
+      if (match == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      persistedVideoUrl = await api.uploadIncidentMedia(
+        base64Data: match.group(2)!,
+        fileName: videoFileName ?? 'incident-video.mp4',
+        contentType: match.group(1)!,
+      );
+      if (persistedVideoUrl == null) {
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } else if (persistedVideoUrl != null &&
+        !persistedVideoUrl.startsWith('https://')) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
     final response = await api.createIncident(
       title: title,
       description: description,
       severity: severity,
-      imageUrl: imageUrl,
-      videoUrl: videoUrl,
+      imageUrl: persistedImageUrl,
+      videoUrl: persistedVideoUrl,
     );
     final data = response?['data'];
     if (response?['success'] != true || data is! Map) {
@@ -142,16 +242,16 @@ class TicketProvider extends ChangeNotifier {
     }
     final now = DateTime.now();
     final mediaList = <TicketImageModel>[
-      if (imageUrl != null && imageUrl.isNotEmpty)
+      if (persistedImageUrl != null && persistedImageUrl.isNotEmpty)
         TicketImageModel(
           imageId: DateTime.now().millisecondsSinceEpoch % 1000,
-          mediaUrl: imageUrl,
+          mediaUrl: persistedImageUrl,
           imageType: 'TruocSuaChua',
         ),
-      if (videoUrl != null && videoUrl.isNotEmpty)
+      if (persistedVideoUrl != null && persistedVideoUrl.isNotEmpty)
         TicketImageModel(
           imageId: (DateTime.now().millisecondsSinceEpoch % 1000) + 1,
-          mediaUrl: videoUrl,
+          mediaUrl: persistedVideoUrl,
           imageType: 'VideoSuCo',
         ),
     ];
@@ -173,15 +273,7 @@ class TicketProvider extends ChangeNotifier {
       status: 'Chờ xử lý',
       createdAt: now,
       images: mediaList,
-      comments: [
-        TicketCommentModel(
-          commentId: 1,
-          authorName: effectiveAuthor,
-          content: 'Cư dân đã gửi phiếu báo sự cố vào hệ thống.',
-          createdAt: now,
-          isFromResident: true,
-        ),
-      ],
+      comments: const [],
       activityLogs: [
         TicketActivityLogModel(
           logId: 1,
@@ -199,21 +291,57 @@ class TicketProvider extends ChangeNotifier {
     return true;
   }
 
-  Future<void> addComment(
+  Future<bool> loadComments(int ticketId) async {
+    final api = ApiService();
+    final rows = await api.getIncidentComments(ticketId);
+    if (api.lastErrorMessage != null) return false;
+    final index = _tickets.indexWhere((ticket) => ticket.ticketId == ticketId);
+    if (index < 0) return false;
+    final parsed = rows
+        .map(
+          (row) => TicketCommentModel(
+            commentId: (row['commentId'] as num?)?.toInt() ?? 0,
+            authorName: (row['authorName'] ?? '').toString(),
+            content: (row['content'] ?? '').toString(),
+            createdAt:
+                DateTime.tryParse(
+                  (row['createdAt'] ?? '').toString(),
+                )?.toLocal() ??
+                DateTime.now(),
+            isFromResident: row['isFromResident'] == true,
+          ),
+        )
+        .toList();
+    _tickets[index] = _tickets[index].copyWith(comments: parsed);
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> addComment(
     int ticketId,
     String content, {
     String? authorName,
     bool isResident = true,
   }) async {
+    final response = await ApiService().postIncidentComment(
+      ticketId,
+      content.trim(),
+    );
+    final data = response?['data'];
+    if (response?['success'] != true || data is! Map) return false;
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
       final t = _tickets[index];
       final newComment = TicketCommentModel(
-        commentId: DateTime.now().millisecondsSinceEpoch % 10000,
-        authorName: authorName ?? (isResident ? 'Cư dân' : 'Kỹ thuật viên'),
-        content: content,
-        createdAt: DateTime.now(),
-        isFromResident: isResident,
+        commentId: (data['commentId'] as num?)?.toInt() ?? 0,
+        authorName: (data['authorName'] ?? '').toString(),
+        content: (data['content'] ?? '').toString(),
+        createdAt:
+            DateTime.tryParse(
+              (data['createdAt'] ?? '').toString(),
+            )?.toLocal() ??
+            DateTime.now(),
+        isFromResident: data['isFromResident'] == true,
       );
 
       final updatedComments = List<TicketCommentModel>.from(t.comments)
@@ -221,6 +349,7 @@ class TicketProvider extends ChangeNotifier {
       _tickets[index] = t.copyWith(comments: updatedComments);
       notifyListeners();
     }
+    return true;
   }
 
   Future<void> rateTicket(int ticketId, int rating, String comment) async {

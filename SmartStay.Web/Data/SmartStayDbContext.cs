@@ -634,6 +634,7 @@ public partial class SmartStayDbContext : DbContext
             entity.Property(e => e.CanDoiMatKhau).HasDefaultValue(true);
             entity.Property(e => e.DangHoatDong).HasDefaultValue(true);
             entity.Property(e => e.HoTen).HasMaxLength(100);
+            entity.Property(e => e.AvatarUrl).HasMaxLength(500);
             entity.Property(e => e.MaBamMatKhau).HasMaxLength(256);
             entity.Property(e => e.SoDienThoai).HasMaxLength(15);
             entity.Property(e => e.TenDangNhap).HasMaxLength(50);

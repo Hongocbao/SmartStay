@@ -17,6 +17,8 @@ public partial class NguoiDung
 
     public string HoTen { get; set; } = null!;
 
+    public string? AvatarUrl { get; set; }
+
     public int MaVaiTro { get; set; }
 
     public bool DangHoatDong { get; set; }

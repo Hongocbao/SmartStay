@@ -228,6 +228,24 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Additive compatibility migration for profile avatar persistence.
+try
+{
+    using var migrationScope = app.Services.CreateScope();
+    var profileDb = migrationScope.ServiceProvider.GetRequiredService<SmartStayDbContext>();
+    var connection = profileDb.Database.GetDbConnection();
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = profileDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true
+        ? "ALTER TABLE IF EXISTS \"NguoiDung\" ADD COLUMN IF NOT EXISTS \"AvatarUrl\" VARCHAR(500);"
+        : "IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;";
+    await command.ExecuteNonQueryAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning(ex, "Could not apply additive profile avatar column migration.");
+}
+
 // Đồng bộ Schema PostgreSQL (Supabase) & RLS chạy ngầm không chặn cổng Health Check (/api/health) của Render
 _ = Task.Run(async () =>
 {

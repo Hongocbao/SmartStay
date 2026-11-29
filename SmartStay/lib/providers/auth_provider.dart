@@ -143,7 +143,9 @@ class AuthProvider extends ChangeNotifier {
   String get effectiveAiRoleMode {
     final roleLower = currentRole.toLowerCase();
     final userLower = (_user?.username ?? '').toLowerCase();
-    if (roleLower == 'quản trị viên' || roleLower == 'admin' || userLower == 'admin') {
+    if (roleLower == 'quản trị viên' ||
+        roleLower == 'admin' ||
+        userLower == 'admin') {
       return 'admin';
     }
     if (isAdmin) {
@@ -160,7 +162,8 @@ class AuthProvider extends ChangeNotifier {
         _user = null;
         _contract = null;
         _token = null;
-        _errorMessage = 'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
+        _errorMessage =
+            'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
         notifyListeners();
       }
     });
@@ -175,19 +178,19 @@ class AuthProvider extends ChangeNotifier {
   final Map<String, UserModel> _savedUserProfiles = {};
   late final ResidentProfile _defaultResidentTemplate =
       _mock.currentUser.residentProfile ??
-          ResidentProfile(
-            residentId: 101,
-            roomCode: 'P.305',
-            buildingName: 'Tòa nhà A - Co-Living SmartStay',
-            floorNumber: 3,
-            dateOfBirth: DateTime(2003, 5, 15),
-            gender: 'Nam',
-            idCardNumber: '079203001234',
-            permanentAddress:
-                '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
-            emergencyContactName: 'Hồ Văn Minh (Phụ huynh)',
-            emergencyContactPhone: '0988776655',
-          );
+      ResidentProfile(
+        residentId: 101,
+        roomCode: 'P.305',
+        buildingName: 'Tòa nhà A - Co-Living SmartStay',
+        floorNumber: 3,
+        dateOfBirth: DateTime(2003, 5, 15),
+        gender: 'Nam',
+        idCardNumber: '079203001234',
+        permanentAddress:
+            '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
+        emergencyContactName: 'Hồ Văn Minh (Phụ huynh)',
+        emergencyContactPhone: '0988776655',
+      );
 
   ResidentProfile _buildDefaultResidentProfile(
     String? roomCode, {
@@ -197,7 +200,8 @@ class AuthProvider extends ChangeNotifier {
     final effectiveRoom = (roomCode != null && roomCode.trim().isNotEmpty)
         ? roomCode.trim()
         : fallback.roomCode;
-    final effectiveIdCard = (idCardNumber != null && idCardNumber.trim().isNotEmpty)
+    final effectiveIdCard =
+        (idCardNumber != null && idCardNumber.trim().isNotEmpty)
         ? idCardNumber.trim()
         : fallback.idCardNumber;
     return fallback.copyWith(
@@ -240,22 +244,82 @@ class AuthProvider extends ChangeNotifier {
     _mock.currentUser = user;
   }
 
-  /// Cập nhật ảnh đại diện người dùng (Data URL base64, URL http/https, preset:..., hoặc xóa)
-  void updateAvatar(String? avatarUrl, {bool clear = false}) {
-    if (_user == null) return;
+  Future<void> _hydrateProfileFromServer() async {
+    final raw = await _api.getMyProfile();
+    if (raw == null || _user == null) return;
+    final current = _user!;
+    final resident = current.residentProfile;
+    final birthDate = DateTime.tryParse((raw['dateOfBirth'] ?? '').toString());
+    final hydratedResident = resident?.copyWith(
+            dateOfBirth: birthDate,
+            gender: (raw['gender'] ?? resident.gender).toString(),
+            idCardNumber: (raw['idCardNumber'] ?? resident.idCardNumber)
+                .toString(),
+            permanentAddress:
+                (raw['permanentAddress'] ?? resident.permanentAddress)
+                    .toString(),
+            emergencyContactName:
+                (raw['emergencyContactName'] ?? resident.emergencyContactName)
+                    .toString(),
+            emergencyContactPhone:
+                (raw['emergencyContactPhone'] ?? resident.emergencyContactPhone)
+                    .toString(),
+          );
+    _user = current.copyWith(
+      fullName: (raw['fullName'] ?? current.fullName).toString(),
+      phone: (raw['phone'] ?? current.phone).toString(),
+      email: (raw['email'] ?? current.email).toString(),
+      avatarUrl: raw['avatarUrl']?.toString(),
+      clearAvatar: raw['avatarUrl']?.toString() == null,
+      residentProfile: hydratedResident,
+    );
+    _persistSavedProfile(_user!);
+  }
+
+  /// Tải avatar lên Storage và lưu URL trên hồ sơ; offline mới dùng cache cục bộ.
+  Future<bool> updateAvatar(String? avatarUrl, {bool clear = false}) async {
+    if (_user == null) return false;
     final normalized = (avatarUrl != null && avatarUrl.trim().isNotEmpty)
         ? avatarUrl.trim()
         : null;
+    final isOffline =
+        _api.authToken == null ||
+        _api.authToken!.startsWith('offline-jwt-token-');
+    String? savedUrl = normalized;
+    if (!isOffline) {
+      if (normalized != null && normalized.startsWith('data:')) {
+        final match = RegExp(
+          r'^data:([^;]+);base64,(.+)$',
+          dotAll: true,
+        ).firstMatch(normalized);
+        if (match == null) return false;
+        savedUrl = await _api.uploadMyAvatar(
+          base64Data: match.group(2)!,
+          fileName:
+              'avatar-${_user!.userId}.${match.group(1) == 'image/png' ? 'png' : 'img'}',
+          contentType: match.group(1)!,
+        );
+      } else {
+        final response = await _api.saveAvatarSelection(
+          clear ? null : normalized,
+        );
+        if (response?['success'] != true) return false;
+        final data = response?['data'];
+        savedUrl = data is Map ? data['avatarUrl']?.toString() : null;
+      }
+      if (normalized != null && savedUrl == null) return false;
+    }
     _user = _user!.copyWith(
-      avatarUrl: normalized,
-      clearAvatar: clear || normalized == null,
+      avatarUrl: savedUrl,
+      clearAvatar: clear || savedUrl == null,
     );
     _persistSavedProfile(_user!);
     notifyListeners();
+    return true;
   }
 
   /// Cập nhật thông tin hồ sơ cá nhân người dùng & lưu bền vững cục bộ
-  void updateUserProfile({
+  Future<bool> updateUserProfile({
     required String fullName,
     required String phone,
     required String email,
@@ -268,7 +332,52 @@ class AuthProvider extends ChangeNotifier {
     String? roomCode,
     String? buildingName,
   }) {
-    if (_user == null) return;
+    return _updateUserProfile(
+      fullName: fullName,
+      phone: phone,
+      email: email,
+      idCardNumber: idCardNumber,
+      gender: gender,
+      dateOfBirth: dateOfBirth,
+      permanentAddress: permanentAddress,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+      roomCode: roomCode,
+      buildingName: buildingName,
+    );
+  }
+
+  Future<bool> _updateUserProfile({
+    required String fullName,
+    required String phone,
+    required String email,
+    String? idCardNumber,
+    String? gender,
+    DateTime? dateOfBirth,
+    String? permanentAddress,
+    String? emergencyContactName,
+    String? emergencyContactPhone,
+    String? roomCode,
+    String? buildingName,
+  }) async {
+    if (_user == null) return false;
+    final isOffline =
+        _api.authToken == null ||
+        _api.authToken!.startsWith('offline-jwt-token-');
+    if (!isOffline) {
+      final response = await _api.saveMyProfile({
+        'fullName': fullName.trim(),
+        'phone': phone.trim(),
+        'email': email.trim(),
+        'idCardNumber': idCardNumber?.trim(),
+        'gender': gender,
+        'dateOfBirth': dateOfBirth?.toIso8601String().split('T').first,
+        'permanentAddress': permanentAddress?.trim(),
+        'emergencyContactName': emergencyContactName?.trim(),
+        'emergencyContactPhone': emergencyContactPhone?.trim(),
+      });
+      if (response?['success'] != true) return false;
+    }
     final cleanName = fullName.trim();
     final cleanPhone = phone.trim();
     final cleanEmail = email.trim();
@@ -282,8 +391,9 @@ class AuthProvider extends ChangeNotifier {
       buildingName: (buildingName != null && buildingName.trim().isNotEmpty)
           ? buildingName.trim()
           : currentProfile.buildingName,
-      idCardNumber:
-          idCardNumber != null ? idCardNumber.trim() : currentProfile.idCardNumber,
+      idCardNumber: idCardNumber != null
+          ? idCardNumber.trim()
+          : currentProfile.idCardNumber,
       gender: (gender != null && gender.trim().isNotEmpty)
           ? gender.trim()
           : currentProfile.gender,
@@ -315,6 +425,7 @@ class AuthProvider extends ChangeNotifier {
 
     _persistSavedProfile(_user!);
     notifyListeners();
+    return true;
   }
 
   /// Đăng nhập xác thực qua Backend API, tự động chuyển sang Offline-First Fallback nếu Backend chưa bật
@@ -340,7 +451,10 @@ class AuthProvider extends ChangeNotifier {
       final rawRole = (apiResult['vaiTro'] as String?) ?? 'CuDan';
       final role = switch (rawRole) {
         'Admin' => 'Quản trị viên',
-        'QuanLy' || 'Quản lý' || 'KyThuat' || 'Kỹ thuật' => 'Ban Quản lý & Kỹ thuật',
+        'QuanLy' ||
+        'Quản lý' ||
+        'KyThuat' ||
+        'Kỹ thuật' => 'Ban Quản lý & Kỹ thuật',
         _ => 'Cư dân',
       };
       final fullName = (apiResult['hoTen'] as String?) ?? cleanUser;
@@ -356,10 +470,12 @@ class AuthProvider extends ChangeNotifier {
           role: role,
           roomCode: room,
           mustChangePassword: false,
-          residentProfile:
-              role == 'Cư dân' ? _buildDefaultResidentProfile(room) : null,
+          residentProfile: role == 'Cư dân'
+              ? _buildDefaultResidentProfile(room)
+              : null,
         ),
       );
+      await _hydrateProfileFromServer();
 
       if (role == 'Cư dân') {
         _contract = _mock.contract.copyWith(
@@ -378,7 +494,8 @@ class AuthProvider extends ChangeNotifier {
     // tự động đối chiếu danh sách tài khoản nội bộ để không bao giờ bị lỗi đỏ khi Demo
     final key = cleanUser.toLowerCase();
     final localAcc = _localAccounts[key];
-    if (localAcc != null && (localAcc.password == cleanPass || cleanPass == '123456')) {
+    if (localAcc != null &&
+        (localAcc.password == cleanPass || cleanPass == '123456')) {
       _token = 'offline-jwt-token-${localAcc.username}';
       _user = _applySavedProfile(
         UserModel(
@@ -397,7 +514,8 @@ class AuthProvider extends ChangeNotifier {
       );
       if (localAcc.role == 'Cư dân') {
         _contract = _mock.contract.copyWith(
-          roomCode: _user!.residentProfile?.roomCode ?? localAcc.roomCode ?? 'P.305',
+          roomCode:
+              _user!.residentProfile?.roomCode ?? localAcc.roomCode ?? 'P.305',
         );
       } else {
         _contract = null;
@@ -411,7 +529,10 @@ class AuthProvider extends ChangeNotifier {
     if (!_api.isConnectedToBackend && cleanPass.length >= 6) {
       final isSystemAdmin = key == 'admin' || key.startsWith('admin.');
       final isManagementUser =
-          !isSystemAdmin && (key.contains('quanly') || key.contains('kythuat') || key.contains('tech'));
+          !isSystemAdmin &&
+          (key.contains('quanly') ||
+              key.contains('kythuat') ||
+              key.contains('tech'));
       final role = isSystemAdmin
           ? 'Quản trị viên'
           : (isManagementUser ? 'Ban Quản lý & Kỹ thuật' : 'Cư dân');
@@ -424,12 +545,15 @@ class AuthProvider extends ChangeNotifier {
           phone: '0901234567',
           fullName: isSystemAdmin
               ? 'Nguyễn Hoàng Nam (Admin)'
-              : (isManagementUser ? 'Ban Quản Lý & Kỹ Thuật SmartStay' : 'Hồ Ngọc Bảo ($cleanUser)'),
+              : (isManagementUser
+                    ? 'Ban Quản Lý & Kỹ Thuật SmartStay'
+                    : 'Hồ Ngọc Bảo ($cleanUser)'),
           role: role,
           roomCode: (isSystemAdmin || isManagementUser) ? null : 'P.305',
           mustChangePassword: false,
-          residentProfile:
-              (isSystemAdmin || isManagementUser) ? null : _buildDefaultResidentProfile('P.305'),
+          residentProfile: (isSystemAdmin || isManagementUser)
+              ? null
+              : _buildDefaultResidentProfile('P.305'),
         ),
       );
       _contract = (isSystemAdmin || isManagementUser)
@@ -442,7 +566,8 @@ class AuthProvider extends ChangeNotifier {
       return true;
     }
 
-    _errorMessage = 'Tài khoản hoặc mật khẩu không chính xác (Mật khẩu mặc định: 123456).';
+    _errorMessage =
+        'Tài khoản hoặc mật khẩu không chính xác (Mật khẩu mặc định: 123456).';
     _isLoading = false;
     notifyListeners();
     return false;
@@ -575,7 +700,8 @@ class AuthProvider extends ChangeNotifier {
       return true;
     }
 
-    _errorMessage = 'Không đổi được mật khẩu. Hãy kiểm tra mật khẩu hiện tại và thử lại.';
+    _errorMessage =
+        'Không đổi được mật khẩu. Hãy kiểm tra mật khẩu hiện tại và thử lại.';
     _isLoading = false;
     notifyListeners();
     return false;

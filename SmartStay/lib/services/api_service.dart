@@ -478,6 +478,69 @@ class ApiService {
     if (videoUrl != null && videoUrl.startsWith('http')) 'videoUrl': videoUrl,
   });
 
+  Future<String?> uploadIncidentMedia({
+    required String base64Data,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final response = await _post('/sync/upload-media', {
+      'base64Data': base64Data,
+      'fileName': fileName,
+      'contentType': contentType,
+      'folder': 'incident-media',
+    }, timeout: const Duration(seconds: 45));
+    final url = response?['publicUrl']?.toString();
+    return response?['success'] == true &&
+            url != null &&
+            url.startsWith('https://')
+        ? url
+        : null;
+  }
+
+  Future<List<Map<String, dynamic>>> getIncidentComments(int incidentId) async {
+    final response = await _get('/incidents/$incidentId/comments');
+    final data = response is Map ? response['data'] : null;
+    return data is List
+        ? data
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+        : const [];
+  }
+
+  Future<Map<String, dynamic>?> postIncidentComment(
+    int incidentId,
+    String content,
+  ) => _post('/incidents/$incidentId/comments', {'content': content});
+
+  Future<Map<String, dynamic>?> getMyProfile() async {
+    final response = await _get('/profile/me');
+    return response is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>?
+        : null;
+  }
+
+  Future<Map<String, dynamic>?> saveMyProfile(Map<String, dynamic> profile) =>
+      _put('/profile/me', profile);
+
+  Future<Map<String, dynamic>?> saveAvatarSelection(String? avatarUrl) =>
+      _put('/profile/me/avatar', {'avatarUrl': avatarUrl});
+
+  Future<String?> uploadMyAvatar({
+    required String base64Data,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final response = await _post('/profile/me/avatar', {
+      'base64Data': base64Data,
+      'fileName': fileName,
+      'contentType': contentType,
+    }, timeout: const Duration(seconds: 45));
+    final data = response?['data'];
+    final url = data is Map ? data['avatarUrl']?.toString() : null;
+    return response?['success'] == true ? url : null;
+  }
+
   Future<List<Map<String, dynamic>>> getIncidents() async {
     final response = await _get('/incidents');
     final data = response is Map ? response['data'] : null;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_transport.dart';
+import '../../services/api_service.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 
@@ -95,8 +96,10 @@ class UserAvatarWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fullName = _safeField(user?.fullName, 'Hồ Ngọc Bảo');
-    final computedInitial =
-        fullName.split(RegExp(r'\s+')).last[0].toUpperCase();
+    final computedInitial = fullName
+        .split(RegExp(r'\s+'))
+        .last[0]
+        .toUpperCase();
     final letter = (fallbackText != null && fallbackText!.isNotEmpty)
         ? fallbackText!
         : computedInitial;
@@ -133,11 +136,7 @@ class UserAvatarWidget extends StatelessWidget {
           ),
         ),
         alignment: Alignment.center,
-        child: Icon(
-          preset.icon,
-          size: radius * 1.05,
-          color: Colors.white,
-        ),
+        child: Icon(preset.icon, size: radius * 1.05, color: Colors.white),
       );
     }
 
@@ -221,16 +220,22 @@ class ProfileScreen extends StatelessWidget {
     final gender = _safeField(profile?.gender, 'Nam');
     final dob = profile?.dateOfBirth ?? DateTime(2003, 5, 15);
     final roomCode = _safeField(profile?.roomCode ?? user?.roomCode, 'P.305');
-    final buildingName =
-        _safeField(profile?.buildingName, 'Tòa nhà A - Co-Living SmartStay');
+    final buildingName = _safeField(
+      profile?.buildingName,
+      'Tòa nhà A - Co-Living SmartStay',
+    );
     final permanentAddress = _safeField(
       profile?.permanentAddress,
       '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
     );
-    final emergencyName =
-        _safeField(profile?.emergencyContactName, 'Hồ Văn Minh (Phụ huynh)');
-    final emergencyPhone =
-        _safeField(profile?.emergencyContactPhone, '0988776655');
+    final emergencyName = _safeField(
+      profile?.emergencyContactName,
+      'Hồ Văn Minh (Phụ huynh)',
+    );
+    final emergencyPhone = _safeField(
+      profile?.emergencyContactPhone,
+      '0988776655',
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -322,7 +327,10 @@ class ProfileScreen extends StatelessWidget {
                         children: [
                           OutlinedButton.icon(
                             onPressed: () => _openAvatarPicker(context, user),
-                            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                            icon: const Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 18,
+                            ),
                             label: const Text('Đổi ảnh đại diện'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF1E293B),
@@ -363,16 +371,8 @@ class ProfileScreen extends StatelessWidget {
                         'Số điện thoại',
                         phone,
                       ),
-                      _buildProfileRow(
-                        Icons.email_outlined,
-                        'Email',
-                        email,
-                      ),
-                      _buildProfileRow(
-                        Icons.badge_outlined,
-                        'Số CCCD',
-                        idCard,
-                      ),
+                      _buildProfileRow(Icons.email_outlined, 'Email', email),
+                      _buildProfileRow(Icons.badge_outlined, 'Số CCCD', idCard),
                       _buildProfileRow(
                         Icons.cake_outlined,
                         'Giới tính & Ngày sinh',
@@ -442,8 +442,9 @@ class ProfileScreen extends StatelessWidget {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF16A34A)
-                                    .withValues(alpha: 0.12),
+                                color: const Color(
+                                  0xFF16A34A,
+                                ).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -517,7 +518,10 @@ class ProfileScreen extends StatelessWidget {
                         const SizedBox(height: 6),
                         const Text(
                           'Kiểm kê bàn giao khi nhận phòng (Check-in):',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                         const Divider(height: 20),
                         ...contract.assets.map((a) {
@@ -534,7 +538,8 @@ class ProfileScreen extends StatelessWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         '${a.assetName} (SL: ${a.quantity})',
@@ -680,7 +685,8 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
     _selectedAvatarUrl = widget.user?.avatarUrl;
     final initialUrl = _selectedAvatarUrl;
     _urlController = TextEditingController(
-      text: (initialUrl != null &&
+      text:
+          (initialUrl != null &&
               (initialUrl.startsWith('http://') ||
                   initialUrl.startsWith('https://')))
           ? initialUrl
@@ -728,10 +734,22 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
     });
   }
 
-  void _saveAndClose() {
+  Future<void> _saveAndClose() async {
     final auth = context.read<AuthProvider>();
     final chosen = _selectedAvatarUrl;
-    auth.updateAvatar(chosen, clear: chosen == null);
+    final saved = await auth.updateAvatar(chosen, clear: chosen == null);
+    if (!mounted) return;
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiService().lastErrorMessage ??
+                'Không thể lưu ảnh đại diện. Vui lòng thử lại.',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1109,19 +1127,31 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    context.read<AuthProvider>().updateUserProfile(
-          fullName: _fullNameCtrl.text,
-          phone: _phoneCtrl.text,
-          email: _emailCtrl.text,
-          idCardNumber: _idCardCtrl.text,
-          gender: _gender,
-          dateOfBirth: _dateOfBirth,
-          permanentAddress: _addressCtrl.text,
-          emergencyContactName: _emergencyNameCtrl.text,
-          emergencyContactPhone: _emergencyPhoneCtrl.text,
-        );
+    final saved = await context.read<AuthProvider>().updateUserProfile(
+      fullName: _fullNameCtrl.text,
+      phone: _phoneCtrl.text,
+      email: _emailCtrl.text,
+      idCardNumber: _idCardCtrl.text,
+      gender: _gender,
+      dateOfBirth: _dateOfBirth,
+      permanentAddress: _addressCtrl.text,
+      emergencyContactName: _emergencyNameCtrl.text,
+      emergencyContactPhone: _emergencyPhoneCtrl.text,
+    );
+    if (!mounted) return;
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiService().lastErrorMessage ??
+                'Không thể lưu hồ sơ. Vui lòng thử lại.',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -1192,8 +1222,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                     children: [
                       TextFormField(
                         controller: _fullNameCtrl,
-                        decoration:
-                            _inputDecoration('Họ và tên *', Icons.person_outline),
+                        decoration: _inputDecoration(
+                          'Họ và tên *',
+                          Icons.person_outline,
+                        ),
                         validator: (v) => (v == null || v.trim().isEmpty)
                             ? 'Vui lòng nhập họ và tên'
                             : null,
@@ -1214,8 +1246,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                       TextFormField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
-                        decoration:
-                            _inputDecoration('Email *', Icons.email_outlined),
+                        decoration: _inputDecoration(
+                          'Email *',
+                          Icons.email_outlined,
+                        ),
                         validator: (v) {
                           final clean = v?.trim() ?? '';
                           if (clean.isEmpty || !clean.contains('@')) {
@@ -1243,7 +1277,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                               Icons.wc_outlined,
                             ),
                             items: const [
-                              DropdownMenuItem(value: 'Nam', child: Text('Nam')),
+                              DropdownMenuItem(
+                                value: 'Nam',
+                                child: Text('Nam'),
+                              ),
                               DropdownMenuItem(value: 'Nữ', child: Text('Nữ')),
                               DropdownMenuItem(
                                 value: 'Khác',

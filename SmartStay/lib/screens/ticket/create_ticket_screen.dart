@@ -28,8 +28,12 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
   final _descController = TextEditingController();
   String? _pickedImageDataUrl;
   String? _pickedImageName;
+  Uint8List? _pickedImageBytes;
+  String? _pickedImageMime;
   String? _pickedVideoUrl;
   String? _pickedVideoName;
+  Uint8List? _pickedVideoBytes;
+  String? _pickedVideoMime;
   String? _aiTriageSuggestion;
 
   Uint8List? _decodeDataUrlBytes(String? dataUrl) {
@@ -311,6 +315,8 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                 setState(() {
                   _pickedImageDataUrl = picked.dataUrl;
                   _pickedImageName = picked.fileName;
+                  _pickedImageBytes = picked.bytes;
+                  _pickedImageMime = picked.mimeType;
                 });
               },
               child: const Text('Chọn từ máy / Camera'),
@@ -332,6 +338,8 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                   _pickedImageDataUrl = dataUrl;
                   _pickedImageName =
                       'Anh_su_co_${userRoom.replaceAll('.', '')}.png';
+                  _pickedImageBytes = _decodeDataUrlBytes(dataUrl);
+                  _pickedImageMime = 'image/png';
                 });
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -352,189 +360,19 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
   }
 
   Future<void> _recordLiveIncidentVideo4s() async {
-    final auth = context.read<AuthProvider>();
-    final userRoom =
-        auth.contract?.roomCode ?? auth.user?.effectiveRoomCode ?? 'P.305';
-    int elapsedTicks = 0;
-    const int totalTicks = 6; // ~2.4s ghi hình nhanh trực tiếp
-    Timer? timer;
-    bool finished = false;
-
-    void finishRecording(BuildContext dialogCtx) {
-      if (finished) return;
-      finished = true;
-      timer?.cancel();
-      if (dialogCtx.mounted) {
-        Navigator.pop(dialogCtx, true);
-      }
-    }
-
-    final recorded = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          timer ??= Timer.periodic(const Duration(milliseconds: 400), (t) {
-            if (!dialogCtx.mounted || finished) {
-              t.cancel();
-              return;
-            }
-            if (elapsedTicks + 1 >= totalTicks) {
-              finishRecording(dialogCtx);
-              return;
-            }
-            setDialogState(() => elapsedTicks += 1);
-          });
-
-          final progress = ((elapsedTicks + 1) / totalTicks).clamp(0.0, 1.0);
-          final seconds = ((elapsedTicks + 1) * 0.6).toStringAsFixed(1);
-
-          return AlertDialog(
-            title: const Row(
-              children: [
-                Icon(
-                  Icons.fiber_manual_record_rounded,
-                  color: Color(0xFFDC2626),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Đang Quay Video Hiện Trường',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  height: 150,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFFDC2626),
-                      width: 2,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFDC2626),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '● REC ${seconds}s',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            userRoom,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.videocam_rounded,
-                              color: Colors.white,
-                              size: 40,
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Đang ghi hình & thu âm sự cố...',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 6,
-                          backgroundColor: Colors.white24,
-                          color: const Color(0xFFEF4444),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Hãy hướng Camera vào thiết bị hỏng hóc, tiếng kêu hoặc điểm rò rỉ nước.',
-                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  finished = true;
-                  timer?.cancel();
-                  Navigator.pop(dialogCtx, false);
-                },
-                child: const Text('Hủy'),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDC2626),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 44),
-                ),
-                onPressed: () => finishRecording(dialogCtx),
-                icon: const Icon(Icons.stop_circle_rounded, size: 18),
-                label: const Text('Dừng & Lưu Video'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    timer?.cancel();
-
-    if (recorded != true || !mounted) return;
-    final now = DateTime.now();
+    final picked = await recordVideoFromCamera();
+    if (picked == null || !mounted) return;
     setState(() {
-      _pickedVideoUrl =
-          'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
-      _pickedVideoName =
-          'Video_hien_truong_${userRoom.replaceAll('.', '')}_${now.hour}h${now.minute}.mp4';
+      _pickedVideoUrl = picked.dataUrl;
+      _pickedVideoName = picked.fileName;
+      _pickedVideoBytes = picked.bytes;
+      _pickedVideoMime = picked.mimeType;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
-          'Đã quay xong video hiện trường & đính kèm vào phiếu sự cố!',
+          'Đã chọn video từ camera. Video sẽ được tải lên cùng phiếu sự cố.',
         ),
-        backgroundColor: Color(0xFF16A34A),
       ),
     );
   }
@@ -674,6 +512,12 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
       authorName: userName,
       imageUrl: _pickedImageDataUrl,
       videoUrl: _pickedVideoUrl,
+      imageBytes: _pickedImageBytes ?? _decodeDataUrlBytes(_pickedImageDataUrl),
+      videoBytes: _pickedVideoBytes,
+      imageFileName: _pickedImageName,
+      videoFileName: _pickedVideoName,
+      imageContentType: _pickedImageMime,
+      videoContentType: _pickedVideoMime,
     );
 
     if (!mounted) return;
@@ -935,6 +779,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                           onPressed: () => setState(() {
                             _pickedImageDataUrl = null;
                             _pickedImageName = null;
+                            _pickedImageBytes = null;
                           }),
                         ),
                       ),
@@ -1039,6 +884,8 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                       setState(() {
                         _pickedImageDataUrl = picked.dataUrl;
                         _pickedImageName = picked.fileName;
+                        _pickedImageBytes = picked.bytes;
+                        _pickedImageMime = picked.mimeType;
                       });
                     },
                     style: OutlinedButton.styleFrom(
@@ -1089,6 +936,8 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                       setState(() {
                         _pickedVideoUrl = picked.dataUrl;
                         _pickedVideoName = picked.fileName;
+                        _pickedVideoBytes = picked.bytes;
+                        _pickedVideoMime = picked.mimeType;
                       });
                     },
                     style: OutlinedButton.styleFrom(

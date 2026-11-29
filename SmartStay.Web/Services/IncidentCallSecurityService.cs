@@ -89,6 +89,24 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
     private readonly IConfiguration _config;
     private readonly ILogger<IncidentCallSecurityService> _logger;
 
+    private bool IsOwnedIncidentMediaUrl(string? rawUrl, int userId)
+    {
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var mediaUri)
+            || !string.Equals(mediaUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(mediaUri.Query)
+            || !string.IsNullOrEmpty(mediaUri.Fragment)) return false;
+
+        var configuredBase = (_config["Supabase:Url"]
+            ?? Environment.GetEnvironmentVariable("SUPABASE_URL")
+            ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
+        if (!Uri.TryCreate(configuredBase, UriKind.Absolute, out var storageUri)
+            || !string.Equals(mediaUri.Host, storageUri.Host, StringComparison.OrdinalIgnoreCase)
+            || mediaUri.Port != storageUri.Port) return false;
+
+        var requiredPath = $"/storage/v1/object/public/smartstay-media/incident-media/{userId}/";
+        return mediaUri.AbsolutePath.StartsWith(requiredPath, StringComparison.Ordinal);
+    }
+
     public IncidentCallSecurityService(
         SmartStayDbContext db,
         IHubContext<SmartStayHub> hubContext,
@@ -280,6 +298,15 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         string? ipAddress,
         CancellationToken ct = default)
     {
+        if ((!string.IsNullOrWhiteSpace(req.ImageUrl) && !IsOwnedIncidentMediaUrl(req.ImageUrl, user.UserId))
+            || (!string.IsNullOrWhiteSpace(req.VideoUrl) && !IsOwnedIncidentMediaUrl(req.VideoUrl, user.UserId)))
+        {
+            await RecordAuditAsync(user.UserId, IncidentCallAuditActions.IncidentIdorDenied,
+                "PhieuSuCo", null, null, new { reason = "IncidentMediaUrlRejected" }, ipAddress, ct);
+            return ServiceOperationResult<IncidentSummaryDto>.Fail(400, "INVALID_INCIDENT_MEDIA",
+                "Tệp đính kèm phải được tải lên kho lưu trữ sự cố bằng chính tài khoản đang đăng nhập.");
+        }
+
         var userLock = GetLock($"incident-create:{user.UserId}");
         await userLock.WaitAsync(ct);
         try

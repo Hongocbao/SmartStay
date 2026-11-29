@@ -25,6 +25,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   final _ratingCommentController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<TicketProvider>().loadComments(widget.ticket.ticketId);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _commentController.dispose();
     _ratingCommentController.dispose();
@@ -116,13 +126,25 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
   }
 
-  void _sendComment() {
+  Future<void> _sendComment() async {
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
 
     final prov = context.read<TicketProvider>();
-    prov.addComment(widget.ticket.ticketId, text);
-    _commentController.clear();
+    final success = await prov.addComment(widget.ticket.ticketId, text);
+    if (!mounted) return;
+    if (success) {
+      _commentController.clear();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiService().lastErrorMessage ??
+                'Không thể lưu tin nhắn. Vui lòng thử lại.',
+          ),
+        ),
+      );
+    }
   }
 
   void _submitRating() {
