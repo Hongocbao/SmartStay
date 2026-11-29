@@ -94,7 +94,11 @@ Future<PickedImageFile?> pickMediaFile({
       if (!completer.isCompleted) {
         final objectUrl = html.Url.createObjectUrlFromBlob(file);
         completer.complete(
-          PickedImageFile(fileName: file.name, dataUrl: objectUrl, mimeType: mime),
+          PickedImageFile(
+            fileName: file.name,
+            dataUrl: objectUrl,
+            mimeType: mime,
+          ),
         );
       }
     });
@@ -171,7 +175,9 @@ Future<PickedImageFile?> recordVideoFromCamera() async {
   try {
     final cap = _windowGlobalObj('SmartStayMediaCapture');
     if (cap != null) {
-      final promise = cap.callMethod<JSPromise<JSAny?>>('recordVideoWithOverlay'.toJS);
+      final promise = cap.callMethod<JSPromise<JSAny?>>(
+        'recordVideoWithOverlay'.toJS,
+      );
       final dartRes = (await promise.toDart)?.dartify();
       if (dartRes is Map) {
         final map = Map<String, dynamic>.from(dartRes);
@@ -224,31 +230,15 @@ JSObject? _windowGlobalObj(String propName) {
 }
 
 void rtcStartRingtone() {
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  rtc?.callMethod<JSAny?>('startRingtone'.toJS);
+  // Ringtone playback is handled by Flutter UI where an explicit user gesture exists.
 }
 
 void rtcStopRingtone() {
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  rtc?.callMethod<JSAny?>('stopRingtone'.toJS);
+  // No legacy signaling script is loaded in the secure call flow.
 }
 
 Future<bool> rtcPrepareLocalMedia(bool isVideo, String label) async {
-  final dartOk = await WebRtcCallService().prepareLocalMedia(isVideo, label);
-  if (dartOk) return true;
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  if (rtc == null) return false;
-  try {
-    final promise = rtc.callMethod<JSPromise<JSAny?>>(
-      'prepareLocalMedia'.toJS,
-      isVideo.toJS,
-      label.toJS,
-    );
-    final res = await promise.toDart;
-    return res?.dartify() == true;
-  } catch (_) {
-    return false;
-  }
+  return WebRtcCallService().prepareLocalMedia(isVideo, label);
 }
 
 Future<void> rtcStartCallerPeer(String metaJson) async {
@@ -265,20 +255,14 @@ Future<void> rtcHandleSignal(String packetJson) async {
 
 void rtcSetMic(bool enabled) {
   WebRtcCallService().setMicEnabled(enabled);
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  rtc?.callMethod<JSAny?>('setMic'.toJS, enabled.toJS);
 }
 
 void rtcSetCam(bool enabled) {
   WebRtcCallService().setCamEnabled(enabled);
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  rtc?.callMethod<JSAny?>('setCam'.toJS, enabled.toJS);
 }
 
 void rtcHangup() {
   unawaited(WebRtcCallService().hangup());
-  final rtc = _windowGlobalObj('SmartStayFlutterWebRTC');
-  rtc?.callMethod<JSAny?>('hangup'.toJS);
 }
 
 Future<Map<String, dynamic>?> analyzeMeterImageOcr({
@@ -295,22 +279,16 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
     final promise = clientOnly
         ? ocrObj.callMethodVarArgs<JSPromise<JSAny?>>(
             'runClientVisionOcr'.toJS,
-            [
-              dataUrl.toJS,
-              meterType.toJS,
-              previousReading.toJS,
-            ],
+            [dataUrl.toJS, meterType.toJS, previousReading.toJS],
           )
-        : ocrObj.callMethodVarArgs<JSPromise<JSAny?>>(
-            'analyzeMeterImage'.toJS,
-            [
-              dataUrl.toJS,
-              meterType.toJS,
-              previousReading.toJS,
-              apiBaseUrl.toJS,
-              (authToken ?? '').toJS,
-            ],
-          );
+        : ocrObj
+              .callMethodVarArgs<JSPromise<JSAny?>>('analyzeMeterImage'.toJS, [
+                dataUrl.toJS,
+                meterType.toJS,
+                previousReading.toJS,
+                apiBaseUrl.toJS,
+                (authToken ?? '').toJS,
+              ]);
     final dartRes = (await promise.toDart)?.dartify();
     if (dartRes is! Map) return null;
     final map = Map<String, dynamic>.from(dartRes);

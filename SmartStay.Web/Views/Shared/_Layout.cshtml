@@ -947,6 +947,10 @@
                                 <div id="ssCallOnlinePeersBar" class="mb-2 p-2 rounded-2 bg-light border small text-muted">
                                     <i class="bi bi-broadcast text-success me-1"></i>Đang đồng bộ danh sách trực tuyến...
                                 </div>
+                                <label class="form-label small fw-bold mb-1" for="ssCallIncidentSelect">Chọn sự cố cần trao đổi</label>
+                                <select id="ssCallIncidentSelect" class="form-select form-select-sm mb-2">
+                                    <option value="">Đang tải sự cố trong phạm vi...</option>
+                                </select>
                                 <label class="form-label small fw-bold mb-1">Chọn đối tượng liên hệ nhanh</label>
                                 <div class="d-grid gap-2 mb-2">
                                     <button type="button" class="btn btn-sm btn-outline-primary text-start ss-call-preset" data-target-role="QuanLy" data-target-name="Ban Quản Lý (Trực ca 24/7)">
@@ -1300,12 +1304,39 @@
             var historyList = document.getElementById('ssCallHistoryList');
             var countBadge = document.getElementById('ssCallCountBadge');
             var onlinePeersBar = document.getElementById('ssCallOnlinePeersBar');
+            var callIncidentSelect = document.getElementById('ssCallIncidentSelect');
 
             var incomingNameEl = document.getElementById('ssIncomingCallerName');
             var incomingRoleEl = document.getElementById('ssIncomingCallerRole');
             var incomingModeBadge = document.getElementById('ssIncomingCallModeBadge');
             var incomingAcceptBtn = document.getElementById('ssIncomingAcceptBtn');
             var incomingRejectBtn = document.getElementById('ssIncomingRejectBtn');
+
+            async function loadCallIncidents() {
+                if (!callIncidentSelect) return;
+                callIncidentSelect.replaceChildren(new Option('Đang tải sự cố...', ''));
+                try {
+                    var response = await fetch('/api/incidents', { credentials: 'same-origin' });
+                    var result = await response.json();
+                    if (!response.ok || result.success !== true || !Array.isArray(result.data))
+                        throw new Error(result.message || 'Không tải được danh sách sự cố.');
+                    var eligible = result.data.filter(function (item) {
+                        return item.status === 'Open' || item.status === 'InProgress';
+                    });
+                    callIncidentSelect.replaceChildren(new Option('Chọn sự cố...', ''));
+                    eligible.forEach(function (item) {
+                        callIncidentSelect.add(new Option(
+                            '#' + item.ticketCode + ' · ' + item.roomCode + ' · ' + item.title,
+                            String(item.incidentId)
+                        ));
+                    });
+                    if (!eligible.length) callIncidentSelect.replaceChildren(new Option('Không có sự cố đang mở trong phạm vi của bạn', ''));
+                } catch (error) {
+                    callIncidentSelect.replaceChildren(new Option(error.message || 'Không tải được sự cố', ''));
+                }
+            }
+
+            callModalEl.addEventListener('show.bs.modal', loadCallIncidents);
 
             function fmtSec(s) {
                 var m = String(Math.floor(s / 60)).padStart(2, '0');
@@ -1478,18 +1509,46 @@
                         renderOnlinePeers(peers);
                     },
                     onIncomingCall: function (pkt) {
-                        callState.pendingIncomingPacket = pkt;
-                        if (incomingNameEl) incomingNameEl.innerText = pkt.fromName || 'Cuộc gọi mới';
-                        if (incomingRoleEl) {
-                            incomingRoleEl.innerText = 'Vai trò: ' + (pkt.fromRole || 'CuDan') + (pkt.fromRoom ? (' • Phòng ' + pkt.fromRoom) : '');
-                        }
+                        if (timerText) timerText.innerText = 'Tín hiệu gọi cũ bị từ chối. Hãy gọi từ một sự cố đang mở.';
+                    },
+                    onIncomingIncidentCall: function (session) {
+                        callState.pendingIncomingPacket = session;
+                        if (incomingNameEl) incomingNameEl.innerText = session.initiatorName || 'Cuộc gọi sự cố mới';
+                        if (incomingRoleEl) incomingRoleEl.innerText = 'Sự cố #' + (session.ticketCode || session.incidentId || '');
                         if (incomingModeBadge) {
-                            var isVid = String(pkt.callMode || '').toLowerCase() !== 'thoại';
-                            incomingModeBadge.innerText = isVid ? 'Cuộc gọi Video HD đến (SignalR)' : 'Cuộc gọi Thoại đến (SignalR)';
+                            var isVid = String(session.callMode || '').toLowerCase() !== 'audio';
+                            incomingModeBadge.innerText = isVid ? 'Cuộc gọi Video HD đến' : 'Cuộc gọi Thoại đến';
                         }
-                        if (incomingModalEl) {
-                            bootstrap.Modal.getOrCreateInstance(incomingModalEl).show();
-                        }
+                        if (incomingModalEl) bootstrap.Modal.getOrCreateInstance(incomingModalEl).show();
+                    },
+                    onCallSessionAccepted: function (session) {
+                        if (!callState.active || !session || session.sessionId !== callState.callId) return;
+                        callState.ringingOutgoing = false;
+                        callState.connected = true;
+                        statusBadge.className = 'badge bg-success rounded-pill px-3 py-1 mt-1';
+                        statusBadge.innerText = 'Người nhận đã chấp nhận cuộc gọi';
+                        timerText.innerText = 'Đang thiết lập media WebRTC bảo mật...';
+                        startCallTimer();
+                    },
+                    onCallSessionRejected: function (session) {
+                        if (!callState.active || !session || session.sessionId !== callState.callId) return;
+                        callState.active = false;
+                        callState.ringingOutgoing = false;
+                        callState.connected = false;
+                        resetCallUiVisuals();
+                        statusBadge.className = 'badge bg-secondary rounded-pill px-3 py-1 mt-1';
+                        statusBadge.innerText = 'Người nhận đã từ chối';
+                        refreshCallHistory();
+                    },
+                    onCallSessionEnded: function (session) {
+                        if (!session || session.sessionId !== callState.callId) return;
+                        callState.active = false;
+                        callState.ringingOutgoing = false;
+                        callState.connected = false;
+                        resetCallUiVisuals();
+                        statusBadge.className = 'badge bg-secondary rounded-pill px-3 py-1 mt-1';
+                        statusBadge.innerText = 'Phiên gọi đã kết thúc';
+                        refreshCallHistory();
                     },
                     onCallAccepted: function (pkt) {
                         if (!callState.active) return;
@@ -1572,6 +1631,11 @@
             });
 
             async function beginCall(isVideo) {
+                var incidentId = callIncidentSelect ? Number(callIncidentSelect.value) : 0;
+                if (!incidentId) {
+                    timerText.innerText = 'Chọn một sự cố đang mở trước khi bắt đầu cuộc gọi.';
+                    return;
+                }
                 callState.active = true;
                 callState.ringingOutgoing = true;
                 callState.connected = false;
@@ -1585,7 +1649,7 @@
                 partnerLabel.innerText = callState.targetName;
                 statusBadge.className = 'badge bg-warning text-dark rounded-pill px-3 py-1 mt-1';
                 statusBadge.innerText = 'Đang đổ chuông tới ' + callState.targetRole + '...';
-                timerText.innerText = 'Đang gửi tín hiệu chuông SignalR & khởi tạo Media...';
+                timerText.innerText = 'Đang kiểm tra phạm vi và khởi tạo phiên gọi an toàn...';
                 ringEl.classList.remove('d-none');
                 ringEl.classList.add('calling');
                 micBtn.innerHTML = '<i class="bi bi-mic-fill"></i> Mic Bật';
@@ -1596,12 +1660,25 @@
                 startAudioBtn.disabled = true;
                 startVideoBtn.disabled = true;
 
-                var initRes = await rtcManager.initiateCall({
+                var initRes;
+                try {
+                    initRes = await rtcManager.initiateCall({
+                    incidentId: incidentId,
                     isVideo: callState.isVideo,
                     targetClientId: callState.targetClientId,
                     targetRole: callState.targetRole,
                     targetName: callState.targetName
-                });
+                    });
+                } catch (error) {
+                    callState.active = false;
+                    callState.ringingOutgoing = false;
+                    callState.connected = false;
+                    resetCallUiVisuals();
+                    statusBadge.className = 'badge bg-danger rounded-pill px-3 py-1 mt-1';
+                    statusBadge.innerText = 'Không thể khởi tạo cuộc gọi';
+                    timerText.innerText = error.message || 'Yêu cầu bị từ chối bởi chính sách bảo mật.';
+                    return;
+                }
                 callState.callId = initRes.callId;
 
                 if (initRes.localStream && callState.isVideo) {
@@ -1645,18 +1722,18 @@
                     }
                     if (!pkt) return;
 
-                    var isVid = String(pkt.callMode || '').toLowerCase() !== 'thoại';
+                    var isVid = String(pkt.callMode || '').toLowerCase() !== 'audio' && String(pkt.callMode || '').toLowerCase() !== 'thoại';
                     callState.active = true;
                     callState.ringingOutgoing = false;
-                    callState.connected = true;
+                    callState.connected = false;
                     callState.hasSavedCurrentCall = false;
-                    callState.callId = pkt.callId;
+                    callState.callId = pkt.sessionId || pkt.SessionId;
                     callState.isVideo = isVid;
                     callState.micOn = true;
                     callState.camOn = isVid;
-                    callState.targetClientId = pkt.fromClientId || '';
-                    callState.targetRole = pkt.fromRole || 'CuDan';
-                    callState.targetName = pkt.fromName || 'Người gọi SmartStay';
+                    callState.targetClientId = String(pkt.initiatorUserId || '');
+                    callState.targetRole = 'CuDan';
+                    callState.targetName = pkt.initiatorName || 'Người gọi SmartStay';
 
                     customTargetInput.value = callState.targetName;
                     partnerLabel.innerText = callState.targetName;
@@ -1671,7 +1748,17 @@
                     startVideoBtn.disabled = true;
 
                     bootstrap.Modal.getOrCreateInstance(callModalEl).show();
-                    var accRes = await rtcManager.acceptIncomingCall(pkt);
+                    var accRes;
+                    try {
+                        accRes = await rtcManager.acceptIncomingCall(pkt);
+                    } catch (error) {
+                        callState.active = false;
+                        resetCallUiVisuals();
+                        statusBadge.className = 'badge bg-danger rounded-pill px-3 py-1 mt-1';
+                        statusBadge.innerText = 'Không thể nhận cuộc gọi';
+                        timerText.innerText = error.message || 'Yêu cầu bị từ chối.';
+                        return;
+                    }
                     if (accRes.localStream && isVid) {
                         localVideo.srcObject = accRes.localStream;
                         localVideo.muted = true;
@@ -1679,7 +1766,6 @@
                         pipPlaceholder.classList.add('d-none');
                         localVideo.play().catch(function () { });
                     }
-                    startCallTimer();
                     refreshCallHistory();
                 });
             }
@@ -1748,7 +1834,6 @@
                     partnerLabel.innerText = targetName;
                 }
                 refreshCallHistory();
-                rtcManager.pollOnce();
                 var modal = bootstrap.Modal.getOrCreateInstance(callModalEl);
                 modal.show();
                 if (autoStartVideo === true) {

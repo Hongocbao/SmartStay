@@ -25,9 +25,10 @@ public class TokenService : ITokenService
         var secretKey = _config["Jwt:Key"];
         if (string.IsNullOrWhiteSpace(secretKey) || Encoding.UTF8.GetByteCount(secretKey) < 32)
         {
-            secretKey = Environment.GetEnvironmentVariable("JWT_KEY")
-                ?? "SmartStay_Enterprise_Default_Jwt_Signing_Key_2026_Secure!";
+            secretKey = Environment.GetEnvironmentVariable("JWT_KEY");
         }
+        if (string.IsNullOrWhiteSpace(secretKey) || Encoding.UTF8.GetByteCount(secretKey) < 32)
+            throw new InvalidOperationException("A JWT signing key of at least 32 bytes must be configured.");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 

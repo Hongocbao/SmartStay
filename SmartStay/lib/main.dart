@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'utils/provider_scope.dart';
 import 'theme/smartstay_theme.dart';
@@ -10,6 +12,10 @@ import 'providers/admin_provider.dart';
 import 'providers/room_discovery_provider.dart';
 import 'screens/main_layout.dart';
 import 'screens/auth/login_screen.dart';
+import 'services/api_service.dart';
+import 'widgets/call_center_modal.dart';
+
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,30 +29,117 @@ class SmartStayApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider<ThemeController>(create: (_) => ThemeController()),
+        ChangeNotifierProvider<ThemeController>(
+          create: (_) => ThemeController(),
+        ),
         ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider()),
-        ChangeNotifierProvider<InvoiceProvider>(create: (_) => InvoiceProvider()),
+        ChangeNotifierProvider<InvoiceProvider>(
+          create: (_) => InvoiceProvider(),
+        ),
         ChangeNotifierProvider<TicketProvider>(create: (_) => TicketProvider()),
-        ChangeNotifierProvider<CommunityProvider>(create: (_) => CommunityProvider()),
+        ChangeNotifierProvider<CommunityProvider>(
+          create: (_) => CommunityProvider(),
+        ),
         ChangeNotifierProvider<AiChatProvider>(create: (_) => AiChatProvider()),
         ChangeNotifierProvider<AdminProvider>(create: (_) => AdminProvider()),
-        ChangeNotifierProvider<RoomDiscoveryProvider>(create: (_) => RoomDiscoveryProvider()),
+        ChangeNotifierProvider<RoomDiscoveryProvider>(
+          create: (_) => RoomDiscoveryProvider(),
+        ),
       ],
       child: Builder(
         builder: (context) {
           final themeCtrl = context.watch<ThemeController>();
           return MaterialApp(
+            navigatorKey: _rootNavigatorKey,
             title: 'SmartStay - Quản Trị Hệ Sinh Thái Lưu Trú',
             debugShowCheckedModeBanner: false,
             theme: SmartStayTheme.light(),
             darkTheme: SmartStayTheme.dark(),
             themeMode: themeCtrl.mode,
             home: const AppRoot(),
+            builder: (context, child) =>
+                _IncomingCallWatcher(child: child ?? const SizedBox.shrink()),
           );
         },
       ),
     );
   }
+}
+
+class _IncomingCallWatcher extends StatefulWidget {
+  final Widget child;
+  const _IncomingCallWatcher({required this.child});
+
+  @override
+  State<_IncomingCallWatcher> createState() => _IncomingCallWatcherState();
+}
+
+class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
+  Timer? _timer;
+  bool _checking = false;
+  bool _dialogOpen = false;
+  final Set<String> _shownSessions = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _checkIncomingCalls(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkIncomingCalls());
+  }
+
+  Future<void> _checkIncomingCalls() async {
+    if (_checking || _dialogOpen || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    final user = auth.user;
+    if (!auth.isAuthenticated ||
+        user == null ||
+        ApiService().authToken == null) {
+      return;
+    }
+
+    _checking = true;
+    try {
+      final role = auth.effectiveAiRoleMode == 'admin'
+          ? 'Admin'
+          : auth.effectiveAiRoleMode == 'resident'
+          ? 'CuDan'
+          : ((auth.user?.username.toLowerCase() == 'kythuat' ||
+                    auth.currentRole.toLowerCase().contains('kỹ thuật'))
+                ? 'KyThuat'
+                : 'QuanLy');
+      final calls = await ApiService().getActiveIncidentCalls();
+      final incoming = calls.where(
+        (call) =>
+            call['status'] == 'Ringing' &&
+            (call['initiatorUserId'] as num?)?.toInt() != user.userId &&
+            (call['targetRole'] == role || role == 'Admin'),
+      );
+      if (!mounted || incoming.isEmpty) return;
+      final call = incoming.first;
+      final sessionId = (call['sessionId'] ?? '').toString();
+      if (sessionId.isEmpty || !_shownSessions.add(sessionId)) return;
+
+      final navContext = _rootNavigatorKey.currentContext;
+      if (navContext == null || !navContext.mounted) return;
+      _dialogOpen = true;
+      await showSmartStayCallModal(navContext, incomingCall: call);
+      _dialogOpen = false;
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class AppRoot extends StatelessWidget {

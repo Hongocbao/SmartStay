@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../models/ticket_model.dart';
 import '../../providers/ticket_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/api_service.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/call_center_modal.dart';
@@ -138,9 +140,126 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
   }
 
+  Future<void> _markIncidentSpam(TicketModel ticket) async {
+    final reasonController = TextEditingController(text: 'Báo cáo giả/spam');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đánh dấu sự cố là Spam'),
+        content: TextField(
+          controller: reasonController,
+          maxLength: 300,
+          decoration: const InputDecoration(labelText: 'Lý do và bằng chứng'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Đánh dấu và khóa gọi 30 phút'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final response = await ApiService().updateIncidentStatus(
+      incidentId: ticket.ticketId,
+      status: 'Spam',
+      isFalseAlarm: true,
+      reason: reasonController.text.trim(),
+      blockReporterMinutes: 30,
+    );
+    reasonController.dispose();
+    if (!mounted) return;
+    if (response?['success'] == true) {
+      context.read<TicketProvider>().applyIncidentStatus(
+        ticket.ticketId,
+        'Từ chối',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã gắn cờ Spam và khóa quyền gọi của tài khoản báo cáo trong 30 phút.',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiService().lastErrorMessage ?? 'Không thể cập nhật sự cố.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _manageReporterCallRestriction(
+    TicketModel ticket, {
+    required bool restrict,
+  }) async {
+    final reporterId = ticket.reporterUserId;
+    if (reporterId == null) return;
+    final reasonController = TextEditingController(
+      text: restrict ? 'Vi phạm quy định gọi' : 'Mở khóa theo rà soát quản lý',
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          restrict ? 'Khóa quyền gọi tài khoản báo cáo' : 'Mở khóa quyền gọi',
+        ),
+        content: TextField(
+          controller: reasonController,
+          maxLength: 300,
+          decoration: const InputDecoration(labelText: 'Lý do quản lý'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(restrict ? 'Khóa 30 phút' : 'Mở khóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final response = await ApiService().manageCallRestriction(
+      userId: reporterId,
+      restricted: restrict,
+      blockMinutes: restrict ? 30 : null,
+      reason: reasonController.text.trim(),
+    );
+    reasonController.dispose();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          response?['success'] == true
+              ? (restrict
+                    ? 'Đã khóa quyền gọi trong 30 phút.'
+                    : 'Đã mở khóa quyền gọi.')
+              : ApiService().lastErrorMessage ??
+                    'Không thể cập nhật quyền gọi.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ticketProv = context.watch<TicketProvider>();
+    final auth = context.watch<AuthProvider>();
+    final roleLower = auth.currentRole.toLowerCase();
+    final canManageCallRestrictions =
+        roleLower.contains('quản lý') ||
+        roleLower.contains('quản trị') ||
+        roleLower.contains('admin');
     // Lấy ticket mới nhất từ provider
     final currentTicket = ticketProv.tickets.firstWhere(
       (t) => t.ticketId == widget.ticket.ticketId,
@@ -156,13 +275,52 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         foregroundColor: const Color(0xFF0F172A),
         elevation: 0,
         actions: [
+          if (canManageCallRestrictions && currentTicket.reporterUserId != null)
+            PopupMenuButton<String>(
+              tooltip: 'Kiểm soát báo cáo và quyền gọi',
+              onSelected: (action) {
+                if (action == 'spam') {
+                  _markIncidentSpam(currentTicket);
+                }
+                if (action == 'block') {
+                  _manageReporterCallRestriction(currentTicket, restrict: true);
+                }
+                if (action == 'unblock') {
+                  _manageReporterCallRestriction(
+                    currentTicket,
+                    restrict: false,
+                  );
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'spam',
+                  child: Text('Đánh dấu Spam + khóa 30 phút'),
+                ),
+                if (canManageCallRestrictions) ...[
+                  const PopupMenuItem(
+                    value: 'block',
+                    child: Text('Khóa quyền gọi 30 phút'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'unblock',
+                    child: Text('Mở khóa quyền gọi'),
+                  ),
+                ],
+              ],
+              icon: const Icon(Icons.shield_rounded, color: Color(0xFFDC2626)),
+            ),
           IconButton(
             tooltip: 'Gọi Thoại / Video Kỹ Thuật & Quản Lý',
             onPressed: () => showSmartStayCallModal(
               context,
-              initialTargetRole: currentTicket.technicianName != null ? 'KyThuat' : 'QuanLy',
+              incidentId: currentTicket.ticketId,
+              initialTargetRole: currentTicket.technicianName != null
+                  ? 'KyThuat'
+                  : 'QuanLy',
               initialTargetName:
-                  currentTicket.technicianName ?? 'Ban Quản Lý (${currentTicket.ticketCode})',
+                  currentTicket.technicianName ??
+                  'Ban Quản Lý (${currentTicket.ticketCode})',
               initialVideo: true,
             ),
             icon: const Icon(Icons.videocam_rounded, color: Color(0xFF4F46E5)),
@@ -189,7 +347,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       children: [
                         const Text(
                           'Tiến độ giải quyết sự cố',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF64748B)),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                         const SizedBox(height: 14),
                         Row(
@@ -235,9 +397,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
-                                color: AppFormatters.priorityColor(currentTicket.priority).withValues(alpha: 0.12),
+                                color: AppFormatters.priorityColor(
+                                  currentTicket.priority,
+                                ).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -245,20 +412,31 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: AppFormatters.priorityColor(currentTicket.priority),
+                                  color: AppFormatters.priorityColor(
+                                    currentTicket.priority,
+                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Text(
                               'Danh mục: ${currentTicket.categoryName}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF64748B),
+                              ),
                             ),
                             const Spacer(),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
-                                color: AppFormatters.ticketStatusColor(currentTicket.status).withValues(alpha: 0.12),
+                                color: AppFormatters.ticketStatusColor(
+                                  currentTicket.status,
+                                ).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -266,7 +444,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: AppFormatters.ticketStatusColor(currentTicket.status),
+                                  color: AppFormatters.ticketStatusColor(
+                                    currentTicket.status,
+                                  ),
                                 ),
                               ),
                             ),
@@ -275,19 +455,36 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         const SizedBox(height: 12),
                         Text(
                           currentTicket.title,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           currentTicket.description,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF475569),
+                            height: 1.4,
+                          ),
                         ),
                         const Divider(height: 24),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Thời gian tạo:', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                            Text(AppFormatters.dateTime(currentTicket.createdAt), style: const TextStyle(fontSize: 12)),
+                            Text(
+                              'Thời gian tạo:',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                            Text(
+                              AppFormatters.dateTime(currentTicket.createdAt),
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ],
                         ),
                         if (currentTicket.technicianName != null) ...[
@@ -295,9 +492,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Kỹ thuật viên:', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                              Text(currentTicket.technicianName!,
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                              Text(
+                                'Kỹ thuật viên:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                              Text(
+                                currentTicket.technicianName!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -307,18 +516,32 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           child: OutlinedButton.icon(
                             onPressed: () => showSmartStayCallModal(
                               context,
-                              initialTargetRole: currentTicket.technicianName != null ? 'KyThuat' : 'QuanLy',
-                              initialTargetName: currentTicket.technicianName ?? 'Ban Quản Lý (${currentTicket.ticketCode})',
+                              incidentId: currentTicket.ticketId,
+                              initialTargetRole:
+                                  currentTicket.technicianName != null
+                                  ? 'KyThuat'
+                                  : 'QuanLy',
+                              initialTargetName:
+                                  currentTicket.technicianName ??
+                                  'Ban Quản Lý (${currentTicket.ticketCode})',
                               initialVideo: true,
                             ),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 44),
                               side: const BorderSide(color: Color(0xFF4F46E5)),
                             ),
-                            icon: const Icon(Icons.videocam_rounded, size: 18, color: Color(0xFF4F46E5)),
+                            icon: const Icon(
+                              Icons.videocam_rounded,
+                              size: 18,
+                              color: Color(0xFF4F46E5),
+                            ),
                             label: const Text(
                               'Gọi Thoại / Video KTV & Quản lý',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4F46E5)),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF4F46E5),
+                              ),
                             ),
                           ),
                         ),
@@ -341,7 +564,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         children: [
                           const Text(
                             'Ảnh & Video hiện trường đính kèm',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
                           ),
                           const SizedBox(height: 10),
                           ...currentTicket.images.map((media) {
@@ -354,13 +581,24 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     media.mediaUrl,
                                   ),
                                   style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(double.infinity, 44),
-                                    side: const BorderSide(color: Color(0xFFDC2626)),
+                                    minimumSize: const Size(
+                                      double.infinity,
+                                      44,
+                                    ),
+                                    side: const BorderSide(
+                                      color: Color(0xFFDC2626),
+                                    ),
                                   ),
-                                  icon: const Icon(Icons.play_circle_fill_rounded, color: Color(0xFFDC2626)),
+                                  icon: const Icon(
+                                    Icons.play_circle_fill_rounded,
+                                    color: Color(0xFFDC2626),
+                                  ),
                                   label: const Text(
                                     'Xem Video hiện trường đính kèm',
-                                    style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w600),
+                                    style: TextStyle(
+                                      color: Color(0xFFDC2626),
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               );
@@ -385,7 +623,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                         errorBuilder: (_, _, _) => Container(
                                           height: 70,
                                           color: const Color(0xFFF1F5F9),
-                                          child: const Center(child: Text('Ảnh sự cố đính kèm')),
+                                          child: const Center(
+                                            child: Text('Ảnh sự cố đính kèm'),
+                                          ),
                                         ),
                                       ),
                               ),
@@ -411,10 +651,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         children: [
                           const Row(
                             children: [
-                              Icon(Icons.star_rounded, color: Colors.amber, size: 22),
+                              Icon(
+                                Icons.star_rounded,
+                                color: Colors.amber,
+                                size: 22,
+                              ),
                               SizedBox(width: 6),
-                              Text('Đánh giá nghiệm thu sửa chữa',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                              Text(
+                                'Đánh giá nghiệm thu sửa chữa',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 10),
@@ -422,7 +671,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             Row(
                               children: List.generate(5, (index) {
                                 return Icon(
-                                  index < currentTicket.rating! ? Icons.star_rounded : Icons.star_border_rounded,
+                                  index < currentTicket.rating!
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
                                   color: Colors.amber,
                                   size: 24,
                                 );
@@ -430,11 +681,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             ),
                             if (currentTicket.ratingComment != null) ...[
                               const SizedBox(height: 6),
-                              Text('Nhận xét: "${currentTicket.ratingComment}"',
-                                  style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 13)),
+                              Text(
+                                'Nhận xét: "${currentTicket.ratingComment}"',
+                                style: const TextStyle(
+                                  fontStyle: FontStyle.italic,
+                                  fontSize: 13,
+                                ),
+                              ),
                             ],
                           ] else ...[
-                            const Text('Bạn thấy kết quả sửa chữa thế nào?', style: TextStyle(fontSize: 12)),
+                            const Text(
+                              'Bạn thấy kết quả sửa chữa thế nào?',
+                              style: TextStyle(fontSize: 12),
+                            ),
                             const SizedBox(height: 6),
                             Row(
                               children: List.generate(5, (index) {
@@ -443,7 +702,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(),
                                   icon: Icon(
-                                    star <= _selectedRating ? Icons.star_rounded : Icons.star_border_rounded,
+                                    star <= _selectedRating
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
                                     color: Colors.amber,
                                     size: 28,
                                   ),
@@ -457,10 +718,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             TextField(
                               controller: _ratingCommentController,
                               decoration: InputDecoration(
-                                hintText: 'Nhận xét thêm (nhanh nhẹn, sạch sẽ...)...',
+                                hintText:
+                                    'Nhận xét thêm (nhanh nhẹn, sạch sẽ...)...',
                                 filled: true,
                                 fillColor: Colors.white,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 10),
@@ -471,7 +735,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFFD97706),
                                   foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                                 child: const Text('Gửi đánh giá'),
                               ),
@@ -484,17 +750,30 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   ],
 
                   // Trao đổi tin nhắn
-                  const Text('Trao đổi với Kỹ thuật viên & Quản lý',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  const Text(
+                    'Trao đổi với Kỹ thuật viên & Quản lý',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   ...currentTicket.comments.map((c) {
                     final isMe = c.isFromResident;
                     return Align(
-                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      alignment: isMe
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.of(context).size.width * 0.78,
+                        ),
                         decoration: BoxDecoration(
                           color: isMe ? const Color(0xFF2563EB) : Colors.white,
                           borderRadius: BorderRadius.only(
@@ -503,7 +782,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             bottomLeft: Radius.circular(isMe ? 14 : 2),
                             bottomRight: Radius.circular(isMe ? 2 : 14),
                           ),
-                          border: isMe ? null : Border.all(color: const Color(0xFFE2E8F0)),
+                          border: isMe
+                              ? null
+                              : Border.all(color: const Color(0xFFE2E8F0)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,13 +794,20 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: isMe ? Colors.white70 : const Color(0xFF64748B),
+                                color: isMe
+                                    ? Colors.white70
+                                    : const Color(0xFF64748B),
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               c.content,
-                              style: TextStyle(fontSize: 13, color: isMe ? Colors.white : const Color(0xFF1E293B)),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isMe
+                                    ? Colors.white
+                                    : const Color(0xFF1E293B),
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Align(
@@ -528,7 +816,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 AppFormatters.dateTime(c.createdAt),
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: isMe ? Colors.white60 : const Color(0xFF94A3B8),
+                                  color: isMe
+                                      ? Colors.white60
+                                      : const Color(0xFF94A3B8),
                                 ),
                               ),
                             ),
@@ -559,7 +849,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         hintText: 'Nhập tin nhắn trao đổi...',
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide.none,
@@ -571,7 +864,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   CircleAvatar(
                     backgroundColor: const Color(0xFF2563EB),
                     child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                       onPressed: _sendComment,
                     ),
                   ),
@@ -584,7 +881,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
   }
 
-  Widget _buildStep({required int step, required String label, required bool isPassed, required bool isActive}) {
+  Widget _buildStep({
+    required int step,
+    required String label,
+    required bool isPassed,
+    required bool isActive,
+  }) {
     final color = isActive
         ? const Color(0xFF2563EB)
         : (isPassed ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1));
@@ -597,8 +899,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             backgroundColor: color,
             child: isPassed && !isActive
                 ? const Icon(Icons.check, size: 14, color: Colors.white)
-                : Text('$step',
-                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                : Text(
+                    '$step',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -606,7 +914,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-              color: isActive ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+              color: isActive
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF64748B),
             ),
           ),
         ],

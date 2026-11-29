@@ -13,6 +13,12 @@ public partial class SmartStayDbContext
     public virtual DbSet<NhatKyCuocGoi> NhatKyCuocGois { get; set; }
     public virtual DbSet<PhongMedia> PhongMedias { get; set; }
     public virtual DbSet<PhieuDangKyPhong> PhieuDangKyPhongs { get; set; }
+    public virtual DbSet<HoSoSuCoBaoMat> HoSoSuCoBaoMats { get; set; }
+    public virtual DbSet<PhienGoiSuCo> PhienGoiSuCos { get; set; }
+    public virtual DbSet<PhienGoiTinHieu> PhienGoiTinHieus { get; set; }
+    public virtual DbSet<NguoiDungTrongPhienGoiHoatDong> NguoiDungTrongPhienGoiHoatDongs { get; set; }
+    public virtual DbSet<GioiHanTinHieuCuocGoi> GioiHanTinHieuCuocGois { get; set; }
+    public virtual DbSet<TrangThaiHanCheCuocGoi> TrangThaiHanCheCuocGois { get; set; }
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
@@ -260,6 +266,152 @@ public partial class SmartStayDbContext
         modelBuilder.Entity<ThanhToan>(entity =>
         {
             entity.Property(e => e.TrangThai).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<HoSoSuCoBaoMat>(entity =>
+        {
+            entity.ToTable("HoSoSuCoBaoMat");
+            entity.HasKey(e => e.MaPhieuSuCo);
+            entity.Property(e => e.MaPhieuSuCo).ValueGeneratedNever();
+            entity.Property(e => e.MucDoNghiemTrong).HasMaxLength(20);
+            entity.Property(e => e.TrangThaiChuan).HasMaxLength(20);
+            entity.Property(e => e.LyDoDanhDau).HasMaxLength(300);
+
+            entity.HasOne(d => d.MaPhieuSuCoNavigation)
+                .WithOne()
+                .HasForeignKey<HoSoSuCoBaoMat>(d => d.MaPhieuSuCo)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_HoSoSuCoBaoMat_PhieuSuCo");
+
+            entity.HasOne(d => d.MaToaNhaNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaToaNha)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_HoSoSuCoBaoMat_ToaNha");
+
+            entity.HasOne(d => d.DanhDauSpamBoiNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.DanhDauSpamBoi)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_HoSoSuCoBaoMat_NguoiDanhDau");
+        });
+
+        modelBuilder.Entity<PhienGoiSuCo>(entity =>
+        {
+            entity.ToTable("PhienGoiSuCo");
+            entity.HasKey(e => e.MaPhienGoi);
+            entity.Property(e => e.MaPhienGoi).HasMaxLength(64);
+            entity.Property(e => e.VaiTroMucTieu).HasMaxLength(32);
+            entity.Property(e => e.LoaiCuocGoi).HasMaxLength(20);
+            entity.Property(e => e.ChannelToken).HasMaxLength(128);
+            entity.Property(e => e.ChannelGroupHash).HasMaxLength(64);
+            entity.Property(e => e.TrangThai).HasMaxLength(32);
+            entity.Property(e => e.LyDoKetThuc).HasMaxLength(250);
+            entity.Property(e => e.DiaChiIpKhoiTao).HasMaxLength(45);
+
+            entity.HasOne(d => d.MaPhieuSuCoNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaPhieuSuCo)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiSuCo_PhieuSuCo");
+
+            entity.HasOne(d => d.MaToaNhaNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaToaNha)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiSuCo_ToaNha");
+
+            entity.HasOne(d => d.MaPhongNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaPhong)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiSuCo_Phong");
+
+            entity.HasOne(d => d.MaNguoiKhoiTaoNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaNguoiKhoiTao)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiSuCo_NguoiKhoiTao");
+
+            entity.HasOne(d => d.MaNguoiTiepNhanNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaNguoiTiepNhan)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_PhienGoiSuCo_NguoiTiepNhan");
+        });
+
+        modelBuilder.Entity<PhienGoiTinHieu>(entity =>
+        {
+            entity.ToTable("PhienGoiTinHieu");
+            entity.HasKey(e => e.MaTinHieu);
+            entity.Property(e => e.MaTinHieu).ValueGeneratedOnAdd();
+            entity.Property(e => e.MaPhienGoi).HasMaxLength(64);
+            entity.Property(e => e.LoaiTinHieu).HasMaxLength(20);
+            entity.Property(e => e.PayloadJson).HasColumnType("text");
+            entity.HasIndex(e => new { e.MaPhienGoi, e.MaTinHieu });
+
+            entity.HasOne(d => d.MaPhienGoiNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaPhienGoi)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiTinHieu_PhienGoiSuCo");
+            entity.HasOne(d => d.MaNguoiGuiNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaNguoiGui)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_PhienGoiTinHieu_NguoiGui");
+        });
+
+        modelBuilder.Entity<NguoiDungTrongPhienGoiHoatDong>(entity =>
+        {
+            entity.ToTable("NguoiDungTrongPhienGoiHoatDong");
+            entity.HasKey(e => e.MaNguoiDung);
+            entity.Property(e => e.MaPhienGoi).HasMaxLength(64);
+            entity.HasIndex(e => e.MaPhienGoi);
+            entity.HasOne<NguoiDung>()
+                .WithMany()
+                .HasForeignKey(e => e.MaNguoiDung)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PhienGoiSuCo>()
+                .WithMany()
+                .HasForeignKey(e => e.MaPhienGoi)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GioiHanTinHieuCuocGoi>(entity =>
+        {
+            entity.ToTable("GioiHanTinHieuCuocGoi");
+            entity.HasKey(e => e.MaNguoiDung);
+            entity.HasOne<NguoiDung>()
+                .WithMany()
+                .HasForeignKey(e => e.MaNguoiDung)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TrangThaiHanCheCuocGoi>(entity =>
+        {
+            entity.ToTable("TrangThaiHanCheCuocGoi");
+            entity.HasKey(e => e.MaNguoiDung);
+            entity.Property(e => e.MaNguoiDung).ValueGeneratedNever();
+            entity.Property(e => e.LyDoHanChe).HasMaxLength(300);
+
+            entity.HasOne(d => d.MaNguoiDungNavigation)
+                .WithOne()
+                .HasForeignKey<TrangThaiHanCheCuocGoi>(d => d.MaNguoiDung)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_HanCheCuocGoi_NguoiDung");
+
+            entity.HasOne(d => d.MaToaNhaQuanLyNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.MaToaNhaQuanLy)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_HanCheCuocGoi_ToaNha");
+
+            entity.HasOne(d => d.CapNhatBoiNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.CapNhatBoi)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_HanCheCuocGoi_CapNhatBoi");
         });
     }
 }

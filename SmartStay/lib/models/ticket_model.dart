@@ -1,5 +1,6 @@
 class TicketModel {
   final int ticketId;
+  final int? reporterUserId;
   final String ticketCode;
   final String roomCode;
   final String categoryName;
@@ -20,6 +21,7 @@ class TicketModel {
 
   TicketModel({
     required this.ticketId,
+    this.reporterUserId,
     required this.ticketCode,
     required this.roomCode,
     required this.categoryName,
@@ -73,6 +75,7 @@ class TicketModel {
 
   TicketModel copyWith({
     int? ticketId,
+    int? reporterUserId,
     String? ticketCode,
     String? roomCode,
     String? categoryName,
@@ -93,6 +96,7 @@ class TicketModel {
   }) {
     return TicketModel(
       ticketId: ticketId ?? this.ticketId,
+      reporterUserId: reporterUserId ?? this.reporterUserId,
       ticketCode: ticketCode ?? this.ticketCode,
       roomCode: roomCode ?? this.roomCode,
       categoryName: categoryName ?? this.categoryName,

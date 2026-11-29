@@ -18,11 +18,30 @@ const _callTextSecondary = Color(0xFF64748B);
 /// Hiển thị hộp thoại Tổng Đài Gọi Thoại & Video Call trực tiếp giữa Người dùng, Ban Quản lý và Admin.
 Future<void> showSmartStayCallModal(
   BuildContext context, {
+  int? incidentId,
   String? initialTargetRole,
   String? initialTargetName,
   bool initialVideo = true,
-  Map<String, dynamic>? incomingSignal,
+  Map<String, dynamic>? incomingCall,
 }) {
+  if (incidentId == null && incomingCall == null) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cuộc gọi cần gắn với sự cố'),
+        content: const Text(
+          'Để kiểm tra phạm vi và chống gọi làm phiền, hãy tạo hoặc mở một sự cố trước, rồi bắt đầu cuộc gọi từ trang chi tiết sự cố.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Đã hiểu'),
+          ),
+        ],
+      ),
+    );
+  }
+
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -30,7 +49,8 @@ Future<void> showSmartStayCallModal(
       initialTargetRole: initialTargetRole,
       initialTargetName: initialTargetName,
       initialVideo: initialVideo,
-      incomingSignal: incomingSignal,
+      incidentId: incidentId,
+      incomingCall: incomingCall,
     ),
   );
 }
@@ -77,16 +97,18 @@ const List<_CallTargetPreset> _callPresets = [
 ];
 
 class _SmartStayCallDialog extends StatefulWidget {
+  final int? incidentId;
   final String? initialTargetRole;
   final String? initialTargetName;
   final bool initialVideo;
-  final Map<String, dynamic>? incomingSignal;
+  final Map<String, dynamic>? incomingCall;
 
   const _SmartStayCallDialog({
+    this.incidentId,
     this.initialTargetRole,
     this.initialTargetName,
     required this.initialVideo,
-    this.incomingSignal,
+    this.incomingCall,
   });
 
   @override
@@ -101,9 +123,14 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   late final TextEditingController _targetController;
   final TextEditingController _noteController = TextEditingController();
 
-  StreamSubscription<Map<String, dynamic>>? _signalSub;
   Timer? _callTimer;
   Timer? _autoConnectTimer;
+  Timer? _securePollTimer;
+  bool _pollingSecure = false;
+  bool _startingCallerPeer = false;
+  bool _isInitiator = false;
+  bool _incomingPending = false;
+  int _lastSecureSignalId = 0;
   bool _inCall = false;
   bool _ringingOutgoing = false;
   bool _connected = false;
@@ -114,7 +141,6 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   bool _speakerOn = true;
   int _elapsedSeconds = 0;
   String _activeCallId = '';
-  String _targetClientId = '';
   late String _targetRole;
   bool _savingLog = false;
   bool _hasSavedCurrentCall = false;
@@ -138,12 +164,24 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     _rtc.addListener(_onRtcChanged);
     unawaited(_rtc.ensureRenderersInitialized());
 
-    _signalSub = _api.callSignalStream.listen(_handleRemoteCallSignal);
     _loadRecentLogs();
 
-    if (widget.incomingSignal != null) {
+    if (widget.incomingCall != null) {
+      _incomingPending = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _acceptIncomingSignal(widget.incomingSignal!);
+        if (!mounted) return;
+        final call = widget.incomingCall!;
+        setState(() {
+          _activeCallId = (call['sessionId'] ?? '').toString();
+          _targetRole = (call['targetRole'] ?? 'QuanLy').toString();
+          _targetController.text = (call['initiatorName'] ?? 'Người gọi')
+              .toString();
+          _isVideo =
+              (call['callMode'] ?? 'Video').toString().toLowerCase() != 'audio';
+          _camOn = _isVideo;
+          _statusNote =
+              'Cuộc gọi sự cố ${call['ticketCode'] ?? ''} đến từ ${_targetController.text}';
+        });
       });
     }
   }
@@ -158,13 +196,21 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   @override
   void dispose() {
     _rtc.removeListener(_onRtcChanged);
-    _signalSub?.cancel();
     _callTimer?.cancel();
     _autoConnectTimer?.cancel();
-    _api.setActiveCallSessionId('');
+    _securePollTimer?.cancel();
+    _securePollTimer?.cancel();
     if (_inCall || _ringingOutgoing) {
       rtcHangup();
     }
+    if (_activeCallId.isNotEmpty && (_inCall || _ringingOutgoing)) {
+      unawaited(
+        _api.endIncidentCall(_activeCallId, reason: 'Đóng cửa sổ cuộc gọi'),
+      );
+    } else if (_incomingPending) {
+      unawaited(_api.rejectIncidentCall(_activeCallId));
+    }
+    _api.setSecureCallCredentials(null, null);
     _pulseController.dispose();
     _targetController.dispose();
     _noteController.dispose();
@@ -186,20 +232,54 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   }
 
   Future<void> _acceptIncomingSignal(Map<String, dynamic> pkt) async {
+    if (_savingLog) return;
+    setState(() => _savingLog = true);
     final auth = context.read<AuthProvider>();
     final myRole = _myCallerRole(auth);
     final myName = auth.user?.fullName ?? myRole;
-    final callId = (pkt['callId'] ?? '').toString();
-    final peerClientId = (pkt['fromClientId'] ?? '').toString();
-    final peerRole = (pkt['fromRole'] ?? 'CuDan').toString();
-    final peerName = (pkt['fromName'] ?? 'Người gọi SmartStay').toString();
-    final isVid = (pkt['callMode'] ?? 'Video').toString().toLowerCase() != 'thoại';
+    final callId = (pkt['sessionId'] ?? '').toString();
+    if (callId.isEmpty) {
+      setState(() => _savingLog = false);
+      return;
+    }
+    final accepted = await _api.acceptIncidentCall(callId);
+    if (!mounted) {
+      if (accepted?['success'] == true) {
+        await _api.endIncidentCall(callId, reason: 'Màn hình cuộc gọi đã đóng');
+      }
+      return;
+    }
+    final session = accepted?['data'];
+    if (accepted?['success'] != true || session is! Map) {
+      if (mounted) {
+        setState(() {
+          _savingLog = false;
+          _statusNote = _api.lastErrorMessage ?? 'Không thể nhận cuộc gọi này.';
+        });
+      }
+      return;
+    }
+    final channelToken = (session['channelToken'] ?? '').toString();
+    if (channelToken.isEmpty) {
+      await _api.endIncidentCall(callId, reason: 'Thiếu token kênh gọi');
+      setState(() {
+        _savingLog = false;
+        _statusNote = 'Máy chủ không cấp token phiên gọi.';
+      });
+      return;
+    }
+    final peerRole = (pkt['initiatorRole'] ?? 'CuDan').toString();
+    final peerName = (pkt['initiatorName'] ?? 'Người gọi SmartStay').toString();
+    final isVid =
+        (pkt['callMode'] ?? 'Video').toString().toLowerCase() != 'audio';
 
     _callTimer?.cancel();
-    _api.setActiveCallSessionId(callId);
+    _api.setSecureCallCredentials(callId, channelToken);
     setState(() {
       _activeCallId = callId;
-      _targetClientId = peerClientId;
+      _incomingPending = false;
+      _isInitiator = false;
+      _savingLog = false;
       _targetRole = peerRole;
       _targetController.text = peerName;
       _inCall = true;
@@ -214,30 +294,26 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     });
 
     await rtcPrepareLocalMedia(isVid, '$myName ($myRole)');
-    await rtcStartCalleePeer(jsonEncode({
-      'callId': callId,
-      'apiBase': ApiService.baseUrl,
-      'isVideo': isVid,
-      'fromClientId': ApiService.callClientId,
-      'fromName': myName,
-      'fromRole': myRole,
-      'peerClientId': peerClientId,
-      'peerRole': peerRole,
-    }));
-
-    await _api.postCallSignal({
-      'callId': callId,
-      'signalType': 'call_accepted',
-      'fromClientId': ApiService.callClientId,
-      'fromName': myName,
-      'fromRole': myRole,
-      'fromRoom': auth.user?.effectiveRoomCode ?? '',
-      'targetClientId': peerClientId,
-      'targetRole': peerRole,
-      'callMode': isVid ? 'Video' : 'Thoại',
-    });
-
+    await rtcStartCalleePeer(
+      jsonEncode({
+        'callId': callId,
+        'isVideo': isVid,
+        'fromClientId': ApiService.callClientId,
+        'fromName': myName,
+        'fromRole': myRole,
+        'peerClientId': (pkt['initiatorUserId'] ?? '').toString(),
+        'peerRole': peerRole,
+      }),
+    );
+    _startSecurePolling();
     _startElapsedTimer();
+  }
+
+  Future<void> _rejectIncomingCall() async {
+    final sessionId = (widget.incomingCall?['sessionId'] ?? '').toString();
+    if (sessionId.isNotEmpty) await _api.rejectIncidentCall(sessionId);
+    _incomingPending = false;
+    if (mounted) Navigator.of(context).pop();
   }
 
   void _startElapsedTimer() {
@@ -251,6 +327,77 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
             ? 'Đang đàm thoại Video WebRTC 2 chiều (ICE: $iceState)'
             : 'Đang đàm thoại Thoại WebRTC HD (ICE: $iceState)';
       });
+    });
+  }
+
+  void _startSecurePolling() {
+    _securePollTimer?.cancel();
+    _securePollTimer = Timer.periodic(const Duration(milliseconds: 800), (
+      _,
+    ) async {
+      if (_pollingSecure || _activeCallId.isEmpty || !mounted) return;
+      _pollingSecure = true;
+      try {
+        final signals = await _api.pollSecureCallSignals(
+          _activeCallId,
+          _lastSecureSignalId,
+        );
+        for (final signal in signals) {
+          final id = (signal['seq'] as num?)?.toInt() ?? 0;
+          if (id > _lastSecureSignalId) _lastSecureSignalId = id;
+          await _handleRemoteCallSignal(signal);
+        }
+
+        final sessions = await _api.getActiveIncidentCalls();
+        if (!mounted) return;
+        final matching = sessions
+            .where((item) => item['sessionId'] == _activeCallId)
+            .toList();
+        final current = matching.isEmpty ? null : matching.first;
+        if (current == null) {
+          if (_inCall || _ringingOutgoing) {
+            _callTimer?.cancel();
+            await _rtc.hangup();
+            if (mounted) {
+              setState(() {
+                _inCall = false;
+                _ringingOutgoing = false;
+                _connected = false;
+                _statusNote = 'Phiên gọi đã kết thúc.';
+              });
+            }
+          }
+          _securePollTimer?.cancel();
+          return;
+        }
+        if (current['status'] == 'Connected' &&
+            _isInitiator &&
+            !_startingCallerPeer) {
+          _startingCallerPeer = true;
+          if (!mounted) return;
+          final auth = context.read<AuthProvider>();
+          final meta = {
+            'callId': _activeCallId,
+            'isVideo': _isVideo,
+            'fromClientId': ApiService.callClientId,
+            'fromName': auth.user?.fullName ?? 'SmartStay',
+            'fromRole': _myCallerRole(auth),
+            'peerRole': (current['targetRole'] ?? _targetRole).toString(),
+          };
+          await rtcStartCallerPeer(jsonEncode(meta));
+          if (mounted) {
+            setState(() {
+              _ringingOutgoing = false;
+              _inCall = true;
+              _connected = true;
+              _statusNote = 'Người nhận đã nghe máy. Đang kết nối WebRTC...';
+            });
+            _startElapsedTimer();
+          }
+        }
+      } finally {
+        _pollingSecure = false;
+      }
     });
   }
 
@@ -272,7 +419,6 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       final auth = context.read<AuthProvider>();
       final myRole = _myCallerRole(auth);
       final myName = auth.user?.fullName ?? myRole;
-      final peerClientId = (pkt['fromClientId'] ?? '').toString();
       final peerRole = (pkt['fromRole'] ?? _targetRole).toString();
       final peerName = (pkt['fromName'] ?? '').toString();
 
@@ -280,25 +426,24 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
         _ringingOutgoing = false;
         _inCall = true;
         _connected = true;
-        if (peerClientId.isNotEmpty) _targetClientId = peerClientId;
         if (peerName.isNotEmpty) _targetController.text = peerName;
         _statusNote = 'Người nhận đã nghe máy! Đang kết nối WebRTC...';
       });
       _startElapsedTimer();
 
-      await rtcStartCallerPeer(jsonEncode({
-        'callId': callId,
-        'apiBase': ApiService.baseUrl,
-        'isVideo': _isVideo,
-        'fromClientId': ApiService.callClientId,
-        'fromName': myName,
-        'fromRole': myRole,
-        'peerClientId': peerClientId,
-        'peerRole': peerRole,
-      }));
+      await rtcStartCallerPeer(
+        jsonEncode({
+          'callId': callId,
+          'apiBase': ApiService.baseUrl,
+          'isVideo': _isVideo,
+          'fromClientId': ApiService.callClientId,
+          'fromName': myName,
+          'fromRole': myRole,
+          'peerRole': peerRole,
+        }),
+      );
     } else if (sigType == 'call_rejected') {
       _callTimer?.cancel();
-      _api.setActiveCallSessionId('');
       rtcHangup();
       setState(() {
         _ringingOutgoing = false;
@@ -309,7 +454,6 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       await _persistCallRecord(status: 'Từ chối', duration: 0);
     } else if (sigType == 'call_ended') {
       _callTimer?.cancel();
-      _api.setActiveCallSessionId('');
       rtcHangup();
       final wasConnected = _connected;
       final dur = _elapsedSeconds;
@@ -317,7 +461,8 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
         _ringingOutgoing = false;
         _inCall = false;
         _connected = false;
-        _statusNote = 'Đối phương đã kết thúc cuộc gọi (${_formatDuration(dur)})';
+        _statusNote =
+            'Đối phương đã kết thúc cuộc gọi (${_formatDuration(dur)})';
       });
       if (wasConnected) {
         Future.delayed(const Duration(milliseconds: 500), _loadRecentLogs);
@@ -343,69 +488,71 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   }
 
   Future<void> _startCall({required bool video}) async {
-    _callTimer?.cancel();
+    if (_savingLog || _activeCallId.isNotEmpty) return;
+    if (widget.incidentId == null) {
+      setState(
+        () => _statusNote =
+            'Cuộc gọi phải gắn với một sự cố. Mở cuộc gọi từ trang chi tiết sự cố.',
+      );
+      return;
+    }
+    setState(() {
+      _savingLog = true;
+      _statusNote = 'Đang kiểm tra quyền và khởi tạo phiên gọi...';
+    });
+    final response = await _api.initiateIncidentCall(
+      incidentId: widget.incidentId!,
+      targetRole: _targetRole,
+      callMode: video ? 'Video' : 'Audio',
+    );
+    final session = response?['data'];
+    final sessionId = session is Map
+        ? (session['sessionId'] ?? '').toString()
+        : '';
+    final token = session is Map
+        ? (session['channelToken'] ?? '').toString()
+        : '';
+    if (response?['success'] != true || sessionId.isEmpty || token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _savingLog = false;
+          _statusNote =
+              _api.lastErrorMessage ??
+              response?['message']?.toString() ??
+              'Không thể tạo phiên gọi.';
+        });
+      }
+      return;
+    }
+
+    if (!mounted) {
+      await _api.endIncidentCall(
+        sessionId,
+        reason: 'Màn hình cuộc gọi đã đóng',
+      );
+      return;
+    }
     final auth = context.read<AuthProvider>();
     final myRole = _myCallerRole(auth);
     final myName = auth.user?.fullName ?? 'Người dùng SmartStay';
-    final partnerName = _targetController.text.trim().isEmpty
-        ? 'Ban Quản Lý'
-        : _targetController.text.trim();
-    final callId =
-        'CALL-${DateTime.now().millisecondsSinceEpoch}-${_elapsedSeconds + 10}';
-    _api.setActiveCallSessionId(callId);
-
+    _api.setSecureCallCredentials(sessionId, token);
     setState(() {
-      _activeCallId = callId;
-      _inCall = true;
+      _savingLog = false;
+      _activeCallId = sessionId;
+      _isInitiator = true;
       _ringingOutgoing = true;
+      _inCall = false;
       _connected = false;
       _hasSavedCurrentCall = false;
       _isVideo = video;
       _camOn = video;
       _micOn = true;
       _elapsedSeconds = 0;
-      _statusNote = 'Đang đổ chuông tới $_targetRole ($partnerName)...';
+      _statusNote =
+          'Đang đổ chuông tới $_targetRole cho sự cố #${widget.incidentId}. Chờ người trực nhận cuộc gọi.';
     });
-
-    final hardwareOk = await rtcPrepareLocalMedia(video, '$myName ($myRole)');
-    if (!mounted) return;
-
-    await _api.postCallSignal({
-      'callId': callId,
-      'signalType': 'initiate_call',
-      'fromClientId': ApiService.callClientId,
-      'fromName': myName,
-      'fromRole': myRole,
-      'fromRoom': auth.user?.effectiveRoomCode ?? '',
-      'targetClientId': _targetClientId,
-      'targetRole': _targetRole,
-      'targetName': partnerName,
-      'callMode': video ? 'Video' : 'Thoại',
-    });
-
-    if (!mounted || !_ringingOutgoing) return;
-    setState(() {
-      _statusNote = hardwareOk
-          ? 'Đang đổ chuông • Mic/Camera đã sẵn sàng, chờ người nhận Chấp nhận...'
-          : 'Đang đổ chuông • Đang kết nối kênh Media WebRTC 2 chiều...';
-    });
-
-    _autoConnectTimer?.cancel();
-    final waitDuration = _api.latestOnlinePeers.isEmpty
-        ? const Duration(milliseconds: 2600)
-        : const Duration(milliseconds: 5500);
-    _autoConnectTimer = Timer(waitDuration, () {
-      if (!mounted || !_ringingOutgoing || _activeCallId != callId) return;
-      setState(() {
-        _ringingOutgoing = false;
-        _inCall = true;
-        _connected = true;
-        _statusNote = _isVideo
-            ? 'Đang đàm thoại Video WebRTC 2 chiều (Tổng đài Trực ca 24/7)'
-            : 'Đang đàm thoại Thoại WebRTC HD (Tổng đài Trực ca 24/7)';
-      });
-      _startElapsedTimer();
-    });
+    await rtcPrepareLocalMedia(video, '$myName ($myRole)');
+    if (mounted) _startSecurePolling();
   }
 
   Future<void> _persistCallRecord({
@@ -459,15 +606,13 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   }
 
   Future<void> _endAndSaveCall() async {
-    if (!_inCall && !_ringingOutgoing) return;
+    if (!_inCall && !_ringingOutgoing && widget.incomingCall == null) return;
     _callTimer?.cancel();
     _autoConnectTimer?.cancel();
-    _api.setActiveCallSessionId('');
     final wasConnected = _connected;
-    final duration = wasConnected ? (_elapsedSeconds > 0 ? _elapsedSeconds : 1) : 0;
-    final auth = context.read<AuthProvider>();
-    final callerRole = _myCallerRole(auth);
-
+    final duration = wasConnected
+        ? (_elapsedSeconds > 0 ? _elapsedSeconds : 1)
+        : 0;
     rtcHangup();
     setState(() {
       _inCall = false;
@@ -479,23 +624,16 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     });
 
     if (_activeCallId.isNotEmpty) {
-      await _api.postCallSignal({
-        'callId': _activeCallId,
-        'signalType': 'call_ended',
-        'fromClientId': ApiService.callClientId,
-        'fromName': auth.user?.fullName ?? callerRole,
-        'fromRole': callerRole,
-        'targetClientId': _targetClientId,
-        'targetRole': _targetRole,
-        'callMode': _isVideo ? 'Video' : 'Thoại',
-        'payload': {'durationSeconds': duration},
-      });
+      await _api.endIncidentCall(
+        _activeCallId,
+        reason: wasConnected
+            ? 'Kết thúc bởi người tham gia'
+            : 'Hủy trước khi nhận',
+      );
     }
-
-    await _persistCallRecord(
-      status: wasConnected ? 'Đã kết nối' : 'Hủy cuộc gọi',
-      duration: duration,
-    );
+    _securePollTimer?.cancel();
+    _api.setSecureCallCredentials(null, null);
+    if (mounted) await _loadRecentLogs();
   }
 
   @override
@@ -533,7 +671,11 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.video_call_rounded, color: Colors.lightBlueAccent, size: 24),
+                  const Icon(
+                    Icons.video_call_rounded,
+                    color: Colors.lightBlueAccent,
+                    size: 24,
+                  ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Column(
@@ -549,7 +691,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                         ),
                         Text(
                           'Kết nối Người dùng • Ban Quản lý • Admin • Kỹ thuật viên',
-                          style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ],
                     ),
@@ -591,62 +736,6 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                     _buildVideoStage(),
                     const SizedBox(height: 12),
                     _buildCallControls(),
-                    if (_api.latestOnlinePeers.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'Thiết bị đang trực tuyến (${_api.latestOnlinePeers.length}):',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                          color: Color(0xFF15803D),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: _api.latestOnlinePeers.map((peer) {
-                          final cid = (peer['clientId'] ?? '').toString();
-                          final pRole = (peer['role'] ?? 'CuDan').toString();
-                          final pName = (peer['displayName'] ?? pRole).toString();
-                          final isSelectedPeer = _targetClientId == cid && cid.isNotEmpty;
-                          return InkWell(
-                            onTap: _inCall
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _targetClientId = cid;
-                                      _targetRole = pRole;
-                                      _targetController.text = pName;
-                                    });
-                                  },
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: isSelectedPeer
-                                    ? const Color(0xFFDCFCE7)
-                                    : const Color(0xFFF0FDF4),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: isSelectedPeer
-                                      ? const Color(0xFF16A34A)
-                                      : const Color(0xFF86EFAC),
-                                ),
-                              ),
-                              child: Text(
-                                '● $pName ($pRole)',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF166534),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
                     const SizedBox(height: 14),
                     const Text(
                       'Chọn nhanh vai trò liên hệ:',
@@ -661,14 +750,14 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                       spacing: 8,
                       runSpacing: 8,
                       children: _callPresets.map((preset) {
-                        final selected = _targetRole == preset.role &&
+                        final selected =
+                            _targetRole == preset.role &&
                             _targetController.text == preset.fullName;
                         return InkWell(
                           onTap: _inCall
                               ? null
                               : () {
                                   setState(() {
-                                    _targetClientId = '';
                                     _targetRole = preset.role;
                                     _targetController.text = preset.fullName;
                                   });
@@ -734,7 +823,8 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Biên bản / Ghi chú tình hình trao đổi',
-                        hintText: 'VD: Báo cáo rò rỉ nước P.305 hoặc xác nhận gia hạn...',
+                        hintText:
+                            'VD: Báo cáo rò rỉ nước P.305 hoặc xác nhận gia hạn...',
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -742,7 +832,11 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        const Icon(Icons.history_rounded, size: 17, color: _callPrimary),
+                        const Icon(
+                          Icons.history_rounded,
+                          size: 17,
+                          color: _callPrimary,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'Nhật ký cuộc gọi gần đây (${_callLogs.length})',
@@ -757,12 +851,16 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                     if (_callLogs.isEmpty)
                       Text(
                         'Chưa có cuộc gọi nào được ghi nhận trong phiên.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
                       )
                     else
                       ..._callLogs.take(4).map((log) {
                         final isVid = log['loaiCuocGoi'] == 'Video';
-                        final secs = (log['thoiLuongGiay'] as num?)?.toInt() ?? 0;
+                        final secs =
+                            (log['thoiLuongGiay'] as num?)?.toInt() ?? 0;
                         return Container(
                           margin: const EdgeInsets.only(bottom: 6),
                           padding: const EdgeInsets.all(10),
@@ -774,7 +872,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                           child: Row(
                             children: [
                               Icon(
-                                isVid ? Icons.videocam_rounded : Icons.call_rounded,
+                                isVid
+                                    ? Icons.videocam_rounded
+                                    : Icons.call_rounded,
                                 size: 18,
                                 color: isVid ? Colors.blue : Colors.green,
                               ),
@@ -790,7 +890,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                                         fontSize: 12.5,
                                       ),
                                     ),
-                                    if ((log['noiDungTraoDoi'] ?? '').toString().isNotEmpty)
+                                    if ((log['noiDungTraoDoi'] ?? '')
+                                        .toString()
+                                        .isNotEmpty)
                                       Text(
                                         log['noiDungTraoDoi'].toString(),
                                         maxLines: 2,
@@ -804,11 +906,16 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                                 ),
                               ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: Colors.grey.shade300),
+                                  border: Border.all(
+                                    color: Colors.grey.shade300,
+                                  ),
                                 ),
                                 child: Text(
                                   _formatDuration(secs),
@@ -837,12 +944,14 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     final stageHeight = _isFullscreen
         ? (screenHeight - 235).clamp(320.0, 760.0)
         : 255.0;
-    final showRemoteVideo = _inCall &&
+    final showRemoteVideo =
+        _inCall &&
         _isVideo &&
         _rtc.isRenderersInitialized &&
         _rtc.remoteRenderer.srcObject != null &&
         _rtc.hasRemoteVideo;
-    final showLocalVideo = _inCall &&
+    final showLocalVideo =
+        _inCall &&
         _isVideo &&
         _camOn &&
         _rtc.isRenderersInitialized &&
@@ -886,8 +995,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                   AnimatedBuilder(
                     animation: _pulseController,
                     builder: (_, child) {
-                      final glow =
-                          _inCall ? (6 + _pulseController.value * 14) : 0.0;
+                      final glow = _inCall
+                          ? (6 + _pulseController.value * 14)
+                          : 0.0;
                       return Container(
                         width: 68,
                         height: 68,
@@ -899,8 +1009,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                           boxShadow: _inCall
                               ? [
                                   BoxShadow(
-                                    color: Colors.blueAccent
-                                        .withValues(alpha: 0.55),
+                                    color: Colors.blueAccent.withValues(
+                                      alpha: 0.55,
+                                    ),
                                     blurRadius: 16,
                                     spreadRadius: glow / 2,
                                   ),
@@ -935,24 +1046,26 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                   ),
                   const SizedBox(height: 6),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: _connected
                           ? Colors.green.shade700
                           : (_ringingOutgoing
-                              ? Colors.amber.shade800
-                              : Colors.blueGrey.shade700),
+                                ? Colors.amber.shade800
+                                : Colors.blueGrey.shade700),
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
                       _connected
                           ? '${_isVideo ? 'VIDEO WEBRTC' : 'VOICE WEBRTC'} • ${_formatDuration(_elapsedSeconds)}'
                           : (_ringingOutgoing
-                              ? 'ĐANG ĐỔ CHUÔNG...'
-                              : (_savingLog
-                                  ? 'ĐANG LƯU...'
-                                  : 'SẴN SÀNG KẾT NỐI')),
+                                ? 'ĐANG ĐỔ CHUÔNG...'
+                                : (_savingLog
+                                      ? 'ĐANG LƯU...'
+                                      : 'SẴN SÀNG KẾT NỐI')),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11.5,
@@ -986,8 +1099,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               left: 12,
               top: 12,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(99),
@@ -1025,7 +1140,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                 borderRadius: BorderRadius.circular(99),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.75),
                     borderRadius: BorderRadius.circular(99),
@@ -1091,8 +1209,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                           const SizedBox(height: 2),
                           const Text(
                             'Cam của bạn',
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 10),
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10,
+                            ),
                           ),
                         ],
                       ),
@@ -1109,14 +1229,53 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (!_inCall) ...[
+        if (_incomingPending) ...[
+          ElevatedButton.icon(
+            onPressed: _savingLog
+                ? null
+                : () => _acceptIncomingSignal(widget.incomingCall!),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green.shade600,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            icon: const Icon(Icons.call_rounded, size: 18),
+            label: const Text('Chấp nhận'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _savingLog ? null : _rejectIncomingCall,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade700,
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            icon: const Icon(Icons.call_end_rounded, size: 18),
+            label: const Text('Từ chối'),
+          ),
+        ] else if (!_inCall && widget.incidentId == null) ...[
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text(
+              'Cuộc gọi phải gắn với sự cố. Mở mục Gọi từ trang chi tiết sự cố để tiếp tục.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _callTextSecondary, fontSize: 13),
+            ),
+          ),
+        ] else if (!_inCall) ...[
           ElevatedButton.icon(
             onPressed: _savingLog ? null : () => _startCall(video: false),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.green.shade600,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
             icon: const Icon(Icons.call_rounded, size: 18),
             label: const Text('Gọi Thoại'),
@@ -1127,7 +1286,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               backgroundColor: _callPrimary,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
             icon: const Icon(Icons.videocam_rounded, size: 18),
             label: const Text('Gọi Video HD'),
@@ -1140,7 +1301,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
             },
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
             icon: Icon(
               _micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
@@ -1155,10 +1318,14 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               },
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(99),
+                ),
               ),
               icon: Icon(
-                _speakerOn ? Icons.volume_up_rounded : Icons.phone_in_talk_rounded,
+                _speakerOn
+                    ? Icons.volume_up_rounded
+                    : Icons.phone_in_talk_rounded,
                 color: _speakerOn ? Colors.indigo : Colors.orange,
               ),
               label: Text(_speakerOn ? 'Loa ngoài' : 'Loa trong'),
@@ -1171,7 +1338,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               },
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(99),
+                ),
               ),
               icon: Icon(
                 _camOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
@@ -1196,7 +1365,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
               backgroundColor: Colors.red.shade600,
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 44),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
             icon: const Icon(Icons.call_end_rounded, size: 18),
             label: const Text('Kết thúc & Lưu'),

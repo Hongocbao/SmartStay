@@ -34,7 +34,8 @@ class ApiService {
   void _handleUnauthorized(String endpoint) {
     authToken = null;
     sessionExpired = true;
-    lastErrorMessage = 'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
+    lastErrorMessage =
+        'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
     debugPrint('ApiService 401 Unauthorized on $endpoint');
     if (!_authEventController.isClosed) {
       _authEventController.add('session_expired');
@@ -43,27 +44,13 @@ class ApiService {
 
   static final String callClientId =
       'flt-${DateTime.now().millisecondsSinceEpoch % 1000000}-${DateTime.now().microsecond}';
-  final StreamController<Map<String, dynamic>> _callSignalController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final Set<int> _seenSignalSeqs = <int>{};
-  int _lastCallSignalSeq = 0;
-  String _activeCallId = '';
-  List<Map<String, dynamic>> latestOnlinePeers = <Map<String, dynamic>>[];
-
-  Stream<Map<String, dynamic>> get callSignalStream =>
-      _callSignalController.stream;
-
-  void setActiveCallSessionId(String callId) {
-    _activeCallId = callId;
-  }
-
-  void resetCallSignalCursor() {
-    _lastCallSignalSeq = 0;
-    _seenSignalSeqs.clear();
-  }
 
   /// Helper thực hiện POST request an toàn đa nền tảng (có xử lý 401 & timeout)
-  Future<Map<String, dynamic>?> _post(String endpoint, Map<String, dynamic> body, {Duration? timeout}) async {
+  Future<Map<String, dynamic>?> _post(
+    String endpoint,
+    Map<String, dynamic> body, {
+    Duration? timeout,
+  }) async {
     try {
       lastErrorMessage = null;
       final headers = <String, String>{'content-type': 'application/json'};
@@ -89,7 +76,10 @@ class ApiService {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
       isConnectedToBackend = true;
-      lastErrorMessage = _extractErrorMessage(response.body, response.statusCode);
+      lastErrorMessage = _extractErrorMessage(
+        response.body,
+        response.statusCode,
+      );
       return null;
     } on TimeoutException catch (e) {
       isConnectedToBackend = false;
@@ -105,11 +95,16 @@ class ApiService {
   }
 
   /// Helper thực hiện GET request (tự động retry 1 lần khi timeout/mạng chập chờn & xử lý 401)
-  Future<dynamic> _get(String endpoint, {int maxRetries = 1}) async {
+  Future<dynamic> _get(
+    String endpoint, {
+    int maxRetries = 1,
+    Map<String, String> extraHeaders = const {},
+  }) async {
     lastErrorMessage = null;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         final headers = <String, String>{};
+        headers.addAll(extraHeaders);
         if (authToken != null) {
           headers['authorization'] = 'Bearer $authToken';
         }
@@ -183,7 +178,10 @@ class ApiService {
     return null;
   }
 
-  Future<bool> changePassword(String currentPassword, String newPassword) async {
+  Future<bool> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
     final result = await _put('/auth/doi-mat-khau', {
       'MatKhauHienTai': currentPassword,
       'MatKhauMoi': newPassword,
@@ -191,7 +189,10 @@ class ApiService {
     return result?['success'] == true;
   }
 
-  Future<Map<String, dynamic>?> _put(String endpoint, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>?> _put(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
     try {
       lastErrorMessage = null;
       final headers = <String, String>{
@@ -210,7 +211,10 @@ class ApiService {
         return null;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        lastErrorMessage = _extractErrorMessage(response.body, response.statusCode);
+        lastErrorMessage = _extractErrorMessage(
+          response.body,
+          response.statusCode,
+        );
         return null;
       }
       sessionExpired = false;
@@ -219,6 +223,39 @@ class ApiService {
       isConnectedToBackend = false;
       lastErrorMessage = 'Không thể kết nối đến máy chủ.';
       debugPrint('ApiService._put error on $endpoint: $error');
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> _patch(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      lastErrorMessage = null;
+      final response = await sendApiRequest(
+        method: 'PATCH',
+        uri: Uri.parse('$baseUrl$endpoint'),
+        headers: {
+          'content-type': 'application/json',
+          if (authToken != null) 'authorization': 'Bearer $authToken',
+        },
+        body: jsonEncode(body),
+      );
+      if (response.statusCode == 401) {
+        _handleUnauthorized(endpoint);
+        return null;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        lastErrorMessage = _extractErrorMessage(
+          response.body,
+          response.statusCode,
+        );
+        return null;
+      }
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      lastErrorMessage = 'Không thể cập nhật trạng thái sự cố.';
       return null;
     }
   }
@@ -266,17 +303,13 @@ class ApiService {
     String? role,
     String? roomCode,
   }) async {
-    final res = await _post(
-      '/tro-ly/chat',
-      {
-        'TinNhan': question,
-        'content': question,
-        'message': question,
-        if (role != null && role.isNotEmpty) 'VaiTro': role,
-        if (roomCode != null && roomCode.isNotEmpty) 'SoPhong': roomCode,
-      },
-      timeout: const Duration(seconds: 15),
-    );
+    final res = await _post('/tro-ly/chat', {
+      'TinNhan': question,
+      'content': question,
+      'message': question,
+      if (role != null && role.isNotEmpty) 'VaiTro': role,
+      if (roomCode != null && roomCode.isNotEmpty) 'SoPhong': roomCode,
+    }, timeout: const Duration(seconds: 15));
 
     if (res != null) {
       if (res['traLoi'] != null && res['traLoi'].toString().isNotEmpty) {
@@ -342,9 +375,7 @@ class ApiService {
   Future<Map<String, dynamic>?> approveInvoicePayment(
     int invoiceId, {
     String? note,
-  }) => _post('/hoadon/$invoiceId/duyet-thanh-toan', {
-    'GhiChu': ?note,
-  });
+  }) => _post('/hoadon/$invoiceId/duyet-thanh-toan', {'GhiChu': ?note});
 
   /// Ban quản lý / Admin từ chối biên lai hóa đơn (/api/hoadon/{id}/tu-choi-thanh-toan)
   Future<Map<String, dynamic>?> rejectInvoicePayment(
@@ -375,7 +406,9 @@ class ApiService {
     if (search != null && search.trim().isNotEmpty) {
       params['search'] = search.trim();
     }
-    final query = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+    final query = params.isEmpty
+        ? ''
+        : '?${Uri(queryParameters: params).query}';
     final res = await _get('/hopdong$query');
     return res is Map<String, dynamic> ? res : null;
   }
@@ -431,58 +464,131 @@ class ApiService {
   Future<Map<String, dynamic>?> postSyncCallLog(Map<String, dynamic> payload) =>
       _post('/sync/cuoc-goi', payload);
 
-  /// Gửi tín hiệu SignalR/WebRTC cuộc gọi (đổ chuông, chấp nhận, từ chối, offer/answer/ice)
-  Future<Map<String, dynamic>?> postCallSignal(Map<String, dynamic> payload) =>
-      _post('/sync/call-signal', payload);
+  Future<Map<String, dynamic>?> createIncident({
+    required String title,
+    required String description,
+    required String severity,
+    String? imageUrl,
+    String? videoUrl,
+  }) => _post('/incidents', {
+    'title': title,
+    'description': description,
+    'severity': severity,
+    if (imageUrl != null && imageUrl.startsWith('http')) 'imageUrl': imageUrl,
+    if (videoUrl != null && videoUrl.startsWith('http')) 'videoUrl': videoUrl,
+  });
 
-  /// Đồng bộ tín hiệu cuộc gọi đến & danh sách thiết bị đang trực tuyến
-  Future<List<Map<String, dynamic>>> pollCallSignals({
-    required String role,
-    required String displayName,
-    String? roomCode,
-  }) async {
-    final query = Uri(
-      queryParameters: {
-        'clientId': callClientId,
-        'role': role,
-        'displayName': displayName,
-        'roomCode': roomCode ?? '',
-        'sinceSeq': '$_lastCallSignalSeq',
-        if (_activeCallId.isNotEmpty) 'activeCallId': _activeCallId,
-      },
-    ).query;
-    final res = await _get('/sync/call-signal/poll?$query');
-    if (res is! Map<String, dynamic>) return const [];
+  Future<List<Map<String, dynamic>>> getIncidents() async {
+    final response = await _get('/incidents');
+    final data = response is Map ? response['data'] : null;
+    return data is List
+        ? data
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+        : const [];
+  }
 
-    final latestSeq = (res['latestSeq'] as num?)?.toInt() ?? 0;
-    if (latestSeq > _lastCallSignalSeq) {
-      _lastCallSignalSeq = latestSeq;
-    }
-    if (res['onlinePeers'] is List) {
-      latestOnlinePeers = (res['onlinePeers'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-    }
+  Future<Map<String, dynamic>?> updateIncidentStatus({
+    required int incidentId,
+    required String status,
+    bool isFalseAlarm = false,
+    String? reason,
+    int blockReporterMinutes = 0,
+  }) => _patch('/incidents/$incidentId/status', {
+    'status': status,
+    'isFalseAlarm': isFalseAlarm,
+    'reason': ?reason,
+    'penalizeReporter': isFalseAlarm,
+    'blockReporterMinutes': blockReporterMinutes,
+  });
 
-    final received = <Map<String, dynamic>>[];
-    if (res['signals'] is List) {
-      for (final raw in res['signals'] as List) {
-        if (raw is! Map) continue;
-        final pkt = Map<String, dynamic>.from(raw);
-        final seq = (pkt['seq'] as num?)?.toInt() ?? 0;
-        if (seq > 0) {
-          if (_seenSignalSeqs.contains(seq)) continue;
-          _seenSignalSeqs.add(seq);
-          if (seq > _lastCallSignalSeq) _lastCallSignalSeq = seq;
-        }
-        received.add(pkt);
-        if (!_callSignalController.isClosed) {
-          _callSignalController.add(pkt);
-        }
-      }
-    }
-    return received;
+  Future<Map<String, dynamic>?> manageCallRestriction({
+    required int userId,
+    required bool restricted,
+    int? blockMinutes,
+    String? reason,
+  }) => _put('/calls/restrictions/$userId', {
+    'isCallRestricted': restricted,
+    'blockMinutes': ?blockMinutes,
+    'reason': ?reason,
+    'clearFlag': !restricted,
+  });
+
+  Future<Map<String, dynamic>?> initiateIncidentCall({
+    required int incidentId,
+    required String targetRole,
+    required String callMode,
+  }) => _post('/calls/initiate', {
+    'incidentId': incidentId,
+    'targetRole': targetRole,
+    'callMode': callMode,
+  });
+
+  Future<Map<String, dynamic>?> acceptIncidentCall(String sessionId) =>
+      _post('/calls/$sessionId/accept', const {});
+
+  Future<Map<String, dynamic>?> rejectIncidentCall(String sessionId) =>
+      _post('/calls/$sessionId/reject', const {'reason': 'Từ chối cuộc gọi'});
+
+  Future<Map<String, dynamic>?> endIncidentCall(
+    String sessionId, {
+    String? reason,
+  }) =>
+      _post('/calls/$sessionId/end', {'reason': reason ?? 'Kết thúc cuộc gọi'});
+
+  Future<List<Map<String, dynamic>>> getActiveIncidentCalls() async {
+    final response = await _get('/calls/active');
+    final data = response is Map ? response['data'] : null;
+    return data is List
+        ? data
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+        : const [];
+  }
+
+  String? secureCallSessionId;
+  String? secureCallChannelToken;
+  void setSecureCallCredentials(String? sessionId, String? channelToken) {
+    secureCallSessionId = sessionId;
+    secureCallChannelToken = channelToken;
+  }
+
+  Future<bool> postSecureCallSignal(
+    String signalType,
+    Map<String, dynamic> payload,
+  ) async {
+    final sessionId = secureCallSessionId;
+    final token = secureCallChannelToken;
+    if (sessionId == null || token == null) return false;
+    final response = await _post('/calls/$sessionId/signals', {
+      'sessionId': sessionId,
+      'channelToken': token,
+      'signalType': signalType,
+      'payload': payload,
+    });
+    return response?['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> pollSecureCallSignals(
+    String sessionId,
+    int afterId,
+  ) async {
+    final token = secureCallChannelToken;
+    if (token == null) return const [];
+    final response = await _get(
+      '/calls/$sessionId/signals?afterId=$afterId',
+      maxRetries: 0,
+      extraHeaders: {'X-Call-Channel-Token': token},
+    );
+    final data = response is Map ? response['data'] : null;
+    return data is List
+        ? data
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+        : const [];
   }
 
   /// Phân tích ảnh công tơ điện / đồng hồ nước thực tế:
@@ -492,15 +598,11 @@ class ApiService {
     required String meterType,
     required int previousReading,
   }) async {
-    final res = await _post(
-      '/ocr/read-meter',
-      {
-        'ImageBase64': dataUrl,
-        'MeterType': meterType,
-        'PreviousReading': previousReading,
-      },
-      timeout: const Duration(seconds: 25),
-    );
+    final res = await _post('/ocr/read-meter', {
+      'ImageBase64': dataUrl,
+      'MeterType': meterType,
+      'PreviousReading': previousReading,
+    }, timeout: const Duration(seconds: 25));
     if (res != null &&
         res['success'] == true &&
         res['needsClientOcr'] != true &&

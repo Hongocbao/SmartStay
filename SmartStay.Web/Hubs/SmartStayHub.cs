@@ -1,11 +1,19 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using SmartStay.Web.Dtos;
+using SmartStay.Web.Models;
+using SmartStay.Web.Services;
 
 namespace SmartStay.Web.Hubs;
 
 public class CallPresenceEntry
 {
     public string ClientId { get; set; } = string.Empty;
+    public int UserId { get; set; }
     public string ConnectionId { get; set; } = string.Empty;
     public string Role { get; set; } = "CuDan";
     public string DisplayName { get; set; } = "Người dùng";
@@ -19,6 +27,7 @@ public class CallSignalPacket
     public string CallId { get; set; } = string.Empty;
     public string SignalType { get; set; } = string.Empty; // initiate_call, call_accepted, call_rejected, call_ended, webrtc_offer, webrtc_answer, webrtc_ice
     public string FromClientId { get; set; } = string.Empty;
+    public int FromUserId { get; set; }
     public string FromName { get; set; } = string.Empty;
     public string FromRole { get; set; } = "CuDan";
     public string FromRoom { get; set; } = string.Empty;
@@ -46,7 +55,7 @@ public static class CallSignalingEngine
         return "CuDan";
     }
 
-    public static void UpsertPresence(string? clientId, string? role, string? displayName, string? roomCode, string? connectionId = null)
+    public static void UpsertPresence(string? clientId, string? role, string? displayName, string? roomCode, string? connectionId = null, int userId = 0)
     {
         if (string.IsNullOrWhiteSpace(clientId)) return;
         var normRole = NormalizeRole(role);
@@ -55,6 +64,7 @@ public static class CallSignalingEngine
             _ => new CallPresenceEntry
             {
                 ClientId = clientId.Trim(),
+                UserId = userId,
                 ConnectionId = connectionId ?? string.Empty,
                 Role = normRole,
                 DisplayName = string.IsNullOrWhiteSpace(displayName) ? normRole : displayName.Trim(),
@@ -64,6 +74,7 @@ public static class CallSignalingEngine
             (_, existing) =>
             {
                 existing.Role = normRole;
+                if (userId > 0) existing.UserId = userId;
                 if (!string.IsNullOrWhiteSpace(displayName)) existing.DisplayName = displayName.Trim();
                 if (!string.IsNullOrWhiteSpace(roomCode)) existing.RoomCode = roomCode.Trim();
                 if (!string.IsNullOrWhiteSpace(connectionId)) existing.ConnectionId = connectionId;
@@ -97,11 +108,15 @@ public static class CallSignalingEngine
         }
     }
 
-    public static List<CallPresenceEntry> GetOnlinePeers(string? excludeClientId = null)
+    public static List<CallPresenceEntry> GetOnlinePeers(string? excludeClientId = null, string? requesterRole = null)
     {
         PruneStalePresence();
+        var normRequester = NormalizeRole(requesterRole);
+        var isStaff = normRequester is "Admin" or "QuanLy" or "KyThuat";
+
         return _presenceByClient.Values
             .Where(p => string.IsNullOrWhiteSpace(excludeClientId) || !string.Equals(p.ClientId, excludeClientId, StringComparison.OrdinalIgnoreCase))
+            .Where(p => isStaff || p.Role is "Admin" or "QuanLy" or "KyThuat")
             .OrderByDescending(p => p.LastSeenUtc)
             .ToList();
     }
@@ -179,8 +194,7 @@ public static class CallSignalingEngine
                 (!string.IsNullOrWhiteSpace(s.TargetClientId) &&
                  string.Equals(s.TargetClientId, clientId, StringComparison.OrdinalIgnoreCase))
                 || (!string.IsNullOrWhiteSpace(s.TargetRole) &&
-                    string.Equals(s.TargetRole, normalizedMyRole, StringComparison.OrdinalIgnoreCase))
-                || (string.IsNullOrWhiteSpace(s.TargetClientId) && string.IsNullOrWhiteSpace(s.TargetRole)))
+                    string.Equals(s.TargetRole, normalizedMyRole, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(s => s.Seq)
             .ToList();
     }
@@ -214,38 +228,174 @@ public static class CallSignalingEngine
         }
         else
         {
-            await clients.All.SendAsync("ReceiveCallSignal", packet);
-            await clients.All.SendAsync(eventName, packet);
+            // An toàn: không bao giờ phát tán tín hiệu cuộc gọi tới Clients.All; mặc định chỉ chuyển về Ban Quản Lý
+            await clients.Group("role_QuanLy").SendAsync("ReceiveCallSignal", packet);
+            await clients.Group("role_QuanLy").SendAsync(eventName, packet);
         }
     }
 }
 
+[Authorize]
 public class SmartStayHub : Hub
 {
+    private const int MaxSecureSignalPayloadBytes = 24 * 1024;
+
+    private readonly IIncidentCallSecurityService _securityService;
+
+    public SmartStayHub(IIncidentCallSecurityService securityService)
+    {
+        _securityService = securityService;
+    }
+
+    private static string ComputeGroupHash(string sessionId, string channelToken)
+    {
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{sessionId.Trim()}:{channelToken.Trim()}"));
+        return Convert.ToHexString(digest).ToLowerInvariant()[..24];
+    }
+
+    public override async Task OnConnectedAsync()
+    {
+        var user = Context.User != null ? await _securityService.ResolveUserContextAsync(Context.User) : null;
+        if (user == null)
+        {
+            Context.Abort();
+            return;
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"user_{user.UserId}");
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"role_{user.Role}");
+
+        if (user.IsStaff)
+        {
+            if (user.IsAdmin)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, "duty_global_admin");
+            }
+            if (user.ManagedBuildingId.HasValue)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, $"duty_building_{user.ManagedBuildingId.Value}");
+                await Groups.AddToGroupAsync(Context.ConnectionId, $"duty_building_{user.ManagedBuildingId.Value}_{user.Role}");
+            }
+        }
+
+        await base.OnConnectedAsync();
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         CallSignalingEngine.RemoveConnection(Context.ConnectionId);
-        await Clients.All.SendAsync("OnlinePeersUpdated", CallSignalingEngine.GetOnlinePeers());
+        await Clients.Group("duty_global_admin").SendAsync("OnlinePeersUpdated", CallSignalingEngine.GetOnlinePeers(requesterRole: "Admin"));
         await base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>
+    /// Tham gia kênh WebRTC riêng tư của phiên gọi sau khi server kiểm tra quyền & ChannelToken.
+    /// </summary>
+    public async Task JoinCallSession(string sessionId, string channelToken)
+    {
+        var user = Context.User != null ? await _securityService.ResolveUserContextAsync(Context.User) : null;
+        if (user == null)
+            throw new HubException("Phiên đăng nhập không hợp lệ.");
+
+        var allowed = await _securityService.ValidateHubSessionAccessAsync(user.UserId, sessionId, channelToken);
+        if (!allowed)
+        {
+            await _securityService.RecordAuditAsync(
+                user.UserId,
+                IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo",
+                sessionId,
+                null,
+                new { reason = "JoinCallSessionDenied" },
+                Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+            throw new HubException("Bạn không có quyền hoặc token kênh gọi không hợp lệ.");
+        }
+
+        var groupName = $"call_ch_{ComputeGroupHash(sessionId, channelToken)}";
+        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+        await Clients.OthersInGroup(groupName).SendAsync("CallParticipantJoined", new
+        {
+            sessionId,
+            userId = user.UserId,
+            fullName = user.FullName,
+            role = user.Role,
+            joinedAtUtc = DateTime.UtcNow
+        });
+    }
+
+    /// <summary>
+    /// Gửi tín hiệu WebRTC (offer/answer/ice) trong kênh bảo mật đã cấp token, không lộ room công khai.
+    /// </summary>
+    public async Task SendSecureCallSignal(SecureHubSignalDto req)
+    {
+        var user = Context.User != null ? await _securityService.ResolveUserContextAsync(Context.User) : null;
+        if (user == null)
+            throw new HubException("Phiên đăng nhập không hợp lệ.");
+
+        var signalType = (req.SignalType ?? string.Empty).Trim().ToLowerInvariant();
+        if (signalType is not ("webrtc_offer" or "webrtc_answer" or "webrtc_ice"))
+            throw new HubException("Loại tín hiệu cuộc gọi không hợp lệ.");
+        if (JsonSerializer.SerializeToUtf8Bytes(req.Payload).Length > MaxSecureSignalPayloadBytes)
+            throw new HubException("Tín hiệu cuộc gọi vượt quá giới hạn kích thước.");
+        var allowed = await _securityService.ValidateHubSessionAccessAsync(user.UserId, req.SessionId, req.ChannelToken);
+        if (!allowed)
+        {
+            await _securityService.RecordAuditAsync(
+                user.UserId,
+                IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo",
+                req.SessionId,
+                null,
+                new { reason = "SendSecureCallSignalDenied", req.SignalType },
+                Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+            throw new HubException("Không được phép gửi tín hiệu trên phiên gọi này.");
+        }
+
+        if (!await _securityService.TryAcquireSignalPermitAsync(user.UserId))
+        {
+            await _securityService.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo", req.SessionId, null,
+                new { reason = "SignalRateLimited", signalType },
+                Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+            throw new HubException("Bạn đang gửi tín hiệu quá nhanh. Vui lòng thử lại sau.");
+        }
+
+        var groupName = $"call_ch_{ComputeGroupHash(req.SessionId, req.ChannelToken)}";
+        await Clients.OthersInGroup(groupName).SendAsync("ReceiveSecureCallSignal", new
+        {
+            sessionId = req.SessionId,
+            signalType,
+            fromUserId = user.UserId,
+            fromName = user.FullName,
+            fromRole = user.Role,
+            payload = req.Payload,
+            sentAtUtc = DateTime.UtcNow
+        });
     }
 
     public async Task RegisterCallClient(string clientId, string role, string displayName, string? roomCode = null)
     {
-        var normRole = CallSignalingEngine.NormalizeRole(role);
-        CallSignalingEngine.UpsertPresence(clientId, normRole, displayName, roomCode, Context.ConnectionId);
-        if (!string.IsNullOrWhiteSpace(clientId))
-        {
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"client_{clientId.Trim()}");
-        }
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"role_{normRole}");
-        await Clients.All.SendAsync("OnlinePeersUpdated", CallSignalingEngine.GetOnlinePeers());
+        var user = Context.User != null ? await _securityService.ResolveUserContextAsync(Context.User) : null;
+        if (user == null)
+            throw new HubException("Yêu cầu đăng nhập hợp lệ.");
+
+        // Luôn dùng vai trò và thông tin thật từ DB/Claims, chống giả mạo role
+        CallSignalingEngine.UpsertPresence(clientId, user.Role, user.FullName, user.ActiveRoomCode ?? roomCode, Context.ConnectionId, user.UserId);
+        await Clients.Caller.SendAsync("OnlinePeersUpdated", CallSignalingEngine.GetOnlinePeers(clientId, user.Role));
+        await Clients.Group("duty_global_admin").SendAsync("OnlinePeersUpdated", CallSignalingEngine.GetOnlinePeers(requesterRole: "Admin"));
     }
 
     public async Task DispatchCallSignal(CallSignalPacket packet)
     {
-        CallSignalingEngine.UpsertPresence(packet.FromClientId, packet.FromRole, packet.FromName, packet.FromRoom, Context.ConnectionId);
-        var saved = CallSignalingEngine.EnqueueSignal(packet);
-        await CallSignalingEngine.BroadcastPacketAsync(Clients, saved);
+        await _securityService.RecordAuditAsync(
+            Context.UserIdentifier != null && int.TryParse(Context.UserIdentifier, out var userId) ? userId : null,
+            IncidentCallAuditActions.CallSignalRejected,
+            "PhienGoiSuCo",
+            packet?.CallId,
+            null,
+            new { reason = "LegacyCallSignalingDisabled" },
+            Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+        throw new HubException("Luồng gọi cũ đã đóng. Hãy gọi qua Incident/CallSession.");
     }
 
     public Task InitiateCall(CallSignalPacket packet)
@@ -281,13 +431,15 @@ public class SmartStayHub : Hub
         return DispatchCallSignal(packet);
     }
 
-    // Real-time broadcast cho sơ đồ phòng (Room Matrix)
+    // Real-time broadcast cho sơ đồ phòng (Room Matrix) - chỉ nhân sự quản lý
+    [Authorize(Roles = "Admin")]
     public async Task BroadcastRoomStatusChanged(int roomId, string newStatus)
     {
-        await Clients.All.SendAsync("RoomStatusChanged", new { RoomId = roomId, Status = newStatus });
+        await Clients.Group("duty_global_admin").SendAsync("RoomStatusChanged", new { RoomId = roomId, Status = newStatus });
     }
 
     // Real-time broadcast khi Admin cập nhật giá, ảnh/video tour hoặc trạng thái phòng cho thuê
+    [Authorize(Roles = "Admin")]
     public async Task BroadcastRoomListingUpdated(string roomCode, decimal rentPrice, string status, string message)
     {
         await Clients.All.SendAsync("RoomListingUpdated", new
@@ -300,10 +452,11 @@ public class SmartStayHub : Hub
         });
     }
 
-    // Real-time broadcast cho bảng Kanban Sự cố
+    // Real-time broadcast cho bảng Kanban Sự cố - chỉ nhân sự quản lý
+    [Authorize(Roles = "Admin")]
     public async Task BroadcastTicketUpdated(int ticketId, string newStatus, string? technicianName)
     {
-        await Clients.All.SendAsync("TicketUpdated", new
+        await Clients.Group("duty_global_admin").SendAsync("TicketUpdated", new
         {
             TicketId = ticketId,
             Status = newStatus,

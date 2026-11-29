@@ -155,14 +155,18 @@ class WebRtcCallService extends ChangeNotifier {
     };
 
     try {
-      final stream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+      final stream = await navigator.mediaDevices.getUserMedia(
+        mediaConstraints,
+      );
       _localStream = stream;
       hasLocalVideo = isVideo && stream.getVideoTracks().isNotEmpty;
       localRenderer.srcObject = stream;
       notifyListeners();
       return true;
     } catch (e) {
-      debugPrint('[SmartStay WebRTC] getUserMedia primary failed ($e), trying audio-only fallback...');
+      debugPrint(
+        '[SmartStay WebRTC] getUserMedia primary failed ($e), trying audio-only fallback...',
+      );
       if (isVideo) {
         try {
           final audioOnlyStream = await navigator.mediaDevices.getUserMedia({
@@ -175,7 +179,9 @@ class WebRtcCallService extends ChangeNotifier {
           notifyListeners();
           return true;
         } catch (audioErr) {
-          debugPrint('[SmartStay WebRTC] Audio-only fallback failed: $audioErr');
+          debugPrint(
+            '[SmartStay WebRTC] Audio-only fallback failed: $audioErr',
+          );
         }
       }
       hasLocalVideo = false;
@@ -216,20 +222,10 @@ class WebRtcCallService extends ChangeNotifier {
       final currentMeta = _activeMeta;
       if (currentMeta == null) return;
 
-      ApiService().postCallSignal({
-        'callId': (currentMeta['callId'] ?? '').toString(),
-        'signalType': 'webrtc_ice',
-        'fromClientId':
-            (currentMeta['fromClientId'] ?? ApiService.callClientId).toString(),
-        'fromName': (currentMeta['fromName'] ?? 'SmartStay').toString(),
-        'fromRole': (currentMeta['fromRole'] ?? 'CuDan').toString(),
-        'targetClientId': (currentMeta['peerClientId'] ?? '').toString(),
-        'targetRole': (currentMeta['peerRole'] ?? '').toString(),
-        'payload': {
-          'candidate': candidate.candidate,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        },
+      ApiService().postSecureCallSignal('webrtc_ice', {
+        'candidate': candidate.candidate,
+        'sdpMid': candidate.sdpMid,
+        'sdpMLineIndex': candidate.sdpMLineIndex,
       });
     };
 
@@ -339,19 +335,9 @@ class WebRtcCallService extends ChangeNotifier {
       });
       await pc.setLocalDescription(offer);
 
-      await ApiService().postCallSignal({
-        'callId': (meta['callId'] ?? '').toString(),
-        'signalType': 'webrtc_offer',
-        'fromClientId':
-            (meta['fromClientId'] ?? ApiService.callClientId).toString(),
-        'fromName': (meta['fromName'] ?? 'SmartStay').toString(),
-        'fromRole': (meta['fromRole'] ?? 'CuDan').toString(),
-        'targetClientId': (meta['peerClientId'] ?? '').toString(),
-        'targetRole': (meta['peerRole'] ?? '').toString(),
-        'payload': {
-          'type': offer.type,
-          'sdp': offer.sdp,
-        },
+      await ApiService().postSecureCallSignal('webrtc_offer', {
+        'type': offer.type,
+        'sdp': offer.sdp,
       });
     } catch (e) {
       debugPrint('[SmartStay WebRTC] startCallerPeer error: $e');
@@ -397,8 +383,8 @@ class WebRtcCallService extends ChangeNotifier {
       final activeCallId = (_activeMeta!['callId'] ?? '').toString();
       if (activeCallId != callId) return;
 
-      final fromClientId =
-          (pkt['fromClientId'] ?? pkt['FromClientId'] ?? '').toString();
+      final fromClientId = (pkt['fromClientId'] ?? pkt['FromClientId'] ?? '')
+          .toString();
       if (fromClientId.isNotEmpty) {
         _activeMeta!['peerClientId'] = fromClientId;
       }
@@ -411,8 +397,8 @@ class WebRtcCallService extends ChangeNotifier {
       final payload = rawPayload is Map
           ? Map<String, dynamic>.from(rawPayload)
           : (rawPayload is String
-              ? Map<String, dynamic>.from(jsonDecode(rawPayload) as Map)
-              : null);
+                ? Map<String, dynamic>.from(jsonDecode(rawPayload) as Map)
+                : null);
       if (payload == null) return;
 
       if (sigType == 'webrtc_offer') {
@@ -437,26 +423,9 @@ class WebRtcCallService extends ChangeNotifier {
         });
         await pc.setLocalDescription(answer);
 
-        await ApiService().postCallSignal({
-          'callId': activeCallId,
-          'signalType': 'webrtc_answer',
-          'fromClientId':
-              (_activeMeta!['fromClientId'] ?? ApiService.callClientId)
-                  .toString(),
-          'fromName': (_activeMeta!['fromName'] ?? 'SmartStay').toString(),
-          'fromRole': (_activeMeta!['fromRole'] ?? 'CuDan').toString(),
-          'targetClientId':
-              fromClientId.isNotEmpty
-                  ? fromClientId
-                  : (_activeMeta!['peerClientId'] ?? '').toString(),
-          'targetRole':
-              fromRole.isNotEmpty
-                  ? fromRole
-                  : (_activeMeta!['peerRole'] ?? '').toString(),
-          'payload': {
-            'type': answer.type,
-            'sdp': answer.sdp,
-          },
+        await ApiService().postSecureCallSignal('webrtc_answer', {
+          'type': answer.type,
+          'sdp': answer.sdp,
         });
       } else if (sigType == 'webrtc_answer') {
         final pc = _peerConnection;

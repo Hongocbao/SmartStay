@@ -43,10 +43,13 @@ builder.Services.AddDbContext<SmartStayDbContext>(options =>
     }
 });
 
-// 2. DI Services
+// 2. DI Services & Security Options
+builder.Services.Configure<IncidentCallSecurityOptions>(
+    builder.Configuration.GetSection(IncidentCallSecurityOptions.SectionName));
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IInvoiceCalculationService, InvoiceCalculationService>();
 builder.Services.AddScoped<IDashboardSummaryService, DashboardSummaryService>();
+builder.Services.AddScoped<IIncidentCallSecurityService, IncidentCallSecurityService>();
 
 // 3. Controllers, Views & SignalR
 builder.Services.AddControllersWithViews();
@@ -92,9 +95,21 @@ builder.Services.AddSwaggerGen(c =>
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
 {
-    jwtKey = Environment.GetEnvironmentVariable("JWT_KEY")
-        ?? "SmartStay_Enterprise_Default_Jwt_Signing_Key_2026_Secure!";
+    jwtKey = Environment.GetEnvironmentVariable("JWT_KEY");
 }
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    if (builder.Environment.IsDevelopment())
+    {
+        jwtKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
+        Console.WriteLine("[SmartStay] JWT key generated for this development process; tokens expire after restart.");
+    }
+    else
+    {
+        throw new InvalidOperationException("JWT_KEY or Jwt:Key (at least 32 bytes) must be configured outside Development.");
+    }
+}
+builder.Configuration["Jwt:Key"] = jwtKey;
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "SmartStay";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "SmartStayClients";
 
@@ -106,9 +121,16 @@ builder.Services.AddAuthentication(options =>
     .AddPolicyScheme("SmartStayAuth", "Cookie or Bearer", options =>
     {
         options.ForwardDefaultSelector = context =>
-            context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                ? JwtBearerDefaults.AuthenticationScheme
-                : CookieAuthenticationDefaults.AuthenticationScheme;
+        {
+            if (context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                return JwtBearerDefaults.AuthenticationScheme;
+
+            if (context.Request.Path.StartsWithSegments("/hub")
+                && !string.IsNullOrWhiteSpace(context.Request.Query["access_token"]))
+                return JwtBearerDefaults.AuthenticationScheme;
+
+            return CookieAuthenticationDefaults.AuthenticationScheme;
+        };
     })
     .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
     {
@@ -117,6 +139,26 @@ builder.Services.AddAuthentication(options =>
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        options.Events.OnRedirectToLogin = ctx =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hub"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            }
+            ctx.Response.Redirect(ctx.RedirectUri);
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = ctx =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hub"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
+            }
+            ctx.Response.Redirect(ctx.RedirectUri);
+            return Task.CompletedTask;
+        };
     })
     .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
     {
@@ -131,6 +173,19 @@ builder.Services.AddAuthentication(options =>
             ValidateAudience = true,
             ValidAudience = jwtAudience,
             ClockSkew = TimeSpan.Zero
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hub"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -229,7 +284,11 @@ _ = Task.Run(async () =>
             // Đảm bảo bảng PhongMedia & PhieuDangKyPhong (Khám phá phòng, Video Tour & Đăng ký thuê phòng trực tuyến) tồn tại
             var discoveryPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "supabase_room_discovery_migration.sql"));
             await ExecuteSqlFileSafeAsync(discoveryPath);
-            Console.WriteLine("[SmartStay] Đã chuẩn hóa toàn bộ bảng mở rộng, PhongMedia, PhieuDangKyPhong, Foreign Keys & Supabase Storage!");
+
+            // Đảm bảo bảng bảo mật sự cố & phiên gọi (HoSoSuCoBaoMat, PhienGoiSuCo, TrangThaiHanCheCuocGoi) tồn tại
+            var incidentCallPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "incident_call_security_migration.sql"));
+            await ExecuteSqlFileSafeAsync(incidentCallPath);
+            Console.WriteLine("[SmartStay] Đã chuẩn hóa toàn bộ bảng mở rộng, bảo mật sự cố/cuộc gọi, PhongMedia, PhieuDangKyPhong, Foreign Keys & Supabase Storage!");
         }
     }
     catch (Exception ex)
@@ -291,3 +350,5 @@ app.MapControllerRoute(
     pattern: "{controller=Account}/{action=Login}/{id?}");
 
 app.Run();
+
+public partial class Program { }

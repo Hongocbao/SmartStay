@@ -1,0 +1,287 @@
+using System.Threading;
+using System.Threading.Tasks;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SmartStay.Web.Dtos;
+using SmartStay.Web.Models;
+using SmartStay.Web.Services;
+
+namespace SmartStay.Web.Controllers;
+
+[ApiController]
+[Authorize]
+public class IncidentCallApiController : ControllerBase
+{
+    private readonly IIncidentCallSecurityService _service;
+
+    public IncidentCallApiController(IIncidentCallSecurityService service)
+    {
+        _service = service;
+    }
+
+    private string? GetClientIp()
+        => HttpContext.Connection.RemoteIpAddress?.ToString();
+
+    private IActionResult ToActionResult<T>(ServiceOperationResult<T> result)
+    {
+        if (result.RetryAfterSeconds.HasValue && result.HttpStatus == 429)
+        {
+            Response.Headers["Retry-After"] = result.RetryAfterSeconds.Value.ToString();
+        }
+
+        if (result.Success)
+        {
+            return StatusCode(result.HttpStatus, new
+            {
+                success = true,
+                message = result.Message,
+                data = result.Data
+            });
+        }
+
+        return StatusCode(result.HttpStatus, new
+        {
+            success = false,
+            errorCode = result.ErrorCode,
+            message = result.Message,
+            retryAfterSeconds = result.RetryAfterSeconds,
+            blockedUntilUtc = result.BlockedUntilUtc,
+            warningCount = result.WarningCount,
+            violationThreshold = result.ViolationThreshold,
+            activeSessionId = result.ActiveSessionId
+        });
+    }
+
+    // =========================================================================
+    // 1. LUỒNG BÁO CÁO SỰ VIỆC (INCIDENT)
+    // =========================================================================
+
+    [HttpPost("api/incidents")]
+    public async Task<IActionResult> CreateIncident([FromBody] CreateIncidentRequestDto req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ hoặc đã bị vô hiệu hóa." });
+
+        var result = await _service.CreateIncidentAsync(user, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [HttpGet("api/incidents")]
+    public async Task<IActionResult> GetIncidents([FromQuery] string? status = null, [FromQuery] string? severity = null, CancellationToken ct = default)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetIncidentsAsync(user, status, severity, ct);
+        return ToActionResult(result);
+    }
+
+    [HttpGet("api/incidents/{id:int}")]
+    public async Task<IActionResult> GetIncidentDetail(int id, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetIncidentDetailAsync(user, id, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [Authorize(Roles = "Admin,QuanLy,KyThuat")]
+    [HttpPatch("api/incidents/{id:int}/status")]
+    public async Task<IActionResult> UpdateIncidentStatus(int id, [FromBody] UpdateIncidentStatusRequestDto req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.UpdateIncidentStatusAsync(user, id, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [Authorize(Roles = "Admin,QuanLy")]
+    [HttpPost("api/incidents/{id:int}/mark-spam")]
+    public async Task<IActionResult> MarkIncidentSpam(int id, [FromBody] UpdateIncidentStatusRequestDto? req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var payload = req ?? new UpdateIncidentStatusRequestDto();
+        payload.Status = "Spam";
+        payload.IsFalseAlarm = true;
+        var result = await _service.UpdateIncidentStatusAsync(user, id, payload, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    // =========================================================================
+    // 2. LUỒNG KẾT NỐI GỌI (CALL SESSION) - CHỐNG SPAM / COOLDOWN / RACE CONDITION
+    // =========================================================================
+
+    [HttpPost("api/calls/initiate")]
+    public async Task<IActionResult> InitiateCall([FromBody] InitiateCallRequestDto req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ hoặc đã bị vô hiệu hóa." });
+
+        var result = await _service.InitiateCallAsync(user, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [HttpPost("api/calls/{sessionId}/accept")]
+    public async Task<IActionResult> AcceptCall(string sessionId, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.AcceptCallAsync(user, sessionId, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [HttpPost("api/calls/{sessionId}/reject")]
+    public async Task<IActionResult> RejectCall(string sessionId, [FromBody] CallDecisionRequestDto? req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.RejectCallAsync(user, sessionId, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [HttpPost("api/calls/{sessionId}/end")]
+    public async Task<IActionResult> EndCall(string sessionId, [FromBody] CallDecisionRequestDto? req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.EndCallAsync(user, sessionId, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [HttpGet("api/calls/active")]
+    public async Task<IActionResult> GetActiveCalls(CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetActiveCallsAsync(user, ct);
+        return ToActionResult(result);
+    }
+
+    [HttpGet("api/calls/my-status")]
+    public async Task<IActionResult> GetMyCallStatus(CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetMyCallStatusAsync(user, ct);
+        return ToActionResult(result);
+    }
+
+    [HttpPost("api/calls/{sessionId}/signals")]
+    public async Task<IActionResult> SendSecureCallSignal(string sessionId, [FromBody] SecureHubSignalDto req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED" });
+
+        var kind = (req.SignalType ?? string.Empty).Trim().ToLowerInvariant();
+        if (!string.Equals(sessionId, req.SessionId, StringComparison.Ordinal)
+            || kind is not ("webrtc_offer" or "webrtc_answer" or "webrtc_ice"))
+            return BadRequest(new { success = false, errorCode = "INVALID_SIGNAL" });
+
+        var payloadJson = JsonSerializer.Serialize(req.Payload);
+        if (System.Text.Encoding.UTF8.GetByteCount(payloadJson) > 24 * 1024)
+            return StatusCode(413, new { success = false, errorCode = "SIGNAL_TOO_LARGE" });
+
+        var ip = GetClientIp();
+        if (!await _service.ValidateHubSessionAccessAsync(user.UserId, sessionId, req.ChannelToken, ct))
+        {
+            await _service.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo", sessionId, null, new { reason = "RestSignalDenied", kind }, ip, ct);
+            return StatusCode(403, new { success = false, errorCode = "CALL_SESSION_FORBIDDEN" });
+        }
+
+        var entity = new SmartStay.Web.Models.PhienGoiTinHieu
+        {
+            MaPhienGoi = sessionId,
+            MaNguoiGui = user.UserId,
+            LoaiTinHieu = kind,
+            PayloadJson = payloadJson,
+            TaoLuc = System.DateTime.UtcNow
+        };
+        // Shared user limiter is DB-backed so concurrent workers cannot bypass this REST fallback guard.
+        var db = HttpContext.RequestServices.GetRequiredService<SmartStay.Web.Data.SmartStayDbContext>();
+        if (!await _service.TryAcquireSignalPermitAsync(user.UserId, ct))
+        {
+            await _service.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo", sessionId, null, new { reason = "SignalRateLimited", kind }, ip, ct);
+            return StatusCode(429, new { success = false, errorCode = "SIGNAL_RATE_LIMITED", retryAfterSeconds = 10 });
+        }
+
+        db.PhienGoiTinHieus.Add(entity);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { success = true, data = new { signalId = entity.MaTinHieu } });
+    }
+
+    [HttpGet("api/calls/{sessionId}/signals")]
+    public async Task<IActionResult> GetSecureCallSignals(string sessionId, [FromQuery] long afterId = 0, CancellationToken ct = default)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED" });
+        var token = Request.Headers["X-Call-Channel-Token"].ToString();
+        if (!await _service.ValidateHubSessionAccessAsync(user.UserId, sessionId, token, ct))
+        {
+            await _service.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
+                "PhienGoiSuCo", sessionId, null, new { reason = "RestPollDenied", afterId }, GetClientIp(), ct);
+            return StatusCode(403, new { success = false, errorCode = "CALL_SESSION_FORBIDDEN" });
+        }
+
+        var db = HttpContext.RequestServices.GetRequiredService<SmartStay.Web.Data.SmartStayDbContext>();
+        var rows = await db.PhienGoiTinHieus.AsNoTracking()
+            .Where(x => x.MaPhienGoi == sessionId && x.MaTinHieu > afterId && x.MaNguoiGui != user.UserId)
+            .OrderBy(x => x.MaTinHieu).Take(100)
+            .Select(x => new { seq = x.MaTinHieu, callId = x.MaPhienGoi, signalType = x.LoaiTinHieu,
+                fromUserId = x.MaNguoiGui, fromClientId = x.MaNguoiGui.ToString(), payload = x.PayloadJson })
+            .ToListAsync(ct);
+        var data = rows.Select(x => new { x.seq, x.callId, x.signalType, x.fromUserId, x.fromClientId,
+            payload = JsonSerializer.Deserialize<JsonElement>(x.payload) });
+        return Ok(new { success = true, data });
+    }
+
+    // =========================================================================
+    // 3. QUẢN LÝ HẠN CHẾ QUYỀN GỌI & AUDIT LOG
+    // =========================================================================
+
+    [Authorize(Roles = "Admin,QuanLy")]
+    [HttpGet("api/calls/restrictions")]
+    public async Task<IActionResult> GetRestrictions([FromQuery] bool onlyFlagged = false, CancellationToken ct = default)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetRestrictionsAsync(user, onlyFlagged, ct);
+        return ToActionResult(result);
+    }
+
+    [Authorize(Roles = "Admin,QuanLy")]
+    [HttpPut("api/calls/restrictions/{userId:int}")]
+    public async Task<IActionResult> ManageUserCallRestriction(int userId, [FromBody] ManageCallRestrictionRequestDto req, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.ManageUserCallRestrictionAsync(user, userId, req, GetClientIp(), ct);
+        return ToActionResult(result);
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("api/audit-logs/incident-calls")]
+    public async Task<IActionResult> GetAuditLogs([FromQuery] int take = 50, [FromQuery] string? action = null, CancellationToken ct = default)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetAuditLogsAsync(user, take, action, ct);
+        return ToActionResult(result);
+    }
+}

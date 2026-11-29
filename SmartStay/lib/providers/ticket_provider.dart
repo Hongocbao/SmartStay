@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
 import '../services/mock_data_service.dart';
 import '../services/supabase_direct_service.dart';
+import '../services/api_service.dart';
 
 class TicketProvider extends ChangeNotifier {
   final MockDataService _mock = MockDataService();
@@ -15,7 +16,9 @@ class TicketProvider extends ChangeNotifier {
 
   TicketModel? get activeTicket {
     try {
-      return _tickets.firstWhere((t) => t.status == 'Đang sửa' || t.status == 'Chờ xử lý');
+      return _tickets.firstWhere(
+        (t) => t.status == 'Đang sửa' || t.status == 'Chờ xử lý',
+      );
     } catch (_) {
       return null;
     }
@@ -33,54 +36,48 @@ class TicketProvider extends ChangeNotifier {
 
   /// Đồng bộ danh sách phiếu sự cố từ Supabase (Phương án A) / Web Admin (smartstay-admin)
   Future<void> syncTicketsFromCloud() async {
-    final snapshot = await _supabase.fetchUnifiedSnapshot();
-    if (snapshot == null) return;
-    final rawList = snapshot['suCos'];
-    if (rawList is! List || rawList.isEmpty) return;
-
-    bool changed = false;
-    for (final item in rawList) {
-      if (item is! Map) continue;
-      final id = (item['maPhieuSuCo'] ?? item['MaPhieuSuCo'] ?? 0) as num;
-      final code = (item['soPhieuSuCo'] ?? item['SoPhieuSuCo'] ?? '').toString().trim();
-      final room = (item['kyHieuPhong'] ?? item['KyHieuPhong'] ?? 'P.305').toString();
-      final title = (item['tieuDe'] ?? item['TieuDe'] ?? '').toString().trim();
-      final desc = (item['moTa'] ?? item['MoTa'] ?? '').toString().trim();
-      final priority = (item['uuTien'] ?? item['UuTien'] ?? 'Trung bình').toString();
-      final statusRaw = (item['trangThai'] ?? item['TrangThai'] ?? 'Chờ xử lý').toString();
-      final status = statusRaw == 'Đang xử lý' ? 'Đang sửa' : statusRaw;
-
-      if (code.isEmpty || title.isEmpty) continue;
-      final idx = _tickets.indexWhere((t) => t.ticketCode == code);
-      if (idx != -1) {
-        if (_tickets[idx].status != status) {
-          _tickets[idx] = _tickets[idx].copyWith(status: status);
-          changed = true;
-        }
-      } else {
-        _tickets.insert(
-          0,
-          TicketModel(
-            ticketId: id.toInt() > 0 ? id.toInt() : DateTime.now().millisecondsSinceEpoch % 10000,
-            ticketCode: code,
-            roomCode: room,
-            categoryName: 'Bảo trì kỹ thuật',
-            title: title,
-            description: desc,
-            priority: priority,
-            status: status,
-            createdAt: DateTime.now(),
-            images: const [],
-            comments: const [],
-            activityLogs: const [],
-          ),
-        );
-        changed = true;
-      }
+    final api = ApiService();
+    if (api.authToken == null || api.authToken!.isEmpty) return;
+    final incidents = await api.getIncidents();
+    final synced = <TicketModel>[];
+    for (final item in incidents) {
+      final id = (item['incidentId'] as num?)?.toInt() ?? 0;
+      final code = (item['ticketCode'] ?? '').toString();
+      final severity = (item['severity'] ?? 'Normal').toString();
+      final normalizedStatus = (item['status'] ?? 'Open').toString();
+      final status = switch (normalizedStatus) {
+        'InProgress' => 'Đang sửa',
+        'Resolved' => 'Hoàn thành',
+        'Rejected' => 'Từ chối',
+        'Spam' => 'Từ chối',
+        _ => 'Chờ xử lý',
+      };
+      if (id <= 0 || code.isEmpty) continue;
+      synced.add(
+        TicketModel(
+          ticketId: id,
+          reporterUserId: (item['reporterUserId'] as num?)?.toInt(),
+          ticketCode: code,
+          roomCode: (item['roomCode'] ?? '').toString(),
+          categoryName: (item['categoryName'] ?? 'Bảo trì').toString(),
+          title: (item['title'] ?? '').toString(),
+          description: (item['description'] ?? '').toString(),
+          priority: severity == 'Critical'
+              ? 'Khẩn cấp'
+              : severity == 'Urgent'
+              ? 'Cao'
+              : 'Trung bình',
+          status: status,
+          createdAt:
+              DateTime.tryParse(
+                (item['createdAtUtc'] ?? '').toString(),
+              )?.toLocal() ??
+              DateTime.now(),
+        ),
+      );
     }
-    if (changed) {
-      notifyListeners();
-    }
+    _tickets = synced;
+    notifyListeners();
   }
 
   TicketModel? getTicketById(int ticketId) {
@@ -105,11 +102,44 @@ class TicketProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await Future.delayed(const Duration(milliseconds: 500));
+    final api = ApiService();
+    if (api.authToken == null || api.authToken!.isEmpty) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
 
-    final effectiveRoom = (roomCode != null && roomCode.isNotEmpty) ? roomCode : 'P.305';
-    final effectiveAuthor = (authorName != null && authorName.isNotEmpty) ? authorName : 'Cư dân';
-    final newTicketId = DateTime.now().millisecondsSinceEpoch % 10000;
+    final severity = priority == 'Khẩn cấp'
+        ? 'Critical'
+        : priority == 'Cao'
+        ? 'Urgent'
+        : 'Normal';
+    final response = await api.createIncident(
+      title: title,
+      description: description,
+      severity: severity,
+      imageUrl: imageUrl,
+      videoUrl: videoUrl,
+    );
+    final data = response?['data'];
+    if (response?['success'] != true || data is! Map) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    final effectiveRoom = (roomCode != null && roomCode.isNotEmpty)
+        ? roomCode
+        : 'P.305';
+    final effectiveAuthor = (authorName != null && authorName.isNotEmpty)
+        ? authorName
+        : 'Cư dân';
+    final newTicketId = (data['incidentId'] as num?)?.toInt() ?? 0;
+    if (newTicketId <= 0) {
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
     final now = DateTime.now();
     final mediaList = <TicketImageModel>[
       if (imageUrl != null && imageUrl.isNotEmpty)
@@ -128,13 +158,18 @@ class TicketProvider extends ChangeNotifier {
 
     final newTicket = TicketModel(
       ticketId: newTicketId,
-      ticketCode: 'SC-${now.year}-${(newTicketId % 900) + 100}',
-      roomCode: effectiveRoom,
-      categoryName: categoryName,
+      reporterUserId: (data['reporterUserId'] as num?)?.toInt(),
+      ticketCode: (data['ticketCode'] ?? '').toString(),
+      roomCode: (data['roomCode'] ?? effectiveRoom).toString(),
+      categoryName: (data['categoryName'] ?? categoryName).toString(),
       technicianName: null, // Ban Quản lý sẽ phân công sau
       title: title,
       description: description,
-      priority: priority,
+      priority: (data['severity'] ?? severity) == 'Critical'
+          ? 'Khẩn cấp'
+          : (data['severity'] ?? severity) == 'Urgent'
+          ? 'Cao'
+          : 'Trung bình',
       status: 'Chờ xử lý',
       createdAt: now,
       images: mediaList,
@@ -161,20 +196,15 @@ class TicketProvider extends ChangeNotifier {
     _tickets.insert(0, newTicket);
     _isLoading = false;
     notifyListeners();
-    _supabase.syncTicket(
-      ticketCode: newTicket.ticketCode,
-      roomCode: effectiveRoom,
-      title: title,
-      description: description,
-      priority: priority,
-      status: 'Chờ xử lý',
-      imageUrl: imageUrl,
-      videoUrl: videoUrl,
-    );
     return true;
   }
 
-  Future<void> addComment(int ticketId, String content, {String? authorName, bool isResident = true}) async {
+  Future<void> addComment(
+    int ticketId,
+    String content, {
+    String? authorName,
+    bool isResident = true,
+  }) async {
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
       final t = _tickets[index];
@@ -186,7 +216,8 @@ class TicketProvider extends ChangeNotifier {
         isFromResident: isResident,
       );
 
-      final updatedComments = List<TicketCommentModel>.from(t.comments)..add(newComment);
+      final updatedComments = List<TicketCommentModel>.from(t.comments)
+        ..add(newComment);
       _tickets[index] = t.copyWith(comments: updatedComments);
       notifyListeners();
     }
@@ -207,14 +238,19 @@ class TicketProvider extends ChangeNotifier {
       _tickets[index] = t.copyWith(
         rating: rating,
         ratingComment: comment,
-        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)..add(log),
+        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)
+          ..add(log),
       );
       notifyListeners();
     }
   }
 
   /// Phân công kỹ thuật viên (Đúng đặc tả: Giữ nguyên "Chờ xử lý", KHÔNG tự ý chuyển sang "Đang sửa")
-  void assignTechnician(int ticketId, String techName, {String assignerName = 'Quản lý vận hành'}) {
+  void assignTechnician(
+    int ticketId,
+    String techName, {
+    String assignerName = 'Quản lý vận hành',
+  }) {
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
       final t = _tickets[index];
@@ -229,7 +265,8 @@ class TicketProvider extends ChangeNotifier {
       _tickets[index] = t.copyWith(
         technicianName: techName,
         // Giữ nguyên trạng thái Chờ xử lý cho đến khi KTV có mặt bấm Bắt đầu
-        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)..add(log),
+        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)
+          ..add(log),
       );
       notifyListeners();
       _supabase.syncTicket(
@@ -259,7 +296,8 @@ class TicketProvider extends ChangeNotifier {
 
       _tickets[index] = t.copyWith(
         status: 'Đang sửa',
-        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)..add(log),
+        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)
+          ..add(log),
       );
       notifyListeners();
       _supabase.syncTicket(
@@ -274,7 +312,12 @@ class TicketProvider extends ChangeNotifier {
   }
 
   /// Kỹ thuật viên / Quản lý bấm Hoàn thành (Cập nhật vật tư, thời gian hoàn thành & ghi log)
-  void completeRepair(int ticketId, {double? materialCost, String? note, String? technicianName}) {
+  void completeRepair(
+    int ticketId, {
+    double? materialCost,
+    String? note,
+    String? technicianName,
+  }) {
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
       final t = _tickets[index];
@@ -283,9 +326,11 @@ class TicketProvider extends ChangeNotifier {
         logId: DateTime.now().millisecondsSinceEpoch % 10000,
         action: 'Hoàn thành sửa chữa',
         actorName: actor,
-        note: note ?? (materialCost != null && materialCost > 0
-            ? 'Đã thay thế linh kiện (Chi phí vật tư: ${materialCost.round()} đ)'
-            : 'Đã khắc phục xong sự cố, nghiệm thu tốt'),
+        note:
+            note ??
+            (materialCost != null && materialCost > 0
+                ? 'Đã thay thế linh kiện (Chi phí vật tư: ${materialCost.round()} đ)'
+                : 'Đã khắc phục xong sự cố, nghiệm thu tốt'),
         timestamp: DateTime.now(),
       );
 
@@ -293,7 +338,8 @@ class TicketProvider extends ChangeNotifier {
         status: 'Hoàn thành',
         completedAt: DateTime.now(),
         materialCost: materialCost ?? 0.0,
-        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)..add(log),
+        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)
+          ..add(log),
       );
       notifyListeners();
       _supabase.syncTicket(
@@ -308,7 +354,19 @@ class TicketProvider extends ChangeNotifier {
   }
 
   /// Cập nhật trạng thái trực tiếp
-  void updateTicketStatus(int ticketId, String newStatus, {String actorName = 'Hệ thống', String? note}) {
+  void applyIncidentStatus(int ticketId, String status) {
+    final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
+    if (index < 0) return;
+    _tickets[index] = _tickets[index].copyWith(status: status);
+    notifyListeners();
+  }
+
+  void updateTicketStatus(
+    int ticketId,
+    String newStatus, {
+    String actorName = 'Hệ thống',
+    String? note,
+  }) {
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
       final t = _tickets[index];
@@ -323,7 +381,8 @@ class TicketProvider extends ChangeNotifier {
       _tickets[index] = t.copyWith(
         status: newStatus,
         completedAt: newStatus == 'Hoàn thành' ? DateTime.now() : t.completedAt,
-        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)..add(log),
+        activityLogs: List<TicketActivityLogModel>.from(t.activityLogs)
+          ..add(log),
       );
       notifyListeners();
       _supabase.syncTicket(

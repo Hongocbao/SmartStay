@@ -1260,25 +1260,26 @@ public class SyncApiController : ControllerBase
     [HttpPost("call-signal")]
     public async Task<IActionResult> DispatchCallSignalRest([FromBody] CallSignalPacket req)
     {
-        if (string.IsNullOrWhiteSpace(req.SignalType) || string.IsNullOrWhiteSpace(req.FromClientId))
+        var secService = HttpContext.RequestServices.GetService<SmartStay.Web.Services.IIncidentCallSecurityService>();
+        var userCtx = secService != null ? await secService.ResolveUserContextAsync(User) : null;
+        if (userCtx == null)
         {
-            return BadRequest(new { success = false, message = "Thiếu signalType hoặc fromClientId." });
+            return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
         }
 
-        CallSignalingEngine.UpsertPresence(req.FromClientId, req.FromRole, req.FromName, req.FromRoom);
-        var saved = CallSignalingEngine.EnqueueSignal(req);
-        await CallSignalingEngine.BroadcastPacketAsync(_hubContext.Clients, saved);
-
-        return Ok(new
+        await secService!.RecordAuditAsync(userCtx.UserId, IncidentCallAuditActions.CallSignalRejected,
+            "PhienGoiSuCo", req?.CallId, null, new { reason = "LegacyCallSignalingDisabled" },
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+        return StatusCode(StatusCodes.Status410Gone, new
         {
-            success = true,
-            signal = saved,
-            latestSeq = CallSignalingEngine.CurrentSeq
+            success = false,
+            errorCode = "LEGACY_CALL_FLOW_DISABLED",
+            message = "Luồng gọi cũ đã đóng. Hãy khởi tạo Incident/CallSession an toàn."
         });
     }
 
     [HttpGet("call-signal/poll")]
-    public IActionResult PollCallSignals(
+    public async Task<IActionResult> PollCallSignals(
         [FromQuery] string clientId,
         [FromQuery] string? role = "CuDan",
         [FromQuery] string? displayName = null,
@@ -1286,43 +1287,38 @@ public class SyncApiController : ControllerBase
         [FromQuery] long sinceSeq = 0,
         [FromQuery] string? activeCallId = null)
     {
-        if (string.IsNullOrWhiteSpace(clientId))
+        var secService = HttpContext.RequestServices.GetService<SmartStay.Web.Services.IIncidentCallSecurityService>();
+        var userCtx = secService != null ? await secService.ResolveUserContextAsync(User) : null;
+        if (userCtx == null)
         {
-            return BadRequest(new { success = false, message = "Thiếu clientId." });
+            return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
         }
 
-        CallSignalingEngine.UpsertPresence(clientId, role, displayName, roomCode);
-        var items = CallSignalingEngine.PollSignals(clientId, role, sinceSeq);
-        if (!string.IsNullOrWhiteSpace(activeCallId))
+        await secService!.RecordAuditAsync(userCtx.UserId, IncidentCallAuditActions.CallSignalRejected,
+            "PhienGoiSuCo", activeCallId, null, new { reason = "LegacyCallPollingDisabled", sinceSeq },
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+        return StatusCode(StatusCodes.Status410Gone, new
         {
-            var sessionSignals = CallSignalingEngine.GetSessionHandshakes(activeCallId, clientId);
-            foreach (var sig in sessionSignals)
-            {
-                if (sig.Seq > sinceSeq && items.All(x => x.Seq != sig.Seq))
-                {
-                    items.Add(sig);
-                }
-            }
-            items = items.OrderBy(x => x.Seq).ToList();
-        }
-        var currentSeq = CallSignalingEngine.CurrentSeq;
-
-        return Ok(new
-        {
-            success = true,
-            latestSeq = items.Count > 0 ? Math.Max(currentSeq, items.Max(x => x.Seq)) : currentSeq,
-            signals = items,
-            onlinePeers = CallSignalingEngine.GetOnlinePeers(clientId)
+            success = false,
+            errorCode = "LEGACY_CALL_FLOW_DISABLED",
+            message = "Luồng gọi cũ đã đóng. Hãy tham gia Incident/CallSession an toàn."
         });
     }
 
     [HttpGet("call-presence")]
-    public IActionResult GetCallPresence([FromQuery] string? excludeClientId = null)
+    public async Task<IActionResult> GetCallPresence([FromQuery] string? excludeClientId = null)
     {
+        var secService = HttpContext.RequestServices.GetService<SmartStay.Web.Services.IIncidentCallSecurityService>();
+        var userCtx = secService != null ? await secService.ResolveUserContextAsync(User) : null;
+        if (userCtx == null)
+        {
+            return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+        }
+
         return Ok(new
         {
             success = true,
-            peers = CallSignalingEngine.GetOnlinePeers(excludeClientId)
+            peers = CallSignalingEngine.GetOnlinePeers(excludeClientId, userCtx.Role)
         });
     }
 
