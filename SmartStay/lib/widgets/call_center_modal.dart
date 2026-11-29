@@ -218,17 +218,7 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   }
 
   String _myCallerRole(AuthProvider auth) {
-    final mode = auth.effectiveAiRoleMode;
-    if (mode == 'admin') return 'Admin';
-    if (mode == 'manager') {
-      final uname = (auth.user?.username ?? '').toLowerCase();
-      final roleLower = auth.currentRole.toLowerCase();
-      if (uname == 'kythuat' || roleLower.contains('kỹ thuật')) {
-        return 'KyThuat';
-      }
-      return 'QuanLy';
-    }
-    return 'CuDan';
+    return auth.user?.effectiveBackendRole ?? 'CuDan';
   }
 
   Future<void> _acceptIncomingSignal(Map<String, dynamic> pkt) async {
@@ -268,7 +258,8 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       });
       return;
     }
-    final peerRole = (pkt['initiatorRole'] ?? 'CuDan').toString();
+    final peerRole = (pkt['initiatorRole'] ?? pkt['InitiatorRole'] ?? 'CuDan')
+        .toString();
     final peerName = (pkt['initiatorName'] ?? 'Người gọi SmartStay').toString();
     final isVid =
         (pkt['callMode'] ?? 'Video').toString().toLowerCase() != 'audio';

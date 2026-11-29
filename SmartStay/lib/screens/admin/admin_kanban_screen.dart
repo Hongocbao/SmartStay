@@ -7,6 +7,7 @@ import '../../models/ticket_model.dart';
 import '../../services/api_transport.dart';
 import '../../utils/formatters.dart';
 import '../ticket/ticket_detail_screen.dart';
+import '../../widgets/call_center_modal.dart';
 
 class AdminKanbanScreen extends StatefulWidget {
   const AdminKanbanScreen({super.key});
@@ -15,7 +16,8 @@ class AdminKanbanScreen extends StatefulWidget {
   State<AdminKanbanScreen> createState() => _AdminKanbanScreenState();
 }
 
-class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTickerProviderStateMixin {
+class _AdminKanbanScreenState extends State<AdminKanbanScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -31,7 +33,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
   }
 
   String _resolveDefaultTechnician(AdminProvider admin) {
-    final techs = admin.staffList.where((s) => s.role == 'Kỹ thuật viên').toList();
+    final techs = admin.staffList
+        .where((s) => s.role == 'Kỹ thuật viên')
+        .toList();
     if (techs.isNotEmpty) return techs.first.fullName;
     if (admin.staffList.isNotEmpty) return admin.staffList.first.fullName;
     return 'Nguyễn Văn Bình';
@@ -47,7 +51,8 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
     if (ticket.status == targetStatus) return;
 
     if (targetStatus == 'Đang sửa') {
-      if (ticket.technicianName == null || ticket.technicianName!.trim().isEmpty) {
+      if (ticket.technicianName == null ||
+          ticket.technicianName!.trim().isEmpty) {
         ticketProvider.assignTechnician(
           ticket.ticketId,
           _resolveDefaultTechnician(admin),
@@ -90,7 +95,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
     final tickets = ticketProvider.tickets;
 
     final todoTickets = tickets.where((t) => t.status == 'Chờ xử lý').toList();
-    final inProgressTickets = tickets.where((t) => t.status == 'Đang sửa').toList();
+    final inProgressTickets = tickets
+        .where((t) => t.status == 'Đang sửa')
+        .toList();
     final doneTickets = tickets.where((t) => t.status == 'Hoàn thành').toList();
 
     final isWide = MediaQuery.sizeOf(context).width >= 768;
@@ -104,8 +111,12 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
         actions: [
           IconButton(
             tooltip: 'Tạo phiếu sự cố kỹ thuật mới',
-            icon: const Icon(Icons.add_circle_rounded, color: Color(0xFF2563EB)),
-            onPressed: () => _showCreateTicketModal(context, ticketProvider, admin),
+            icon: const Icon(
+              Icons.add_circle_rounded,
+              color: Color(0xFF2563EB),
+            ),
+            onPressed: () =>
+                _showCreateTicketModal(context, ticketProvider, admin),
           ),
         ],
         bottom: isWide
@@ -115,7 +126,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 indicatorColor: const Color(0xFF4F46E5),
                 labelColor: const Color(0xFF4F46E5),
                 unselectedLabelColor: const Color(0xFF64748B),
-                labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
                 tabs: [
                   _buildDraggableTabTarget(
                     label: 'Chờ Xử Lý',
@@ -157,7 +171,12 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
               controller: _tabController,
               children: [
                 _buildColumn(todoTickets, 'Chờ xử lý', ticketProvider, admin),
-                _buildColumn(inProgressTickets, 'Đang sửa', ticketProvider, admin),
+                _buildColumn(
+                  inProgressTickets,
+                  'Đang sửa',
+                  ticketProvider,
+                  admin,
+                ),
                 _buildColumn(doneTickets, 'Hoàn thành', ticketProvider, admin),
               ],
             ),
@@ -174,8 +193,13 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
   }) {
     return DragTarget<TicketModel>(
       onWillAcceptWithDetails: (details) => details.data.status != targetStatus,
-      onAcceptWithDetails: (details) =>
-          _handleTicketDrop(context, details.data, targetStatus, ticketProvider, admin),
+      onAcceptWithDetails: (details) => _handleTicketDrop(
+        context,
+        details.data,
+        targetStatus,
+        ticketProvider,
+        admin,
+      ),
       builder: (context, candidateData, rejectedData) {
         final isHovering = candidateData.isNotEmpty;
         return Tab(
@@ -183,9 +207,13 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             duration: const Duration(milliseconds: 160),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             decoration: BoxDecoration(
-              color: isHovering ? accentColor.withValues(alpha: 0.14) : Colors.transparent,
+              color: isHovering
+                  ? accentColor.withValues(alpha: 0.14)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
-              border: isHovering ? Border.all(color: accentColor, width: 1.5) : null,
+              border: isHovering
+                  ? Border.all(color: accentColor, width: 1.5)
+                  : null,
             ),
             child: Text(
               '$label ($count)',
@@ -227,21 +255,52 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.view_kanban_rounded, size: 17, color: Color(0xFF4F46E5)),
+                    Icon(
+                      Icons.view_kanban_rounded,
+                      size: 17,
+                      color: Color(0xFF4F46E5),
+                    ),
                     SizedBox(width: 6),
                     Text(
                       'QUY TRÌNH 3 BƯỚC:',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E293B)),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: Color(0xFF1E293B),
+                      ),
                     ),
                   ],
                 ),
-                _buildStepPill('1. Chờ xử lý', const Color(0xFFF1F5F9), const Color(0xFF475569)),
-                const Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF94A3B8)),
-                _buildStepPill('2. Đang sửa', const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
-                const Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF94A3B8)),
-                _buildStepPill('3. Hoàn thành', const Color(0xFFF0FDF4), const Color(0xFF16A34A)),
+                _buildStepPill(
+                  '1. Chờ xử lý',
+                  const Color(0xFFF1F5F9),
+                  const Color(0xFF475569),
+                ),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: Color(0xFF94A3B8),
+                ),
+                _buildStepPill(
+                  '2. Đang sửa',
+                  const Color(0xFFEEF2FF),
+                  const Color(0xFF4F46E5),
+                ),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: Color(0xFF94A3B8),
+                ),
+                _buildStepPill(
+                  '3. Hoàn thành',
+                  const Color(0xFFF0FDF4),
+                  const Color(0xFF16A34A),
+                ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEEF2FF),
                     borderRadius: BorderRadius.circular(20),
@@ -250,11 +309,19 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.open_with_rounded, size: 13, color: Color(0xFF4F46E5)),
+                      Icon(
+                        Icons.open_with_rounded,
+                        size: 13,
+                        color: Color(0xFF4F46E5),
+                      ),
                       SizedBox(width: 4),
                       Text(
                         'Kéo thả thẻ giữa các cột để chuyển trạng thái',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF4F46E5)),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF4F46E5),
+                        ),
                       ),
                     ],
                   ),
@@ -318,7 +385,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
   Widget _buildStepPill(String text, Color bg, Color fg) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Text(
         text,
         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
@@ -339,8 +409,13 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
   }) {
     return DragTarget<TicketModel>(
       onWillAcceptWithDetails: (details) => details.data.status != status,
-      onAcceptWithDetails: (details) =>
-          _handleTicketDrop(context, details.data, status, ticketProvider, admin),
+      onAcceptWithDetails: (details) => _handleTicketDrop(
+        context,
+        details.data,
+        status,
+        ticketProvider,
+        admin,
+      ),
       builder: (context, candidateData, rejectedData) {
         final isHovering = candidateData.isNotEmpty;
         return AnimatedContainer(
@@ -350,7 +425,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             color: isHovering ? const Color(0xFFE0E7FF) : columnBg,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isHovering ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
+              color: isHovering
+                  ? const Color(0xFF4F46E5)
+                  : const Color(0xFFE2E8F0),
               width: isHovering ? 2 : 1,
             ),
             boxShadow: isHovering
@@ -397,7 +474,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: status == 'Chờ xử lý' ? const Color(0xFF1E293B) : accentColor,
+                              color: status == 'Chờ xử lý'
+                                  ? const Color(0xFF1E293B)
+                                  : accentColor,
                             ),
                           ),
                         ),
@@ -405,7 +484,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
@@ -413,7 +495,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ),
                     child: Text(
                       '${columnTickets.length} Ticket${columnTickets.length > 1 ? 's' : ''}',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF475569),
+                      ),
                     ),
                   ),
                 ],
@@ -424,12 +510,17 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ? Center(
                         child: Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 32,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.7),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: isHovering ? const Color(0xFF4F46E5) : const Color(0xFFCBD5E1),
+                              color: isHovering
+                                  ? const Color(0xFF4F46E5)
+                                  : const Color(0xFFCBD5E1),
                             ),
                           ),
                           child: Column(
@@ -438,14 +529,18 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                               Icon(
                                 Icons.open_with_rounded,
                                 size: 30,
-                                color: isHovering ? const Color(0xFF4F46E5) : const Color(0xFF94A3B8),
+                                color: isHovering
+                                    ? const Color(0xFF4F46E5)
+                                    : const Color(0xFF94A3B8),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 'Kéo thả phiếu sự cố vào cột này',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: isHovering ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                                  color: isHovering
+                                      ? const Color(0xFF4F46E5)
+                                      : const Color(0xFF64748B),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -487,7 +582,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.assignment_turned_in_outlined, size: 48, color: Color(0xFFCBD5E1)),
+              const Icon(
+                Icons.assignment_turned_in_outlined,
+                size: 48,
+                color: Color(0xFFCBD5E1),
+              ),
               const SizedBox(height: 12),
               Text(
                 'Không có sự cố nào ở cột "$status"\nNhấn giữ thẻ và kéo vào tiêu đề tab để chuyển cột',
@@ -506,7 +605,12 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
       separatorBuilder: (context, index) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final ticket = columnTickets[index];
-        return _buildDraggableCard(ticket, ticketProvider, admin, isWide: false);
+        return _buildDraggableCard(
+          ticket,
+          ticketProvider,
+          admin,
+          isWide: false,
+        );
       },
     );
   }
@@ -557,7 +661,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
     );
   }
 
-  Widget _buildKanbanCard(TicketModel ticket, TicketProvider ticketProvider, AdminProvider admin) {
+  Widget _buildKanbanCard(
+    TicketModel ticket,
+    TicketProvider ticketProvider,
+    AdminProvider admin,
+  ) {
     Color priorityColor;
     switch (ticket.priority) {
       case 'Khẩn cấp':
@@ -604,27 +712,71 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Icon(Icons.drag_indicator_rounded, size: 16, color: Color(0xFF94A3B8)),
+                    const Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 16,
+                      color: Color(0xFF94A3B8),
+                    ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(6)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       child: Text(
                         ticket.ticketCode,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF475569)),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                          color: Color(0xFF475569),
+                        ),
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(6)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       child: Text(
                         ticket.roomCode,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF2563EB)),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                          color: Color(0xFF2563EB),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Gọi cư dân về sự cố này',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                icon: const Icon(
+                  Icons.video_call_rounded,
+                  color: Color(0xFF4F46E5),
+                  size: 20,
+                ),
+                onPressed: !{'Chờ xử lý', 'Đang sửa'}.contains(ticket.status)
+                    ? null
+                    : () => showSmartStayCallModal(
+                        context,
+                        incidentId: ticket.ticketId,
+                        initialTargetRole: 'CuDan',
+                        initialTargetName: 'Cư dân ${ticket.roomCode}',
+                        initialVideo: true,
+                      ),
+              ),
+              const SizedBox(width: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -633,7 +785,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 ),
                 child: Text(
                   ticket.priority,
-                  style: TextStyle(color: priorityColor, fontWeight: FontWeight.bold, fontSize: 10),
+                  style: TextStyle(
+                    color: priorityColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 10,
+                  ),
                 ),
               ),
             ],
@@ -642,14 +798,22 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
           const SizedBox(height: 10),
           Text(
             ticket.title,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+              color: Color(0xFF0F172A),
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             ticket.description,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.3),
+            style: const TextStyle(
+              fontSize: 12,
+              color: Color(0xFF64748B),
+              height: 1.3,
+            ),
           ),
 
           if (ticket.images.isNotEmpty) ...[
@@ -658,7 +822,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)),
+                  MaterialPageRoute(
+                    builder: (_) => TicketDetailScreen(ticket: ticket),
+                  ),
                 );
               },
               borderRadius: BorderRadius.circular(8),
@@ -668,7 +834,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 children: [
                   if (ticket.images.any((m) => m.imageType != 'VideoSuCo'))
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFEFF6FF),
                         borderRadius: BorderRadius.circular(6),
@@ -677,7 +846,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.photo_camera_rounded, size: 12, color: Color(0xFF2563EB)),
+                          const Icon(
+                            Icons.photo_camera_rounded,
+                            size: 12,
+                            color: Color(0xFF2563EB),
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             'Ảnh hiện trường (${ticket.images.where((m) => m.imageType != 'VideoSuCo').length})',
@@ -692,7 +865,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ),
                   if (ticket.images.any((m) => m.imageType == 'VideoSuCo'))
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFEF2F2),
                         borderRadius: BorderRadius.circular(6),
@@ -701,7 +877,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.videocam_rounded, size: 12, color: Color(0xFFDC2626)),
+                          Icon(
+                            Icons.videocam_rounded,
+                            size: 12,
+                            color: Color(0xFFDC2626),
+                          ),
                           SizedBox(width: 4),
                           Text(
                             'Video sự cố',
@@ -725,10 +905,14 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: isOverdue ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
+                color: isOverdue
+                    ? const Color(0xFFFEF2F2)
+                    : const Color(0xFFF0FDF4),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: isOverdue ? const Color(0xFFFECACA) : const Color(0xFFBBF7D0),
+                  color: isOverdue
+                      ? const Color(0xFFFECACA)
+                      : const Color(0xFFBBF7D0),
                 ),
               ),
               child: Row(
@@ -737,7 +921,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   Icon(
                     isOverdue ? Icons.timer_off_outlined : Icons.timer_outlined,
                     size: 13,
-                    color: isOverdue ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                    color: isOverdue
+                        ? const Color(0xFFDC2626)
+                        : const Color(0xFF16A34A),
                   ),
                   const SizedBox(width: 4),
                   Flexible(
@@ -750,7 +936,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: isOverdue ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                        color: isOverdue
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF16A34A),
                       ),
                     ),
                   ),
@@ -766,7 +954,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
           // Kỹ thuật viên phụ trách & lịch sử
           Row(
             children: [
-              const Icon(Icons.engineering_outlined, size: 14, color: Color(0xFF64748B)),
+              const Icon(
+                Icons.engineering_outlined,
+                size: 14,
+                color: Color(0xFF64748B),
+              ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
@@ -777,8 +969,12 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: ticket.technicianName != null ? FontWeight.w600 : FontWeight.normal,
-                    color: ticket.technicianName != null ? const Color(0xFF0F172A) : const Color(0xFFEF4444),
+                    fontWeight: ticket.technicianName != null
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                    color: ticket.technicianName != null
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFEF4444),
                   ),
                 ),
               ),
@@ -788,11 +984,19 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.history_rounded, size: 14, color: Color(0xFF2563EB)),
+                    const Icon(
+                      Icons.history_rounded,
+                      size: 14,
+                      color: Color(0xFF2563EB),
+                    ),
                     const SizedBox(width: 2),
                     Text(
                       'Lịch sử (${ticket.activityLogs.length})',
-                      style: const TextStyle(fontSize: 10, color: Color(0xFF2563EB), fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF2563EB),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -809,7 +1013,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 Expanded(
                   child: OutlinedButton.icon(
                     icon: Icon(
-                      ticket.technicianName == null ? Icons.person_add_rounded : Icons.swap_horiz_rounded,
+                      ticket.technicianName == null
+                          ? Icons.person_add_rounded
+                          : Icons.swap_horiz_rounded,
                       size: 14,
                     ),
                     label: Text(
@@ -820,16 +1026,30 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(44, 44),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
                     ),
-                    onPressed: () => _showAssignDialog(context, ticket, ticketProvider, admin),
+                    onPressed: () => _showAssignDialog(
+                      context,
+                      ticket,
+                      ticketProvider,
+                      admin,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
                     label: const Text(
                       'Bắt Đầu Sửa',
                       maxLines: 1,
@@ -839,10 +1059,21 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(44, 44),
                       backgroundColor: const Color(0xFFF59E0B),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
                     ),
-                    onPressed: () => _handleTicketDrop(context, ticket, 'Đang sửa', ticketProvider, admin),
+                    onPressed: () => _handleTicketDrop(
+                      context,
+                      ticket,
+                      'Đang sửa',
+                      ticketProvider,
+                      admin,
+                    ),
                   ),
                 ),
               ] else if (ticket.status == 'Đang sửa') ...[
@@ -853,9 +1084,17 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(44, 44),
                       padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
-                    onPressed: () => _handleTicketDrop(context, ticket, 'Chờ xử lý', ticketProvider, admin),
+                    onPressed: () => _handleTicketDrop(
+                      context,
+                      ticket,
+                      'Chờ xử lý',
+                      ticketProvider,
+                      admin,
+                    ),
                     child: const Icon(Icons.arrow_back_rounded, size: 16),
                   ),
                 ),
@@ -871,16 +1110,30 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(44, 44),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
                     ),
-                    onPressed: () => _showAssignDialog(context, ticket, ticketProvider, admin),
+                    onPressed: () => _showAssignDialog(
+                      context,
+                      ticket,
+                      ticketProvider,
+                      admin,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(Icons.check_circle_rounded, size: 15, color: Colors.white),
+                    icon: const Icon(
+                      Icons.check_circle_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    ),
                     label: const Text(
                       'Hoàn Thành',
                       maxLines: 1,
@@ -890,30 +1143,52 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(44, 44),
                       backgroundColor: const Color(0xFF10B981),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
                     ),
-                    onPressed: () => _handleTicketDrop(context, ticket, 'Hoàn thành', ticketProvider, admin),
+                    onPressed: () => _handleTicketDrop(
+                      context,
+                      ticket,
+                      'Hoàn thành',
+                      ticketProvider,
+                      admin,
+                    ),
                   ),
                 ),
               ] else ...[
                 Expanded(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF0FDF4),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.verified_rounded, size: 15, color: Color(0xFF16A34A)),
+                        const Icon(
+                          Icons.verified_rounded,
+                          size: 15,
+                          color: Color(0xFF16A34A),
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Đã xong • Chi phí: ${Formatters.formatCurrency(ticket.materialCost ?? 0)} • ${ticket.rating != null ? "${ticket.rating}★" : "Chờ đánh giá"}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF16A34A), fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF16A34A),
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -923,13 +1198,28 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 const SizedBox(width: 4),
                 IconButton(
                   tooltip: 'Sửa chi phí vật tư',
-                  icon: const Icon(Icons.edit_note_rounded, size: 20, color: Color(0xFF4F46E5)),
-                  onPressed: () => _showCompleteDialog(context, ticket, ticketProvider),
+                  icon: const Icon(
+                    Icons.edit_note_rounded,
+                    size: 20,
+                    color: Color(0xFF4F46E5),
+                  ),
+                  onPressed: () =>
+                      _showCompleteDialog(context, ticket, ticketProvider),
                 ),
                 IconButton(
                   tooltip: 'Chuyển lại Đang sửa',
-                  icon: const Icon(Icons.replay_rounded, size: 18, color: Color(0xFF64748B)),
-                  onPressed: () => _handleTicketDrop(context, ticket, 'Đang sửa', ticketProvider, admin),
+                  icon: const Icon(
+                    Icons.replay_rounded,
+                    size: 18,
+                    color: Color(0xFF64748B),
+                  ),
+                  onPressed: () => _handleTicketDrop(
+                    context,
+                    ticket,
+                    'Đang sửa',
+                    ticketProvider,
+                    admin,
+                  ),
                 ),
               ],
             ],
@@ -945,7 +1235,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
     TicketProvider ticketProvider,
     AdminProvider admin,
   ) {
-    final staffList = admin.staffList.where((s) => s.role == 'Kỹ thuật viên').toList();
+    final staffList = admin.staffList
+        .where((s) => s.role == 'Kỹ thuật viên')
+        .toList();
 
     showDialog(
       context: context,
@@ -956,10 +1248,22 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Sự cố: ${ticket.title}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              Text('Phòng: ${ticket.roomCode} • Mức ưu tiên: ${ticket.priority}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+              Text(
+                'Sự cố: ${ticket.title}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Phòng: ${ticket.roomCode} • Mức ưu tiên: ${ticket.priority}',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              ),
               const SizedBox(height: 16),
-              const Text('Chọn Kỹ thuật viên phụ trách:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text(
+                'Chọn Kỹ thuật viên phụ trách:',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               ...staffList.map((staff) {
                 return ListTile(
@@ -968,14 +1272,36 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     backgroundColor: Color(0xFFEFF6FF),
                     child: Icon(Icons.person, color: Color(0xFF2563EB)),
                   ),
-                  title: Text(staff.fullName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                  subtitle: Text(staff.phone, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                  title: Text(
+                    staff.fullName,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    staff.phone,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 14,
+                  ),
                   onTap: () {
-                    ticketProvider.assignTechnician(ticket.ticketId, staff.fullName);
+                    ticketProvider.assignTechnician(
+                      ticket.ticketId,
+                      staff.fullName,
+                    );
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Đã phân công ${staff.fullName} cho sự cố ${ticket.ticketCode}.')),
+                      SnackBar(
+                        content: Text(
+                          'Đã phân công ${staff.fullName} cho sự cố ${ticket.ticketCode}.',
+                        ),
+                      ),
                     );
                   },
                 );
@@ -983,16 +1309,27 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
           ],
         );
       },
     );
   }
 
-  void _showCompleteDialog(BuildContext context, TicketModel ticket, TicketProvider ticketProvider) {
-    final costCtrl = TextEditingController(text: (ticket.materialCost ?? 0).round().toString());
-    final noteCtrl = TextEditingController(text: 'Đã hoàn tất khắc phục và nghiệm thu');
+  void _showCompleteDialog(
+    BuildContext context,
+    TicketModel ticket,
+    TicketProvider ticketProvider,
+  ) {
+    final costCtrl = TextEditingController(
+      text: (ticket.materialCost ?? 0).round().toString(),
+    );
+    final noteCtrl = TextEditingController(
+      text: 'Đã hoàn tất khắc phục và nghiệm thu',
+    );
 
     showDialog(
       context: context,
@@ -1022,18 +1359,34 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+              ),
               onPressed: () {
                 final cost = double.tryParse(costCtrl.text) ?? 0.0;
-                ticketProvider.completeRepair(ticket.ticketId, materialCost: cost, note: noteCtrl.text);
+                ticketProvider.completeRepair(
+                  ticket.ticketId,
+                  materialCost: cost,
+                  note: noteCtrl.text,
+                );
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Đã cập nhật chi phí vật tư cho ${ticket.ticketCode}!')),
+                  SnackBar(
+                    content: Text(
+                      'Đã cập nhật chi phí vật tư cho ${ticket.ticketCode}!',
+                    ),
+                  ),
                 );
               },
-              child: const Text('Lưu cập nhật', style: TextStyle(color: Colors.white)),
+              child: const Text(
+                'Lưu cập nhật',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
           ],
         );
@@ -1060,7 +1413,11 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.radio_button_checked, size: 14, color: Color(0xFF2563EB)),
+                          const Icon(
+                            Icons.radio_button_checked,
+                            size: 14,
+                            color: Color(0xFF2563EB),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -1068,16 +1425,25 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                               children: [
                                 Text(
                                   log.action,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
                                 ),
                                 Text(
                                   'Người thực hiện: ${log.actorName} • ${Formatters.formatDateTime(log.timestamp)}',
-                                  style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
                                 if (log.note != null && log.note!.isNotEmpty)
                                   Text(
                                     log.note!,
-                                    style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontStyle: FontStyle.italic,
+                                    ),
                                   ),
                               ],
                             ),
@@ -1088,17 +1454,28 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
           ],
         );
       },
     );
   }
 
-  void _showCreateTicketModal(BuildContext context, TicketProvider ticketProvider, AdminProvider admin) {
+  void _showCreateTicketModal(
+    BuildContext context,
+    TicketProvider ticketProvider,
+    AdminProvider admin,
+  ) {
     final descCtrl = TextEditingController();
-    final occupiedRooms = admin.rooms.where((r) => r.status == 'Đang ở').toList();
-    String selectedRoom = occupiedRooms.isNotEmpty ? occupiedRooms.first.roomCode : 'P.305';
+    final occupiedRooms = admin.rooms
+        .where((r) => r.status == 'Đang ở')
+        .toList();
+    String selectedRoom = occupiedRooms.isNotEmpty
+        ? occupiedRooms.first.roomCode
+        : 'P.305';
     String selectedCategory = 'Thiết bị điện (Máy lạnh, đèn, ổ cắm)';
     String selectedPriority = 'Cao';
     String? pickedImageDataUrl;
@@ -1119,7 +1496,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                   Expanded(
                     child: Text(
                       'Tạo Phiếu Sự Cố Kỹ Thuật Mới',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -1137,7 +1517,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       items: occupiedRooms.map((r) {
                         return DropdownMenuItem(
                           value: r.roomCode,
-                          child: Text('${r.roomCode} (${r.residentName ?? "Cư dân"})', style: const TextStyle(fontSize: 12)),
+                          child: Text(
+                            '${r.roomCode} (${r.residentName ?? "Cư dân"})',
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         );
                       }).toList(),
                       onChanged: (v) {
@@ -1154,23 +1537,37 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                       items: const [
                         DropdownMenuItem(
                           value: 'Thiết bị điện (Máy lạnh, đèn, ổ cắm)',
-                          child: Text('Thiết bị điện (Máy lạnh, đèn, ổ cắm)', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'Thiết bị điện (Máy lạnh, đèn, ổ cắm)',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'Đường ống nước & Vòi sen',
-                          child: Text('Đường ống nước & Vòi sen', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'Đường ống nước & Vòi sen',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'Khóa cửa thông minh & Thẻ từ',
-                          child: Text('Khóa cửa thông minh & Thẻ từ', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'Khóa cửa thông minh & Thẻ từ',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'Nội thất gỗ & Cửa sổ',
-                          child: Text('Nội thất gỗ & Cửa sổ', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'Nội thất gỗ & Cửa sổ',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setDialogState(() => selectedCategory = v);
+                        if (v != null) {
+                          setDialogState(() => selectedCategory = v);
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
@@ -1181,12 +1578,23 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                         prefixIcon: Icon(Icons.flag_outlined),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'Khẩn cấp', child: Text('Khẩn cấp (Xử lý trong 2h)')),
-                        DropdownMenuItem(value: 'Cao', child: Text('Ưu tiên Cao (Trong ngày)')),
-                        DropdownMenuItem(value: 'Trung bình', child: Text('Trung bình (Trong 48h)')),
+                        DropdownMenuItem(
+                          value: 'Khẩn cấp',
+                          child: Text('Khẩn cấp (Xử lý trong 2h)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Cao',
+                          child: Text('Ưu tiên Cao (Trong ngày)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Trung bình',
+                          child: Text('Trung bình (Trong 48h)'),
+                        ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setDialogState(() => selectedPriority = v);
+                        if (v != null) {
+                          setDialogState(() => selectedPriority = v);
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
@@ -1216,7 +1624,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                               pickedImageName = picked.fileName;
                             });
                           },
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                          ),
                           icon: Icon(
                             pickedImageDataUrl != null
                                 ? Icons.check_circle_rounded
@@ -1276,11 +1686,23 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Hủy')),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('Hủy'),
+                ),
                 ElevatedButton.icon(
-                  icon: const Icon(Icons.send_rounded, size: 15, color: Colors.white),
-                  label: const Text('Phát Hành Phiếu Sự Cố', style: TextStyle(color: Colors.white)),
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                  icon: const Icon(
+                    Icons.send_rounded,
+                    size: 15,
+                    color: Colors.white,
+                  ),
+                  label: const Text(
+                    'Phát Hành Phiếu Sự Cố',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                  ),
                   onPressed: () async {
                     final desc = descCtrl.text.trim().isEmpty
                         ? 'Báo hỏng $selectedCategory tại phòng $selectedRoom'
@@ -1299,7 +1721,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen> with SingleTicker
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Đã tạo thành công phiếu sự cố cho phòng $selectedRoom! Phiếu đã đưa vào cột Chờ Xử Lý.'),
+                          content: Text(
+                            'Đã tạo thành công phiếu sự cố cho phòng $selectedRoom! Phiếu đã đưa vào cột Chờ Xử Lý.',
+                          ),
                           backgroundColor: const Color(0xFF10B981),
                         ),
                       );

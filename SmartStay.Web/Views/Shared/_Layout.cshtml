@@ -1309,6 +1309,7 @@
             var countBadge = document.getElementById('ssCallCountBadge');
             var onlinePeersBar = document.getElementById('ssCallOnlinePeersBar');
             var callIncidentSelect = document.getElementById('ssCallIncidentSelect');
+            var pendingCallIncidentId = null;
 
             var incomingNameEl = document.getElementById('ssIncomingCallerName');
             var incomingRoleEl = document.getElementById('ssIncomingCallerRole');
@@ -1338,6 +1339,10 @@
                             String(item.incidentId)
                         ));
                     });
+                    if (pendingCallIncidentId != null) {
+                        callIncidentSelect.value = String(pendingCallIncidentId);
+                        pendingCallIncidentId = null;
+                    }
                     if (!eligible.length) callIncidentSelect.replaceChildren(new Option('Không có sự cố đang mở trong phạm vi của bạn', ''));
                 } catch (error) {
                     callIncidentSelect.replaceChildren(new Option(error.message || 'Không tải được sự cố', ''));
@@ -1892,8 +1897,9 @@
                 }
             });
 
-            window.openSmartStayCallModal = function (targetRole, targetName, autoStartVideo) {
+            window.openSmartStayCallModal = function (targetRole, targetName, autoStartVideo, incidentId) {
                 callState.targetClientId = '';
+                pendingCallIncidentId = incidentId || null;
                 if (targetRole) callState.targetRole = targetRole;
                 if (targetName) {
                     callState.targetName = targetName;

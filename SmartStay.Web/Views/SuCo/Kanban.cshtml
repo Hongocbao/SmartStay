@@ -209,6 +209,11 @@
             <div class="modal-body" id="incidentDetailBody">
                 <div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>
             </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="incidentCallResidentBtn" disabled>
+                    <i class="bi bi-camera-video me-1"></i> Gọi cư dân về sự cố này
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -834,6 +839,9 @@
         const body = document.getElementById('incidentDetailBody');
         document.getElementById('incidentDetailTitle').innerText = 'Chi tiết sự cố';
         document.getElementById('incidentDetailMeta').innerText = '';
+        const callResidentBtn = document.getElementById('incidentCallResidentBtn');
+        callResidentBtn.disabled = true;
+        callResidentBtn.onclick = null;
         body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>';
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
@@ -845,6 +853,11 @@
             const incident = data.incident || {};
             document.getElementById('incidentDetailTitle').innerText = `${incident.ticketCode || 'Sự cố'} — ${incident.title || ''}`;
             document.getElementById('incidentDetailMeta').innerText = `${incident.buildingName || ''} • ${incident.roomCode || ''} • ${incident.reporterName || ''} • ${incident.createdAtUtc ? new Date(incident.createdAtUtc).toLocaleString('vi-VN') : ''}`;
+            callResidentBtn.disabled = !['Open', 'InProgress'].includes(String(incident.status || ''));
+            callResidentBtn.onclick = () => {
+                const name = `Cư dân ${incident.roomCode || ''} · ${incident.ticketCode || ''}`;
+                window.openSmartStayCallModal?.('CuDan', name, null, Number(incident.incidentId || incidentId));
+            };
             const media = Array.isArray(data.mediaItems) ? data.mediaItems : Array.isArray(incident.mediaItems) ? incident.mediaItems : [];
             const mediaHtml = media.map(item => {
                 const url = safeMediaUrl(item.url);

@@ -166,6 +166,7 @@ public class CallSessionDto
     public string RoomCode { get; set; } = string.Empty;
     public int InitiatorUserId { get; set; }
     public string InitiatorName { get; set; } = string.Empty;
+    public string InitiatorRole { get; set; } = "CuDan";
     public int? ReceiverUserId { get; set; }
     public string? ReceiverName { get; set; }
     public string TargetRole { get; set; } = "QuanLy";

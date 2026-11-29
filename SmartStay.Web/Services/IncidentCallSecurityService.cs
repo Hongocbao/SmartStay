@@ -1320,6 +1320,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     RoomCode = phieu.MaPhongNavigation.KyHieuPhong,
                     InitiatorUserId = user.UserId,
                     InitiatorName = user.FullName,
+                    InitiatorRole = user.Role,
                     TargetRole = targetRole,
                     CallMode = normalizedMode,
                     Status = session.TrangThai,
@@ -1340,6 +1341,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     RoomCode = dto.RoomCode,
                     InitiatorUserId = dto.InitiatorUserId,
                     InitiatorName = dto.InitiatorName,
+                    InitiatorRole = dto.InitiatorRole,
                     TargetRole = dto.TargetRole,
                     CallMode = dto.CallMode,
                     Status = dto.Status,
@@ -1652,6 +1654,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             .Include(c => c.MaPhieuSuCoNavigation)
             .Include(c => c.MaPhongNavigation)
             .Include(c => c.MaNguoiKhoiTaoNavigation)
+            .ThenInclude(u => u.MaVaiTroNavigation)
             .Include(c => c.MaNguoiTiepNhanNavigation)
             .Where(c => c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected);
 
@@ -2141,6 +2144,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             RoomCode = session.MaPhongNavigation?.KyHieuPhong ?? string.Empty,
             InitiatorUserId = session.MaNguoiKhoiTao,
             InitiatorName = session.MaNguoiKhoiTaoNavigation?.HoTen ?? $"User #{session.MaNguoiKhoiTao}",
+            InitiatorRole = CallSignalingEngine.NormalizeRole(session.MaNguoiKhoiTaoNavigation?.MaVaiTroNavigation?.TenVaiTro),
             ReceiverUserId = session.MaNguoiTiepNhan,
             ReceiverName = receiverName ?? session.MaNguoiTiepNhanNavigation?.HoTen,
             TargetRole = session.VaiTroMucTieu,

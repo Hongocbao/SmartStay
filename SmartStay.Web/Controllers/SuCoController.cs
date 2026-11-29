@@ -17,7 +17,9 @@ public class SuCoController : Controller
     public IActionResult Kanban()
     {
         ViewData["Title"] = "Điều phối Sự cố & Bảo trì kỹ thuật (Bảng Kanban)";
-        var supabaseUrl = _configuration["Supabase:Url"] ?? Environment.GetEnvironmentVariable("SUPABASE_URL");
+        var supabaseUrl = _configuration["Supabase:Url"]
+            ?? Environment.GetEnvironmentVariable("SUPABASE_URL")
+            ?? "https://odasdzyuriucofavonjl.supabase.co";
         ViewData["IncidentMediaOrigin"] = Uri.TryCreate(supabaseUrl, UriKind.Absolute, out var mediaUri)
             ? mediaUri.GetLeftPart(UriPartial.Authority)
             : string.Empty;

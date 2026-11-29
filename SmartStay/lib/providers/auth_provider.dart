@@ -251,20 +251,18 @@ class AuthProvider extends ChangeNotifier {
     final resident = current.residentProfile;
     final birthDate = DateTime.tryParse((raw['dateOfBirth'] ?? '').toString());
     final hydratedResident = resident?.copyWith(
-            dateOfBirth: birthDate,
-            gender: (raw['gender'] ?? resident.gender).toString(),
-            idCardNumber: (raw['idCardNumber'] ?? resident.idCardNumber)
-                .toString(),
-            permanentAddress:
-                (raw['permanentAddress'] ?? resident.permanentAddress)
-                    .toString(),
-            emergencyContactName:
-                (raw['emergencyContactName'] ?? resident.emergencyContactName)
-                    .toString(),
-            emergencyContactPhone:
-                (raw['emergencyContactPhone'] ?? resident.emergencyContactPhone)
-                    .toString(),
-          );
+      dateOfBirth: birthDate,
+      gender: (raw['gender'] ?? resident.gender).toString(),
+      idCardNumber: (raw['idCardNumber'] ?? resident.idCardNumber).toString(),
+      permanentAddress: (raw['permanentAddress'] ?? resident.permanentAddress)
+          .toString(),
+      emergencyContactName:
+          (raw['emergencyContactName'] ?? resident.emergencyContactName)
+              .toString(),
+      emergencyContactPhone:
+          (raw['emergencyContactPhone'] ?? resident.emergencyContactPhone)
+              .toString(),
+    );
     _user = current.copyWith(
       fullName: (raw['fullName'] ?? current.fullName).toString(),
       phone: (raw['phone'] ?? current.phone).toString(),
@@ -468,6 +466,7 @@ class AuthProvider extends ChangeNotifier {
           phone: '0901234567',
           fullName: fullName,
           role: role,
+          backendRole: rawRole,
           roomCode: room,
           mustChangePassword: false,
           residentProfile: role == 'Cư dân'
@@ -505,6 +504,12 @@ class AuthProvider extends ChangeNotifier {
           phone: localAcc.phone,
           fullName: localAcc.fullName,
           role: localAcc.role,
+          backendRole: localAcc.role == 'Quản trị viên'
+              ? 'Admin'
+              : (localAcc.username.toLowerCase().contains('kythuat') ||
+                        localAcc.username.toLowerCase() == 'tech'
+                    ? 'KyThuat'
+                    : (localAcc.role == 'Cư dân' ? 'CuDan' : 'QuanLy')),
           roomCode: localAcc.roomCode,
           mustChangePassword: false,
           residentProfile: localAcc.role == 'Cư dân'
@@ -549,6 +554,11 @@ class AuthProvider extends ChangeNotifier {
                     ? 'Ban Quản Lý & Kỹ Thuật SmartStay'
                     : 'Hồ Ngọc Bảo ($cleanUser)'),
           role: role,
+          backendRole: isSystemAdmin
+              ? 'Admin'
+              : (key.contains('kythuat') || key.contains('tech')
+                    ? 'KyThuat'
+                    : (isManagementUser ? 'QuanLy' : 'CuDan')),
           roomCode: (isSystemAdmin || isManagementUser) ? null : 'P.305',
           mustChangePassword: false,
           residentProfile: (isSystemAdmin || isManagementUser)
@@ -630,6 +640,7 @@ class AuthProvider extends ChangeNotifier {
           phone: cleanPhone.isNotEmpty ? cleanPhone : '0901234567',
           fullName: cleanName,
           role: 'Cư dân',
+          backendRole: 'CuDan',
           roomCode: assignedRoom,
           mustChangePassword: false,
           residentProfile: _buildDefaultResidentProfile(
@@ -668,6 +679,7 @@ class AuthProvider extends ChangeNotifier {
         phone: newAccount.phone,
         fullName: newAccount.fullName,
         role: 'Cư dân',
+        backendRole: 'CuDan',
         roomCode: newAccount.roomCode,
         mustChangePassword: false,
         residentProfile: _buildDefaultResidentProfile(

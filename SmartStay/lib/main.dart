@@ -102,14 +102,7 @@ class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
 
     _checking = true;
     try {
-      final role = auth.effectiveAiRoleMode == 'admin'
-          ? 'Admin'
-          : auth.effectiveAiRoleMode == 'resident'
-          ? 'CuDan'
-          : ((auth.user?.username.toLowerCase() == 'kythuat' ||
-                    auth.currentRole.toLowerCase().contains('kỹ thuật'))
-                ? 'KyThuat'
-                : 'QuanLy');
+      final role = user.effectiveBackendRole;
       final calls = await ApiService().getActiveIncidentCalls();
       final incoming = calls.where(
         (call) =>

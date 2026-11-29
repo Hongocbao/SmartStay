@@ -5,6 +5,7 @@ class UserModel {
   final String phone;
   final String fullName;
   final String role;
+  final String? backendRole;
   final String? roomCode;
   final bool mustChangePassword;
   final String? avatarUrl;
@@ -17,13 +18,59 @@ class UserModel {
     required this.phone,
     required this.fullName,
     required this.role,
+    this.backendRole,
     this.roomCode,
     this.mustChangePassword = false,
     this.avatarUrl,
     this.residentProfile,
   });
 
-  String get effectiveRoomCode => roomCode ?? residentProfile?.roomCode ?? 'P.101';
+  String get effectiveRoomCode =>
+      roomCode ?? residentProfile?.roomCode ?? 'P.101';
+
+  String get effectiveBackendRole {
+    final canonical = (backendRole ?? '').trim();
+    if (const {'Admin', 'QuanLy', 'KyThuat', 'CuDan'}.contains(canonical)) {
+      return canonical;
+    }
+    final backendLower = canonical.toLowerCase();
+    if (backendLower.contains('admin') ||
+        backendLower.contains('quản trị') ||
+        backendLower.contains('quan tri')) {
+      return 'Admin';
+    }
+    if (backendLower.contains('kỹ thuật') ||
+        backendLower.contains('ky thuat') ||
+        backendLower.contains('kythuat')) {
+      return 'KyThuat';
+    }
+    if (backendLower.contains('quản lý') ||
+        backendLower.contains('quan ly') ||
+        backendLower.contains('quanly')) {
+      return 'QuanLy';
+    }
+    if (backendLower.contains('cư dân') ||
+        backendLower.contains('cu dan') ||
+        backendLower == 'resident') {
+      return 'CuDan';
+    }
+    final roleLower = role.toLowerCase();
+    final usernameLower = username.toLowerCase();
+    if (roleLower.contains('quản trị') || roleLower == 'admin') {
+      return 'Admin';
+    }
+    if (usernameLower.contains('kythuat') ||
+        usernameLower == 'tech' ||
+        (roleLower.contains('kỹ thuật') && !roleLower.contains('quản lý'))) {
+      return 'KyThuat';
+    }
+    if (roleLower.contains('quản lý') ||
+        roleLower == 'manager' ||
+        usernameLower.contains('quanly')) {
+      return 'QuanLy';
+    }
+    return 'CuDan';
+  }
 
   UserModel copyWith({
     int? userId,
@@ -32,6 +79,7 @@ class UserModel {
     String? phone,
     String? fullName,
     String? role,
+    String? backendRole,
     String? roomCode,
     bool? mustChangePassword,
     String? avatarUrl,
@@ -45,6 +93,7 @@ class UserModel {
       phone: phone ?? this.phone,
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
+      backendRole: backendRole ?? this.backendRole,
       roomCode: roomCode ?? this.roomCode,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
       avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
@@ -60,6 +109,7 @@ class UserModel {
       phone: json['phone'] ?? '',
       fullName: json['fullName'] ?? '',
       role: json['role'] ?? 'Cư dân',
+      backendRole: json['backendRole'] as String?,
       roomCode: json['roomCode'],
       mustChangePassword: json['mustChangePassword'] ?? false,
       avatarUrl: json['avatarUrl'],
@@ -77,6 +127,7 @@ class UserModel {
       'phone': phone,
       'fullName': fullName,
       'role': role,
+      'backendRole': effectiveBackendRole,
       'roomCode': roomCode,
       'mustChangePassword': mustChangePassword,
       'avatarUrl': avatarUrl,
@@ -132,7 +183,8 @@ class ResidentProfile {
       idCardNumber: idCardNumber ?? this.idCardNumber,
       permanentAddress: permanentAddress ?? this.permanentAddress,
       emergencyContactName: emergencyContactName ?? this.emergencyContactName,
-      emergencyContactPhone: emergencyContactPhone ?? this.emergencyContactPhone,
+      emergencyContactPhone:
+          emergencyContactPhone ?? this.emergencyContactPhone,
     );
   }
 
@@ -142,7 +194,8 @@ class ResidentProfile {
       roomCode: json['roomCode'] ?? '',
       buildingName: json['buildingName'] ?? '',
       floorNumber: json['floorNumber'] ?? 1,
-      dateOfBirth: DateTime.tryParse(json['dateOfBirth'] ?? '') ?? DateTime(2003, 1, 1),
+      dateOfBirth:
+          DateTime.tryParse(json['dateOfBirth'] ?? '') ?? DateTime(2003, 1, 1),
       gender: json['gender'] ?? 'Nam',
       idCardNumber: json['idCardNumber'] ?? '',
       permanentAddress: json['permanentAddress'] ?? '',
