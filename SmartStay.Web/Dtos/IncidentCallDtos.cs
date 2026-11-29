@@ -141,6 +141,19 @@ public class IncidentSummaryDto
     public DateTime CreatedAtUtc { get; set; }
     public bool HasActiveCall { get; set; }
     public string? ActiveCallSessionId { get; set; }
+    public int? AssignedTechnicianId { get; set; }
+    public string? AssignedTechnicianName { get; set; }
+    public decimal? MaterialCost { get; set; }
+    public List<IncidentMediaDto> MediaItems { get; set; } = new();
+}
+
+public class IncidentMediaDto
+{
+    public int MediaId { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public string MediaType { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public DateTime UploadedAtUtc { get; set; }
 }
 
 public class CallSessionDto

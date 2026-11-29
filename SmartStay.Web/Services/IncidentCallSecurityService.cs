@@ -578,6 +578,35 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
         var rows = await query.OrderByDescending(x => x.ps.ThoiDiemTao).Take(100).ToListAsync(ct);
 
+        var incidentIds = rows.Select(x => x.ps.MaPhieuSuCo).ToList();
+        var mediaRows = await _db.HinhAnhSuCos.AsNoTracking()
+            .Where(m => incidentIds.Contains(m.MaPhieuSuCo))
+            .OrderBy(m => m.ThoiDiemTaiLen)
+            .Select(m => new
+            {
+                IncidentId = m.MaPhieuSuCo,
+                Media = new IncidentMediaDto
+                {
+                    MediaId = m.MaHinhAnh,
+                    Url = m.DuongDanTep,
+                    MediaType = m.LoaiTep,
+                    Category = m.LoaiHinhAnh,
+                    UploadedAtUtc = m.ThoiDiemTaiLen
+                }
+            })
+            .ToListAsync(ct);
+        var mediaByIncident = mediaRows
+            .GroupBy(x => x.IncidentId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Media).ToList());
+        var assignedTechnicianIds = rows
+            .Where(x => x.ps.NguoiDuocGiao.HasValue)
+            .Select(x => x.ps.NguoiDuocGiao!.Value)
+            .Distinct()
+            .ToList();
+        var assignedTechnicianNames = await _db.NguoiDungs.AsNoTracking()
+            .Where(x => assignedTechnicianIds.Contains(x.MaNguoiDung))
+            .ToDictionaryAsync(x => x.MaNguoiDung, x => x.HoTen, ct);
+
         var activeCalls = await _db.PhienGoiSuCos
             .AsNoTracking()
             .Where(c => c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected)
@@ -614,7 +643,13 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 Reason = x.hs?.LyDoDanhDau ?? x.ps.LyDoTuChoi,
                 CreatedAtUtc = x.ps.ThoiDiemTao,
                 HasActiveCall = !string.IsNullOrEmpty(activeCallId),
-                ActiveCallSessionId = activeCallId
+                ActiveCallSessionId = activeCallId,
+                AssignedTechnicianId = x.ps.NguoiDuocGiao,
+                AssignedTechnicianName = x.ps.NguoiDuocGiao.HasValue
+                    ? assignedTechnicianNames.GetValueOrDefault(x.ps.NguoiDuocGiao.Value)
+                    : null,
+                MaterialCost = x.ps.ChiPhiVatTu,
+                MediaItems = mediaByIncident.GetValueOrDefault(x.ps.MaPhieuSuCo, new List<IncidentMediaDto>())
             };
         }).ToList();
 
@@ -658,6 +693,19 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 incidentId.ToString(), null, new { reason = "ViewDetailDenied", targetRoom = row.p.MaPhong, targetBuilding = row.p.MaToaNha }, ipAddress, ct);
             return ServiceOperationResult<object>.Fail(403, "FORBIDDEN", "Bạn không có quyền xem sự cố thuộc phạm vi khác.");
         }
+
+        var mediaItems = await _db.HinhAnhSuCos.AsNoTracking()
+            .Where(m => m.MaPhieuSuCo == incidentId)
+            .OrderBy(m => m.ThoiDiemTaiLen)
+            .Select(m => new IncidentMediaDto
+            {
+                MediaId = m.MaHinhAnh,
+                Url = m.DuongDanTep,
+                MediaType = m.LoaiTep,
+                Category = m.LoaiHinhAnh,
+                UploadedAtUtc = m.ThoiDiemTaiLen
+            })
+            .ToListAsync(ct);
 
         var hs = await _db.HoSoSuCoBaoMats.AsNoTracking().FirstOrDefaultAsync(h => h.MaPhieuSuCo == incidentId, ct);
         var calls = await _db.PhienGoiSuCos.AsNoTracking()
@@ -711,8 +759,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 Reason = hs?.LyDoDanhDau ?? row.ps.LyDoTuChoi,
                 CreatedAtUtc = row.ps.ThoiDiemTao,
                 HasActiveCall = calls.Any(c => CallSessionStatus.IsActive(c.Status)),
-                ActiveCallSessionId = calls.FirstOrDefault(c => CallSessionStatus.IsActive(c.Status))?.SessionId
+                ActiveCallSessionId = calls.FirstOrDefault(c => CallSessionStatus.IsActive(c.Status))?.SessionId,
+                MediaItems = mediaItems
             },
+            mediaItems,
             callSessions = calls
         };
 

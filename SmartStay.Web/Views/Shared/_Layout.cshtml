@@ -1001,9 +1001,12 @@
                     </span>
                     <h6 class="fw-bold mb-1" id="ssIncomingCallerName">Đang có cuộc gọi đến...</h6>
                     <div class="small text-white-50 mb-3" id="ssIncomingCallerRole">Cư dân SmartStay</div>
-                    <div class="d-flex justify-content-center gap-3 mt-2">
+                    <div class="d-flex flex-wrap justify-content-center gap-3 mt-2">
                         <button type="button" id="ssIncomingRejectBtn" class="btn btn-danger rounded-pill px-3 py-2 fw-semibold">
                             <i class="bi bi-telephone-x-fill me-1"></i> Từ chối
+                        </button>
+                        <button type="button" id="ssIncomingSpamBtn" class="btn btn-outline-warning rounded-pill px-3 py-2 fw-semibold d-none">
+                            <i class="bi bi-shield-exclamation me-1"></i> Báo spam
                         </button>
                         <button type="button" id="ssIncomingAcceptBtn" class="btn btn-success rounded-pill px-3 py-2 fw-semibold">
                             <i class="bi bi-telephone-fill me-1"></i> Chấp nhận (Nghe máy)
@@ -1013,6 +1016,7 @@
             </div>
         </div>
     </div>
+    <form id="ssGlobalAntiForgery" class="d-none">@Html.AntiForgeryToken()</form>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="~/js/smartstay-rtc.js" asp-append-version="true"></script>
@@ -1311,6 +1315,10 @@
             var incomingModeBadge = document.getElementById('ssIncomingCallModeBadge');
             var incomingAcceptBtn = document.getElementById('ssIncomingAcceptBtn');
             var incomingRejectBtn = document.getElementById('ssIncomingRejectBtn');
+            var incomingSpamBtn = document.getElementById('ssIncomingSpamBtn');
+            if (incomingSpamBtn && (serverRole === 'Admin' || serverRole === 'QuanLy')) {
+                incomingSpamBtn.classList.remove('d-none');
+            }
 
             async function loadCallIncidents() {
                 if (!callIncidentSelect) return;
@@ -1512,6 +1520,7 @@
                         if (timerText) timerText.innerText = 'Tín hiệu gọi cũ bị từ chối. Hãy gọi từ một sự cố đang mở.';
                     },
                     onIncomingIncidentCall: function (session) {
+                        rtcManager.ringtone.start();
                         callState.pendingIncomingPacket = session;
                         if (incomingNameEl) incomingNameEl.innerText = session.initiatorName || 'Cuộc gọi sự cố mới';
                         if (incomingRoleEl) incomingRoleEl.innerText = 'Sự cố #' + (session.ticketCode || session.incidentId || '');
@@ -1541,6 +1550,12 @@
                         refreshCallHistory();
                     },
                     onCallSessionEnded: function (session) {
+                        if (callState.pendingIncomingPacket && session && session.sessionId === callState.pendingIncomingPacket.sessionId) {
+                            rtcManager.ringtone.stop();
+                            callState.pendingIncomingPacket = null;
+                            var pendingModal = bootstrap.Modal.getInstance(incomingModalEl);
+                            if (pendingModal) pendingModal.hide();
+                        }
                         if (!session || session.sessionId !== callState.callId) return;
                         callState.active = false;
                         callState.ringingOutgoing = false;
@@ -1626,7 +1641,28 @@
             });
 
             rtcManager.start();
-            window.addEventListener('beforeunload', function () {
+            window.addEventListener('smartstay:incident-call-updated', function (event) {
+                var update = event.detail || {};
+                var pending = callState.pendingIncomingPacket;
+                var updatedSessionId = update.sessionId || update.SessionId;
+                var pendingSessionId = pending && (pending.sessionId || pending.SessionId);
+                if (!pending || !updatedSessionId || String(updatedSessionId) !== String(pendingSessionId) || !update.acceptedByUserId) return;
+                rtcManager.ringtone.stop();
+                callState.pendingIncomingPacket = null;
+                var pendingModal = bootstrap.Modal.getInstance(incomingModalEl);
+                if (pendingModal) pendingModal.hide();
+                showSmartStayWebToast('Cuộc gọi đã được ' + (update.acceptedByName || 'nhân sự trực') + ' tiếp nhận.');
+            });
+            window.addEventListener('pagehide', function () {
+                if (callState.active && callState.callId) {
+                    fetch('/api/calls/' + encodeURIComponent(callState.callId) + '/end', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        keepalive: true,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reason: 'Trang đóng hoặc điều hướng' })
+                    }).catch(function () { });
+                }
                 rtcManager.dispose();
             });
 
@@ -1780,6 +1816,37 @@
                     }
                     if (pkt) {
                         await rtcManager.rejectIncomingCall(pkt);
+                    }
+                });
+            }
+
+            if (incomingSpamBtn) {
+                incomingSpamBtn.addEventListener('click', async function () {
+                    var pkt = callState.pendingIncomingPacket;
+                    if (!pkt || !(serverRole === 'Admin' || serverRole === 'QuanLy')) return;
+                    if (!window.confirm('Đánh dấu sự cố này là Spam và tạm khóa quyền gọi của người báo cáo 30 phút?')) return;
+                    incomingSpamBtn.disabled = true;
+                    try {
+                        var spamRes = await fetch('/api/incidents/' + encodeURIComponent(pkt.incidentId) + '/mark-spam', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
+                            },
+                            body: JSON.stringify({ reason: 'Báo Spam từ popup cuộc gọi đến', blockReporterMinutes: 30 })
+                        });
+                        var spamResult = await spamRes.json();
+                        if (!spamRes.ok || spamResult.success !== true) throw new Error(spamResult.message || 'Không thể đánh dấu Spam.');
+                        rtcManager.ringtone.stop();
+                        callState.pendingIncomingPacket = null;
+                        var modal = bootstrap.Modal.getInstance(incomingModalEl);
+                        if (modal) modal.hide();
+                        showSmartStayWebToast('Đã đánh dấu sự cố Spam và tạm khóa quyền gọi 30 phút.');
+                    } catch (error) {
+                        showSmartStayWebToast(error.message || 'Không thể báo Spam lúc này.');
+                    } finally {
+                        incomingSpamBtn.disabled = false;
                     }
                 });
             }

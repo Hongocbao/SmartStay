@@ -196,6 +196,23 @@
     </div>
 </div>
 
+<div class="modal fade" id="modalChiTietSuCo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-bold" id="incidentDetailTitle">Chi tiết sự cố</h5>
+                    <div class="small text-muted" id="incidentDetailMeta"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body" id="incidentDetailBody">
+                <div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ================= MODAL TẠO PHIẾU SỰ CỐ MỚI ================= -->
 <div class="modal fade" id="newTicketModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -319,7 +336,7 @@
 
     function normalizeStatus(statusRaw) {
         const s = String(statusRaw || '').trim().toLowerCase();
-        if (s === 'completed' || s.includes('hoàn') || s.includes('xong')) return 'completed';
+        if (s === 'completed' || s === 'resolved' || s.includes('hoàn') || s.includes('xong')) return 'completed';
         if (s === 'inprogress' || s.includes('đang')) return 'inprogress';
         return 'pending';
     }
@@ -332,8 +349,8 @@
 
     function getPriorityBadgeClass(priority) {
         const p = String(priority || '').toLowerCase();
-        if (p.includes('khẩn')) return 'bg-danger text-white';
-        if (p.includes('cao')) return 'bg-warning text-dark';
+        if (p.includes('khẩn') || p.includes('critical')) return 'bg-danger text-white';
+        if (p.includes('cao') || p.includes('urgent')) return 'bg-warning text-dark';
         return 'bg-secondary-subtle text-secondary';
     }
 
@@ -365,11 +382,13 @@
         const desc = ticket.desc || '';
         const priority = ticket.priority || 'Cao';
         const resident = ticket.resident || 'Cư dân';
-        const ktv = ticket.ktv || (statusKey === 'inprogress' ? KTV_OPTIONS[0] : '');
+        const ktv = ticket.ktv || (!ticket.incidentId && statusKey === 'inprogress' ? KTV_OPTIONS[0] : '');
         const deadline = ticket.deadline || '';
-        const cost = ticket.cost || '150.000 đ';
+        const cost = ticket.cost || (ticket.incidentId ? '' : '150.000 đ');
         const ratingComment = ticket.ratingComment || '';
         const cardId = ticket.cardId || getCardIdFromCode(code);
+        const incidentId = Number(ticket.incidentId) || 0;
+        const mediaCount = Number(ticket.mediaCount) || 0;
 
         const safeCode = escapeHtml(code);
         const safeRoom = escapeHtml(room);
@@ -390,7 +409,9 @@
 
         if (statusKey === 'inprogress') {
             borderClass = 'border-primary-subtle shadow-sm';
-            middleHtml = `
+            middleHtml = incidentId
+                ? `<div class="p-2 rounded-2 bg-light fs-8 text-slate-700 mb-2"><i class="bi bi-person-check-fill text-primary me-1"></i>Phụ trách: ${escapeHtml(ktv || 'Chưa phân công')}</div>`
+                : `
                 <div class="p-2 rounded-2 bg-light fs-8 text-slate-700 mb-2">
                     <div class="d-flex align-items-center gap-2">
                         <span class="text-nowrap"><i class="bi bi-person-check-fill text-primary me-1"></i>KTV:</span>
@@ -414,7 +435,9 @@
         } else if (statusKey === 'completed') {
             borderClass = 'border-success-subtle';
             topBadgeHtml = `<span class="badge bg-success-subtle text-success fs-9">Đã nghiệm thu</span>`;
-            middleHtml = `
+            middleHtml = incidentId
+                ? (cost ? `<div class="small text-muted mb-2">Chi phí vật tư: ${safeCost}</div>` : '')
+                : `
                 <div class="p-2 rounded-2 bg-warning-subtle text-dark fs-8 mb-2 d-flex align-items-center justify-content-between">
                     <div>
                         <i class="bi bi-star-fill text-warning"></i>
@@ -427,7 +450,9 @@
                 </div>
                 ${ratingComment ? `<div class="fs-8 text-muted fst-italic mb-2">${safeComment}</div>` : ''}
             `;
-            footerRightHtml = `
+            footerRightHtml = incidentId
+                ? `<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1 fs-8 btn-move-status" data-target="inprogress" title="Mở lại sửa chữa"><i class="bi bi-arrow-counterclockwise"></i></button>`
+                : `
                 <div class="d-flex align-items-center gap-1">
                     <span class="fs-8 text-muted">Vật tư:</span>
                     <input type="text" class="form-control form-control-sm kanban-cost-input" value="${safeCost}" aria-label="Chi phí vật tư" title="Nhấp để sửa chi phí vật tư" />
@@ -458,6 +483,8 @@
                  data-deadline="${safeDeadline}"
                  data-cost="${safeCost}"
                  data-rating-comment="${safeComment}"
+                 data-incident-id="${incidentId}"
+                 data-media-count="${mediaCount}"
                  data-status="${statusKey}">
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                     <div class="d-flex align-items-center gap-1">
@@ -468,6 +495,7 @@
                 </div>
                 <h6 class="fw-bold fs-7 text-slate-900 mb-1">${safeTitle}</h6>
                 <p class="text-muted fs-8 mb-2">${safeDesc}</p>
+                ${incidentId ? `<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-secondary rounded-pill btn-incident-detail" data-incident-id="${incidentId}"><i class="bi bi-paperclip me-1"></i>${mediaCount ? `${mediaCount} tệp đính kèm` : 'Xem chi tiết'}</button></div>` : ''}
                 ${middleHtml}
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                     <span class="badge bg-primary-subtle text-primary fs-8">${safeRoom}</span>
@@ -498,6 +526,8 @@
             deadline: cardEl.dataset.deadline || '',
             cost: cardEl.dataset.cost || '150.000 đ',
             ratingComment: cardEl.dataset.ratingComment || '',
+            incidentId: Number(cardEl.dataset.incidentId) || 0,
+            mediaCount: Number(cardEl.dataset.mediaCount) || 0,
             status: cardEl.dataset.status || 'pending'
         };
     }
@@ -539,6 +569,10 @@
                 const targetStatus = btn.getAttribute('data-target');
                 moveTicketToColumn(cardEl, targetStatus);
             });
+        });
+
+        cardEl.querySelectorAll('.btn-incident-detail').forEach(btn => {
+            btn.addEventListener('click', () => openIncidentDetail(Number(btn.dataset.incidentId)));
         });
 
         const ktvSelect = cardEl.querySelector('.kanban-ktv-select');
@@ -633,6 +667,17 @@
     }
 
     function syncTicketToServer(ticket, targetStatus) {
+        if (ticket.incidentId) {
+            const apiStatus = targetStatus === 'inprogress' ? 'InProgress' : targetStatus === 'completed' ? 'Resolved' : 'Open';
+            return fetch(`/api/incidents/${ticket.incidentId}/status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
+                },
+                body: JSON.stringify({ status: apiStatus })
+            }).then(res => res.ok);
+        }
         return fetch('/api/sync/su-co', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -644,10 +689,10 @@
                 UuTien: ticket.priority,
                 TrangThai: toApiStatus(targetStatus)
             })
-        }).catch(() => {});
+        }).then(res => res.ok).catch(() => false);
     }
 
-    function moveTicketToColumn(cardEl, targetStatus, insertBeforeEl, options = {}) {
+    async function moveTicketToColumn(cardEl, targetStatus, insertBeforeEl, options = {}) {
         if (!cardEl) return;
         const normalizedTarget = normalizeStatus(targetStatus);
         const listEl = document.getElementById(getColumnListId(normalizedTarget));
@@ -667,10 +712,15 @@
             return;
         }
 
-        if (normalizedTarget === 'inprogress' && !data.ktv) {
+        if (options.syncApi !== false && !await syncTicketToServer(data, normalizedTarget)) {
+            showKanbanAlert('Không thể cập nhật phiếu. Hãy tải lại bảng và thử lại.');
+            return;
+        }
+
+        if (normalizedTarget === 'inprogress' && !data.ktv && !data.incidentId) {
             data.ktv = KTV_OPTIONS[0];
         }
-        if (normalizedTarget === 'completed' && !data.cost) {
+        if (normalizedTarget === 'completed' && !data.cost && !data.incidentId) {
             data.cost = '150.000 đ';
         }
 
@@ -686,10 +736,6 @@
         }
 
         updateKanbanCounts();
-
-        if (options.syncApi !== false) {
-            syncTicketToServer(data, normalizedTarget);
-        }
 
         if (options.silent !== true) {
             if (normalizedTarget === 'inprogress') {
@@ -770,6 +816,98 @@
         return `${Math.round(num).toLocaleString('vi-VN')} đ`;
     }
 
+    function safeMediaUrl(raw) {
+        try {
+            const url = new URL(String(raw || ''), window.location.origin);
+            const configuredStorageOrigin = '@(ViewData["IncidentMediaOrigin"] ?? string.Empty)';
+            const isSameOrigin = url.origin === window.location.origin;
+            const isConfiguredStorage = configuredStorageOrigin && url.origin === configuredStorageOrigin;
+            const isSecure = url.protocol === 'https:' || (isSameOrigin && url.protocol === 'http:');
+            return isSecure && (isSameOrigin || isConfiguredStorage) ? url.href : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    async function openIncidentDetail(incidentId) {
+        const modalEl = document.getElementById('modalChiTietSuCo');
+        const body = document.getElementById('incidentDetailBody');
+        document.getElementById('incidentDetailTitle').innerText = 'Chi tiết sự cố';
+        document.getElementById('incidentDetailMeta').innerText = '';
+        body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+        try {
+            const response = await fetch(`/api/incidents/${incidentId}`);
+            const payload = await response.json();
+            if (!response.ok || !payload.success || !payload.data) throw new Error(payload.message || 'Không tải được chi tiết sự cố.');
+            const data = payload.data;
+            const incident = data.incident || {};
+            document.getElementById('incidentDetailTitle').innerText = `${incident.ticketCode || 'Sự cố'} — ${incident.title || ''}`;
+            document.getElementById('incidentDetailMeta').innerText = `${incident.buildingName || ''} • ${incident.roomCode || ''} • ${incident.reporterName || ''} • ${incident.createdAtUtc ? new Date(incident.createdAtUtc).toLocaleString('vi-VN') : ''}`;
+            const media = Array.isArray(data.mediaItems) ? data.mediaItems : Array.isArray(incident.mediaItems) ? incident.mediaItems : [];
+            const mediaHtml = media.map(item => {
+                const url = safeMediaUrl(item.url);
+                if (!url) return '';
+                const type = String(item.mediaType || '').toLowerCase();
+                const label = escapeHtml(item.category || 'Tệp đính kèm');
+                if (type.includes('video')) return `<div class="col-12"><video controls preload="metadata" class="w-100 rounded" style="max-height:400px"><source src="${escapeHtml(url)}">Trình duyệt không hỗ trợ phát video.</video><div class="small text-muted mt-1">${label}</div></div>`;
+                if (type.includes('image')) return `<div class="col-6 col-md-4"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(url)}" alt="${label}" class="img-fluid rounded border" loading="lazy"></a><div class="small text-muted mt-1">${label}</div></div>`;
+                return `<div class="col-12"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a></div>`;
+            }).join('');
+            body.innerHTML = `<div class="mb-3"><div class="fw-semibold">${escapeHtml(incident.categoryName || 'Sự cố')} • ${escapeHtml(incident.severity || '')}</div><p class="mb-0 mt-2" style="white-space:pre-wrap">${escapeHtml(incident.description || 'Không có mô tả.')}</p></div><div class="row g-3">${mediaHtml || '<div class="col-12 text-muted">Không có ảnh hoặc video đính kèm.</div>'}</div>`;
+        } catch (error) {
+            body.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || 'Không tải được chi tiết sự cố.')}</div>`;
+        }
+    }
+
+    function syncIncidentsFromApi(incidents) {
+        document.querySelectorAll('.kanban-card').forEach(card => card.remove());
+        if (!Array.isArray(incidents)) return;
+        incidents.filter(i => !['Rejected', 'Spam'].includes(String(i.status || ''))).forEach(i => {
+            const status = normalizeStatus(i.status || 'Open');
+            const ticket = {
+                incidentId: i.incidentId,
+                cardId: `incident-${i.incidentId}`,
+                code: i.ticketCode,
+                room: i.roomCode,
+                title: i.title,
+                desc: i.description,
+                priority: i.severity,
+                resident: i.reporterName,
+                ktv: '',
+                deadline: '',
+                cost: '',
+                ratingComment: '',
+                mediaCount: Array.isArray(i.mediaItems) ? i.mediaItems.length : 0,
+                ktv: i.assignedTechnicianName || '',
+                cost: i.materialCost != null ? formatCostVnd(i.materialCost) : '',
+                status
+            };
+            document.getElementById(getColumnListId(status)).appendChild(createCardElement(ticket, status));
+        });
+        updateKanbanCounts();
+    }
+
+    let kanbanRefreshBusy = false;
+    async function refreshKanbanFromApi(showError) {
+        if (kanbanRefreshBusy || draggedCardEl || document.hidden) return;
+        kanbanRefreshBusy = true;
+        try {
+            const response = await fetch('/api/incidents', { credentials: 'same-origin' });
+            if (!response.ok) {
+                if (showError) showKanbanAlert('Không tải được danh sách sự cố trong phạm vi tài khoản.');
+                return;
+            }
+            const result = await response.json();
+            syncIncidentsFromApi(result.data || []);
+        } catch (_) {
+            if (showError) showKanbanAlert('Không thể kết nối để tải danh sách sự cố.');
+        } finally {
+            kanbanRefreshBusy = false;
+        }
+    }
+
     function syncTicketsFromSnapshot(tickets) {
         if (!Array.isArray(tickets)) return;
 
@@ -827,16 +965,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', async function () {
-        renderInitialTickets();
         setupKanbanDropZones();
-
-        try {
-            const res = await fetch('/api/sync/snapshot');
-            if (res.ok) {
-                const data = await res.json();
-                syncTicketsFromSnapshot(data.suCos || data.tickets || []);
-            }
-        } catch (e) { }
+        await refreshKanbanFromApi(true);
+        window.setInterval(() => refreshKanbanFromApi(false), 15000);
     });
 
     function showKanbanAlert(msg) {

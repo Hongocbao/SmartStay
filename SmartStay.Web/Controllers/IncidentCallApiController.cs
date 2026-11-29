@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using System.Text.Json;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,13 @@ public class IncidentCallApiController : ControllerBase
 
     private string? GetClientIp()
         => HttpContext.Connection.RemoteIpAddress?.ToString();
+
+    private async Task<bool> HasValidBrowserAntiforgeryTokenAsync()
+    {
+        if (Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return true; // The authentication middleware validates bearer tokens before reaching this action.
+        return await HttpContext.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(HttpContext);
+    }
 
     private IActionResult ToActionResult<T>(ServiceOperationResult<T> result)
     {
@@ -93,6 +101,12 @@ public class IncidentCallApiController : ControllerBase
     [HttpPatch("api/incidents/{id:int}/status")]
     public async Task<IActionResult> UpdateIncidentStatus(int id, [FromBody] UpdateIncidentStatusRequestDto req, CancellationToken ct)
     {
+        // Mobile clients authenticate with validated bearer tokens; cookie-authenticated browser requests also need an antiforgery token.
+        if (!await HasValidBrowserAntiforgeryTokenAsync())
+        {
+            return BadRequest(new { success = false, errorCode = "ANTIFORGERY_VALIDATION_FAILED", message = "Yêu cầu không hợp lệ. Hãy tải lại trang rồi thử lại." });
+        }
+
         var user = await _service.ResolveUserContextAsync(User, ct);
         if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
 
@@ -104,6 +118,11 @@ public class IncidentCallApiController : ControllerBase
     [HttpPost("api/incidents/{id:int}/mark-spam")]
     public async Task<IActionResult> MarkIncidentSpam(int id, [FromBody] UpdateIncidentStatusRequestDto? req, CancellationToken ct)
     {
+        if (!await HasValidBrowserAntiforgeryTokenAsync())
+        {
+            return BadRequest(new { success = false, errorCode = "ANTIFORGERY_VALIDATION_FAILED", message = "Yêu cầu không hợp lệ. Hãy tải lại trang rồi thử lại." });
+        }
+
         var user = await _service.ResolveUserContextAsync(User, ct);
         if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
 

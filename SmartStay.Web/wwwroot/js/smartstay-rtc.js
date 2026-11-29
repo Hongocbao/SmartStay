@@ -648,36 +648,52 @@
         this.ringtone.stop();
         this.stopMediaAndPeer();
         var isVideo = String(incomingPacket.callMode || '').toLowerCase() !== 'audio';
-        var mediaRes = await this.acquireLocalStream(isVideo);
         var sessionId = incomingPacket.sessionId || incomingPacket.SessionId;
-        var response = await fetch(this.signalUrl('/api/calls/' + encodeURIComponent(sessionId) + '/accept'), {
-            method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' }, body: '{}'
-        });
-        var result = await response.json();
-        if (!response.ok || result.success !== true || !result.data || !result.data.channelToken)
-            throw new Error(result.message || 'Không thể nhận phiên gọi.');
-        await this._ensureSecureHub();
+        var acceptedByServer = false;
+        try {
+            var mediaRes = await this.acquireLocalStream(isVideo);
+            var response = await fetch(this.signalUrl('/api/calls/' + encodeURIComponent(sessionId) + '/accept'), {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' }, body: '{}'
+            });
+            var result = await response.json();
+            if (!response.ok || result.success !== true || !result.data || !result.data.channelToken)
+                throw new Error(result.message || 'Không thể nhận phiên gọi.');
+            acceptedByServer = true;
+            await this._ensureSecureHub();
 
-        this.activeCall = {
-            callId: sessionId,
-            channelToken: result.data.channelToken,
-            role: 'callee',
-            isVideo: isVideo,
-            peerClientId: String(incomingPacket.initiatorUserId || incomingPacket.InitiatorUserId || ''),
-            peerRole: incomingPacket.initiatorRole || 'CuDan',
-            peerName: incomingPacket.initiatorName || 'Người gọi SmartStay',
-            status: 'connecting'
-        };
-        await this.joinSecureCallSession(sessionId, this.activeCall.channelToken);
-        this.ensurePeerConnection(sessionId, this.activeCall.peerClientId, this.activeCall.peerRole);
+            this.activeCall = {
+                callId: sessionId,
+                channelToken: result.data.channelToken,
+                role: 'callee',
+                isVideo: isVideo,
+                peerClientId: String(incomingPacket.initiatorUserId || incomingPacket.InitiatorUserId || ''),
+                peerRole: incomingPacket.initiatorRole || 'CuDan',
+                peerName: incomingPacket.initiatorName || 'Người gọi SmartStay',
+                status: 'connecting'
+            };
+            await this.joinSecureCallSession(sessionId, this.activeCall.channelToken);
+            this.ensurePeerConnection(sessionId, this.activeCall.peerClientId, this.activeCall.peerRole);
 
-        return {
-            callId: incomingPacket.callId,
-            localStream: mediaRes.stream,
-            hardware: mediaRes.hardware,
-            isVideo: isVideo
-        };
+            return {
+                callId: incomingPacket.callId,
+                localStream: mediaRes.stream,
+                hardware: mediaRes.hardware,
+                isVideo: isVideo
+            };
+        } catch (error) {
+            this.stopMediaAndPeer();
+            if (acceptedByServer) {
+                try {
+                    await fetch(this.signalUrl('/api/calls/' + encodeURIComponent(sessionId) + '/end'), {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reason: 'Nhận cuộc gọi thất bại khi thiết lập kết nối' })
+                    });
+                } catch (_) { }
+            }
+            throw error;
+        }
     };
 
     SmartStayRtcManager.prototype.rejectIncomingCall = async function (incomingPacket) {
