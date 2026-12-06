@@ -11,9 +11,26 @@ class TicketProvider extends ChangeNotifier {
 
   List<TicketModel> _tickets = [];
   bool _isLoading = false;
+  final Map<int, List<TicketCommentModel>> _commentsByTicket = {};
+  final Map<int, bool> _commentsLoadingByTicket = {};
+  final Map<int, String?> _commentsErrorByTicket = {};
+  String? _lastCommentPostError;
 
   List<TicketModel> get tickets => _tickets;
   bool get isLoading => _isLoading;
+  String? get lastCommentPostError => _lastCommentPostError;
+
+  List<TicketCommentModel> commentsFor(
+    int ticketId, {
+    List<TicketCommentModel> fallback = const [],
+  }) {
+    return _commentsByTicket[ticketId] ?? fallback;
+  }
+
+  bool isLoadingComments(int ticketId) =>
+      _commentsLoadingByTicket[ticketId] == true;
+
+  String? commentsErrorFor(int ticketId) => _commentsErrorByTicket[ticketId];
 
   TicketModel? get activeTicket {
     try {
@@ -40,6 +57,7 @@ class TicketProvider extends ChangeNotifier {
     final api = ApiService();
     if (api.authToken == null || api.authToken!.isEmpty) return;
     final incidents = await api.getIncidents();
+    final existingById = {for (final t in _tickets) t.ticketId: t};
     final synced = <TicketModel>[];
     for (final item in incidents) {
       final id = (item['incidentId'] as num?)?.toInt() ?? 0;
@@ -74,6 +92,9 @@ class TicketProvider extends ChangeNotifier {
                 .where((entry) => entry.mediaUrl.isNotEmpty)
                 .toList()
           : <TicketImageModel>[];
+      final previous = existingById[id];
+      final preservedComments =
+          _commentsByTicket[id] ?? previous?.comments ?? const [];
       synced.add(
         TicketModel(
           ticketId: id,
@@ -81,6 +102,9 @@ class TicketProvider extends ChangeNotifier {
           ticketCode: code,
           roomCode: (item['roomCode'] ?? '').toString(),
           categoryName: (item['categoryName'] ?? 'Bảo trì').toString(),
+          technicianName:
+              (item['assignedTechnicianName'] as String?) ??
+              previous?.technicianName,
           title: (item['title'] ?? '').toString(),
           description: (item['description'] ?? '').toString(),
           priority: severity == 'Critical'
@@ -94,7 +118,11 @@ class TicketProvider extends ChangeNotifier {
                 (item['createdAtUtc'] ?? '').toString(),
               )?.toLocal() ??
               DateTime.now(),
+          rating: previous?.rating,
+          ratingComment: previous?.ratingComment,
           images: media,
+          comments: preservedComments,
+          activityLogs: previous?.activityLogs ?? const [],
         ),
       );
     }
@@ -291,28 +319,73 @@ class TicketProvider extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> loadComments(int ticketId) async {
-    final api = ApiService();
-    final rows = await api.getIncidentComments(ticketId);
-    if (api.lastErrorMessage != null) return false;
-    final index = _tickets.indexWhere((ticket) => ticket.ticketId == ticketId);
-    if (index < 0) return false;
-    final parsed = rows
-        .map(
-          (row) => TicketCommentModel(
-            commentId: (row['commentId'] as num?)?.toInt() ?? 0,
-            authorName: (row['authorName'] ?? '').toString(),
-            content: (row['content'] ?? '').toString(),
-            createdAt:
-                DateTime.tryParse(
-                  (row['createdAt'] ?? '').toString(),
-                )?.toLocal() ??
-                DateTime.now(),
-            isFromResident: row['isFromResident'] == true,
-          ),
-        )
+  TicketCommentModel _parseComment(Map<String, dynamic> row) {
+    final rawId = row['commentId'] ?? row['CommentId'] ?? row['maTraoDoi'];
+    final rawAuthor =
+        row['authorName'] ?? row['AuthorName'] ?? row['hoTen'] ?? 'Người dùng';
+    final rawContent = row['content'] ?? row['Content'] ?? row['noiDung'] ?? '';
+    final rawCreated =
+        row['createdAt'] ?? row['CreatedAt'] ?? row['thoiDiemTao'] ?? '';
+    final rawFromResident =
+        row['isFromResident'] ?? row['IsFromResident'] ?? false;
+    final parsedDate = DateTime.tryParse(rawCreated.toString());
+    return TicketCommentModel(
+      commentId: (rawId as num?)?.toInt() ?? 0,
+      authorName: rawAuthor.toString().trim().isEmpty
+          ? 'Người dùng'
+          : rawAuthor.toString(),
+      content: rawContent.toString(),
+      createdAt: parsedDate != null
+          ? (parsedDate.isUtc ? parsedDate.toLocal() : parsedDate)
+          : DateTime.now(),
+      isFromResident: rawFromResident == true || rawFromResident == 1,
+    );
+  }
+
+  Future<bool> loadComments(
+    int ticketId, {
+    String? ticketCode,
+    bool silent = false,
+    bool includeInternal = false,
+  }) async {
+    if (!silent) {
+      _commentsLoadingByTicket[ticketId] = true;
+      _commentsErrorByTicket.remove(ticketId);
+      notifyListeners();
+    }
+
+    final result = await ApiService().fetchIncidentComments(
+      ticketId,
+      ticketCode: ticketCode,
+    );
+
+    _commentsLoadingByTicket[ticketId] = false;
+
+    if (!result.success) {
+      if (!silent || !_commentsByTicket.containsKey(ticketId)) {
+        _commentsErrorByTicket[ticketId] =
+            result.errorMessage ?? 'Không thể tải lịch sử trao đổi sự cố.';
+      }
+      notifyListeners();
+      return false;
+    }
+
+    final parsed = result.data
+        .where((row) {
+          if (includeInternal) return true;
+          final internal = row['isInternal'] ?? row['IsInternal'] ?? row['laNoiBo'];
+          return internal != true && internal != 1;
+        })
+        .map(_parseComment)
         .toList();
-    _tickets[index] = _tickets[index].copyWith(comments: parsed);
+
+    _commentsErrorByTicket.remove(ticketId);
+    _commentsByTicket[ticketId] = parsed;
+
+    final index = _tickets.indexWhere((ticket) => ticket.ticketId == ticketId);
+    if (index >= 0) {
+      _tickets[index] = _tickets[index].copyWith(comments: parsed);
+    }
     notifyListeners();
     return true;
   }
@@ -320,35 +393,42 @@ class TicketProvider extends ChangeNotifier {
   Future<bool> addComment(
     int ticketId,
     String content, {
+    String? ticketCode,
     String? authorName,
     bool isResident = true,
   }) async {
-    final response = await ApiService().postIncidentComment(
+    _lastCommentPostError = null;
+    final result = await ApiService().submitIncidentComment(
       ticketId,
       content.trim(),
+      ticketCode: ticketCode,
     );
-    final data = response?['data'];
-    if (response?['success'] != true || data is! Map) return false;
+    if (!result.success || result.data == null) {
+      _lastCommentPostError =
+          result.errorMessage ?? 'Không thể gửi tin nhắn. Vui lòng thử lại.';
+      return false;
+    }
+
+    final newComment = _parseComment(result.data!);
+    final existingList = List<TicketCommentModel>.from(
+      _commentsByTicket[ticketId] ??
+          (_tickets.where((t) => t.ticketId == ticketId).firstOrNull?.comments ??
+              const []),
+    );
+    final alreadyExists =
+        newComment.commentId > 0 &&
+        existingList.any((c) => c.commentId == newComment.commentId);
+    if (!alreadyExists) {
+      existingList.add(newComment);
+    }
+    _commentsByTicket[ticketId] = existingList;
+    _commentsErrorByTicket.remove(ticketId);
+
     final index = _tickets.indexWhere((t) => t.ticketId == ticketId);
     if (index != -1) {
-      final t = _tickets[index];
-      final newComment = TicketCommentModel(
-        commentId: (data['commentId'] as num?)?.toInt() ?? 0,
-        authorName: (data['authorName'] ?? '').toString(),
-        content: (data['content'] ?? '').toString(),
-        createdAt:
-            DateTime.tryParse(
-              (data['createdAt'] ?? '').toString(),
-            )?.toLocal() ??
-            DateTime.now(),
-        isFromResident: data['isFromResident'] == true,
-      );
-
-      final updatedComments = List<TicketCommentModel>.from(t.comments)
-        ..add(newComment);
-      _tickets[index] = t.copyWith(comments: updatedComments);
-      notifyListeners();
+      _tickets[index] = _tickets[index].copyWith(comments: existingList);
     }
+    notifyListeners();
     return true;
   }
 

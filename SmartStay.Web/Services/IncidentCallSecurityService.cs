@@ -89,6 +89,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
     private readonly IncidentCallSecurityOptions _options;
     private readonly IConfiguration _config;
     private readonly ILogger<IncidentCallSecurityService> _logger;
+    private readonly ISpamPenaltyService _spamPenalties;
 
     private bool IsOwnedIncidentMediaUrl(string? rawUrl, int userId)
     {
@@ -113,13 +114,15 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         IHubContext<SmartStayHub> hubContext,
         IOptions<IncidentCallSecurityOptions> options,
         IConfiguration config,
-        ILogger<IncidentCallSecurityService> logger)
+        ILogger<IncidentCallSecurityService> logger,
+        ISpamPenaltyService? spamPenalties = null)
     {
         _db = db;
         _hubContext = hubContext;
         _options = options.Value;
         _config = config;
         _logger = logger;
+        _spamPenalties = spamPenalties ?? new SpamPenaltyService(db);
     }
 
     private static SemaphoreSlim GetLock(string key) => _locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
@@ -1114,7 +1117,27 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
                 var auditTargetEntityId = phieu != null ? phieu.MaPhieuSuCo.ToString() : $"INQUIRY-{roomId}";
 
-                // 4. Kiểm tra trạng thái bị hạn chế / tạm khóa quyền gọi của user
+                // 4. Kiểm tra lệnh xử phạt Spam linh hoạt từ bảng user_spam_penalties (phạm vi call / all)
+                var activeCallPenalty = await _spamPenalties.GetActivePenaltyAsync(user.UserId, "call", ct);
+                if (activeCallPenalty != null)
+                {
+                    var remaining = activeCallPenalty.LockedUntilUtc.HasValue
+                        ? Math.Max(1, (int)Math.Ceiling((activeCallPenalty.LockedUntilUtc.Value - now).TotalSeconds))
+                        : (int?)null;
+
+                    await RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallDeniedRestricted, "user_spam_penalties",
+                        activeCallPenalty.Id.ToString(), null,
+                        new { activeCallPenalty.Scope, activeCallPenalty.IsPermanent, activeCallPenalty.LockedUntilUtc, activeCallPenalty.Reason, callPurpose }, ipAddress, ct);
+
+                    return ServiceOperationResult<CallSessionDto>.Fail(
+                        403,
+                        "USER_PENALIZED",
+                        _spamPenalties.FormatBlockedMessage(activeCallPenalty, "call"),
+                        retryAfterSeconds: remaining,
+                        blockedUntilUtc: activeCallPenalty.LockedUntilUtc);
+                }
+
+                // Kiểm tra tương thích ngược với bảng TrangThaiHanCheCuocGoi cũ (nếu Admin đã khóa thủ công trước đó)
                 var restriction = await _db.TrangThaiHanCheCuocGois.FirstOrDefaultAsync(r => r.MaNguoiDung == user.UserId, ct);
                 if (restriction != null)
                 {
@@ -2281,41 +2304,15 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
         var restriction = await _db.TrangThaiHanCheCuocGois.AsNoTracking()
             .FirstAsync(r => r.MaNguoiDung == userId, ct);
-        var autoBlocked = explicitBlockMinutes > 0
-            || restriction.SoLanCanhBao >= _options.ViolationThresholdToAutoBlock;
-        DateTime? blockedUntil = null;
-        string? blockReason = null;
-        if (explicitBlockMinutes > 0)
-        {
-            blockedUntil = now.AddMinutes(explicitBlockMinutes);
-            blockReason = Truncate(reason, 300);
-        }
-        else if (autoBlocked)
-        {
-            blockedUntil = now.AddMinutes(Math.Max(1, _options.AutoBlockMinutes));
-            blockReason = Truncate($"Tự động tạm khóa ({_options.AutoBlockMinutes} phút): {reason}", 300);
-        }
 
-        if (autoBlocked)
-        {
-            await _db.TrangThaiHanCheCuocGois
-                .Where(r => r.MaNguoiDung == userId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(r => r.BiHanCheGoi, true)
-                    .SetProperty(r => r.ChanGoiDen, blockedUntil)
-                    .SetProperty(r => r.CanRaSoat, true)
-                    .SetProperty(r => r.LyDoHanChe, blockReason), ct);
-        }
+        // Đã gỡ bỏ hoàn toàn cơ chế tự động khóa spam / khóa cứng 30 phút.
+        // Chỉ ghi nhận cảnh báo vào lịch sử để Admin chủ động xử phạt linh hoạt qua user_spam_penalties.
+        await RecordAuditAsync(userId, "CallViolationLogged", "TrangThaiHanCheCuocGoi",
+            userId.ToString(), null,
+            new { restriction.SoLanViPham, restriction.SoLanCanhBao, Reason = Truncate(reason, 300) },
+            ipAddress, ct);
 
-        if (autoBlocked)
-        {
-            await RecordAuditAsync(userId, IncidentCallAuditActions.UserCallAutoBlocked, "TrangThaiHanCheCuocGoi",
-                userId.ToString(), null,
-                new { restriction.SoLanViPham, restriction.SoLanCanhBao, BlockedUntilUtc = blockedUntil, Reason = blockReason },
-                ipAddress, ct);
-        }
-
-        return (autoBlocked, restriction.SoLanCanhBao, blockedUntil);
+        return (false, restriction.SoLanCanhBao, null);
     }
 
     private async Task PersistCallHistorySummaryAsync(PhienGoiSuCo session, string? receiverName, CancellationToken ct)

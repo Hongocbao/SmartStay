@@ -64,6 +64,7 @@ public class HopDongApiController : ControllerBase
                     soHopDong = h.SoHopDong,
                     maPhong = h.MaPhong,
                     kyHieuPhong = h.MaPhongNavigation?.KyHieuPhong ?? "P.---",
+                    residentUserId = residentUser?.MaNguoiDung,
                     residentName,
                     residentPhone = phone,
                     nationalId = cccd,

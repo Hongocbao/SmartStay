@@ -154,6 +154,7 @@ class RoomRegistrationRequest {
   final String maPhieu;
   final int roomId;
   final String roomCode;
+  final String? currentRoomCode;
   final int? residentId;
   final String requestType; // ThueMoi | ChuyenPhong
   final String fullName;
@@ -171,6 +172,7 @@ class RoomRegistrationRequest {
     required this.maPhieu,
     required this.roomId,
     required this.roomCode,
+    this.currentRoomCode,
     this.residentId,
     required this.requestType,
     required this.fullName,
@@ -204,6 +206,7 @@ class RoomRegistrationRequest {
   }
 
   RoomRegistrationRequest copyWith({
+    String? currentRoomCode,
     String? status,
     String? rejectReason,
     int? draftContractId,
@@ -213,6 +216,7 @@ class RoomRegistrationRequest {
       maPhieu: maPhieu,
       roomId: roomId,
       roomCode: roomCode,
+      currentRoomCode: currentRoomCode ?? this.currentRoomCode,
       residentId: residentId,
       requestType: requestType,
       fullName: fullName,
@@ -232,10 +236,13 @@ class RoomRegistrationRequest {
     final moveInRaw =
         (json['ngayDuKienVaoO'] ?? json['NgayDuKienVaoO'] ?? '').toString();
     final createdRaw = (json['taoLuc'] ?? json['TaoLuc'] ?? '').toString();
+    final parsedCreated = DateTime.tryParse(createdRaw);
     return RoomRegistrationRequest(
       maPhieu: (json['maPhieu'] ?? json['MaPhieu'] ?? '').toString(),
       roomId: ((json['maPhong'] ?? json['MaPhong'] ?? 0) as num).toInt(),
       roomCode: (json['kyHieuPhong'] ?? json['KyHieuPhong'] ?? 'P.102').toString(),
+      currentRoomCode:
+          (json['phongHienTai'] ?? json['PhongHienTai'])?.toString(),
       residentId: (json['maCuDan'] ?? json['MaCuDan']) is num
           ? ((json['maCuDan'] ?? json['MaCuDan']) as num).toInt()
           : null,
@@ -254,7 +261,9 @@ class RoomRegistrationRequest {
           : null,
       draftContractCode:
           (json['draftContractCode'] ?? json['DraftContractCode'])?.toString(),
-      createdAt: DateTime.tryParse(createdRaw) ?? DateTime.now(),
+      createdAt: parsedCreated != null
+          ? (parsedCreated.isUtc ? parsedCreated.toLocal() : parsedCreated)
+          : DateTime.now(),
     );
   }
 }

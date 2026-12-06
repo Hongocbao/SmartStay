@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../models/ticket_model.dart';
 import '../../providers/ticket_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/social_chat_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
@@ -21,21 +23,54 @@ class TicketDetailScreen extends StatefulWidget {
 
 class _TicketDetailScreenState extends State<TicketDetailScreen> {
   final _commentController = TextEditingController();
+  final _scrollController = ScrollController();
   int _selectedRating = 5;
   final _ratingCommentController = TextEditingController();
+  Timer? _commentsPollTimer;
+  bool _isPollingComments = false;
+  bool _isSendingComment = false;
+
+  bool _isStaffRole(BuildContext ctx) {
+    final roleLower = ctx.read<AuthProvider>().currentRole.toLowerCase();
+    return roleLower.contains('admin') ||
+        roleLower.contains('quản trị') ||
+        roleLower.contains('quản lý') ||
+        roleLower.contains('kỹ thuật');
+  }
+
+  Future<void> _refreshComments({bool silent = false}) async {
+    if (!mounted || _isPollingComments) return;
+    _isPollingComments = true;
+    try {
+      await context.read<TicketProvider>().loadComments(
+        widget.ticket.ticketId,
+        ticketCode: widget.ticket.ticketCode,
+        silent: silent,
+        includeInternal: _isStaffRole(context),
+      );
+    } finally {
+      _isPollingComments = false;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<TicketProvider>().loadComments(widget.ticket.ticketId);
-      }
+      if (!mounted) return;
+      _refreshComments(silent: false);
+      _commentsPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        if (mounted) {
+          _refreshComments(silent: true);
+        }
+      });
     });
   }
 
   @override
   void dispose() {
+    _commentsPollTimer?.cancel();
+    _scrollController.dispose();
     _commentController.dispose();
     _ratingCommentController.dispose();
     super.dispose();
@@ -128,22 +163,47 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   Future<void> _sendComment() async {
     final text = _commentController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isSendingComment) return;
 
-    final prov = context.read<TicketProvider>();
-    final success = await prov.addComment(widget.ticket.ticketId, text);
-    if (!mounted) return;
-    if (success) {
-      _commentController.clear();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ApiService().lastErrorMessage ??
-                'Không thể lưu tin nhắn. Vui lòng thử lại.',
-          ),
-        ),
+    setState(() => _isSendingComment = true);
+    try {
+      final prov = context.read<TicketProvider>();
+      final success = await prov.addComment(
+        widget.ticket.ticketId,
+        text,
+        ticketCode: widget.ticket.ticketCode,
       );
+      if (!mounted) return;
+      if (success) {
+        _commentController.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scrollController.hasClients) {
+            _scrollController.animateTo(
+              _scrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      } else {
+        final errMsg =
+            prov.lastCommentPostError ??
+            ApiService().lastErrorMessage ??
+            'Không thể lưu tin nhắn. Vui lòng thử lại.';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(errMsg),
+              backgroundColor: const Color(0xFFDC2626),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSendingComment = false);
+      }
     }
   }
 
@@ -162,113 +222,115 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
   }
 
-  Future<void> _markIncidentSpam(TicketModel ticket) async {
-    final reasonController = TextEditingController(text: 'Báo cáo giả/spam');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đánh dấu sự cố là Spam'),
-        content: TextField(
-          controller: reasonController,
-          maxLength: 300,
-          decoration: const InputDecoration(labelText: 'Lý do và bằng chứng'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Đánh dấu và khóa gọi 30 phút'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    final response = await ApiService().updateIncidentStatus(
-      incidentId: ticket.ticketId,
-      status: 'Spam',
-      isFalseAlarm: true,
-      reason: reasonController.text.trim(),
-      blockReporterMinutes: 30,
-    );
-    reasonController.dispose();
-    if (!mounted) return;
-    if (response?['success'] == true) {
-      context.read<TicketProvider>().applyIncidentStatus(
-        ticket.ticketId,
-        'Từ chối',
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Đã gắn cờ Spam và khóa quyền gọi của tài khoản báo cáo trong 30 phút.',
-          ),
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ApiService().lastErrorMessage ?? 'Không thể cập nhật sự cố.',
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _manageReporterCallRestriction(
-    TicketModel ticket, {
-    required bool restrict,
-  }) async {
+  Future<void> _openFlexibleSpamPenaltyDialog(TicketModel ticket) async {
     final reporterId = ticket.reporterUserId;
     if (reporterId == null) return;
-    final reasonController = TextEditingController(
-      text: restrict ? 'Vi phạm quy định gọi' : 'Mở khóa theo rà soát quản lý',
+    String selectedScope = 'all';
+    String selectedDuration = '24h';
+    final customHoursCtrl = TextEditingController(text: '12');
+    final reasonCtrl = TextEditingController(
+      text: 'Vi phạm / Spam từ phiếu sự cố ${ticket.ticketCode}',
     );
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          restrict ? 'Khóa quyền gọi tài khoản báo cáo' : 'Mở khóa quyền gọi',
-        ),
-        content: TextField(
-          controller: reasonController,
-          maxLength: 300,
-          decoration: const InputDecoration(labelText: 'Lý do quản lý'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Khóa Spam linh hoạt'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selectedScope,
+                  decoration: const InputDecoration(labelText: 'Phạm vi khóa'),
+                  items: const [
+                    DropdownMenuItem(value: 'chat', child: Text('Khóa Nhắn tin')),
+                    DropdownMenuItem(value: 'call', child: Text('Khóa Gọi điện / Video')),
+                    DropdownMenuItem(value: 'all', child: Text('Khóa Toàn bộ (Chat + Gọi)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlgState(() => selectedScope = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedDuration,
+                  decoration: const InputDecoration(labelText: 'Thời hạn khóa'),
+                  items: const [
+                    DropdownMenuItem(value: '1h', child: Text('1 giờ')),
+                    DropdownMenuItem(value: '6h', child: Text('6 giờ')),
+                    DropdownMenuItem(value: '24h', child: Text('24 giờ')),
+                    DropdownMenuItem(value: '3d', child: Text('3 ngày')),
+                    DropdownMenuItem(value: '7d', child: Text('7 ngày')),
+                    DropdownMenuItem(value: 'custom', child: Text('Tùy chỉnh số giờ')),
+                    DropdownMenuItem(value: 'permanent', child: Text('Vĩnh viễn')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlgState(() => selectedDuration = v);
+                  },
+                ),
+                if (selectedDuration == 'custom') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: customHoursCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Số giờ khóa (1 - 8760)',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: reasonCtrl,
+                  maxLength: 500,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Lý do xử phạt (bắt buộc) *',
+                  ),
+                ),
+              ],
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(restrict ? 'Khóa 30 phút' : 'Mở khóa'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+              ),
+              child: const Text('Xác nhận Khóa Spam'),
+            ),
+          ],
+        ),
       ),
     );
-    if (confirmed != true) return;
-    final response = await ApiService().manageCallRestriction(
+    if (confirmed != true || !mounted) {
+      customHoursCtrl.dispose();
+      reasonCtrl.dispose();
+      return;
+    }
+    final res = await context.read<SocialChatProvider>().issueSpamPenalty(
       userId: reporterId,
-      restricted: restrict,
-      blockMinutes: restrict ? 30 : null,
-      reason: reasonController.text.trim(),
+      scope: selectedScope,
+      durationPreset: selectedDuration,
+      customHours: selectedDuration == 'custom'
+          ? int.tryParse(customHoursCtrl.text.trim())
+          : null,
+      reason: reasonCtrl.text.trim(),
+      incidentId: ticket.ticketId,
     );
-    reasonController.dispose();
+    customHoursCtrl.dispose();
+    reasonCtrl.dispose();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          response?['success'] == true
-              ? (restrict
-                    ? 'Đã khóa quyền gọi trong 30 phút.'
-                    : 'Đã mở khóa quyền gọi.')
-              : ApiService().lastErrorMessage ??
-                    'Không thể cập nhật quyền gọi.',
-        ),
+        content: Text(res.message),
+        backgroundColor: res.ok
+            ? const Color(0xFF16A34A)
+            : const Color(0xFFDC2626),
       ),
     );
   }
@@ -298,38 +360,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         elevation: 0,
         actions: [
           if (canManageCallRestrictions && currentTicket.reporterUserId != null)
-            PopupMenuButton<String>(
-              tooltip: 'Kiểm soát báo cáo và quyền gọi',
-              onSelected: (action) {
-                if (action == 'spam') {
-                  _markIncidentSpam(currentTicket);
-                }
-                if (action == 'block') {
-                  _manageReporterCallRestriction(currentTicket, restrict: true);
-                }
-                if (action == 'unblock') {
-                  _manageReporterCallRestriction(
-                    currentTicket,
-                    restrict: false,
-                  );
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'spam',
-                  child: Text('Đánh dấu Spam + khóa 30 phút'),
-                ),
-                if (canManageCallRestrictions) ...[
-                  const PopupMenuItem(
-                    value: 'block',
-                    child: Text('Khóa quyền gọi 30 phút'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'unblock',
-                    child: Text('Mở khóa quyền gọi'),
-                  ),
-                ],
-              ],
+            IconButton(
+              tooltip: 'Khóa Spam linh hoạt',
+              onPressed: () => _openFlexibleSpamPenaltyDialog(currentTicket),
               icon: const Icon(Icons.shield_rounded, color: Color(0xFFDC2626)),
             ),
           IconButton(
@@ -353,6 +386,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         children: [
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -772,83 +806,229 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   ],
 
                   // Trao đổi tin nhắn
-                  const Text(
-                    'Trao đổi với Kỹ thuật viên & Quản lý',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ...currentTicket.comments.map((c) {
-                    final isMe = c.isFromResident;
-                    return Align(
-                      alignment: isMe
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.78,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isMe ? const Color(0xFF2563EB) : Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(14),
-                            topRight: const Radius.circular(14),
-                            bottomLeft: Radius.circular(isMe ? 14 : 2),
-                            bottomRight: Radius.circular(isMe ? 2 : 14),
-                          ),
-                          border: isMe
-                              ? null
-                              : Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              c.authorName,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isMe
-                                    ? Colors.white70
-                                    : const Color(0xFF64748B),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              c.content,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: isMe
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Align(
-                              alignment: Alignment.bottomRight,
-                              child: Text(
-                                AppFormatters.dateTime(c.createdAt),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: isMe
-                                      ? Colors.white60
-                                      : const Color(0xFF94A3B8),
+                  Builder(
+                    builder: (context) {
+                      final comments = ticketProv.commentsFor(
+                        currentTicket.ticketId,
+                        fallback: currentTicket.comments,
+                      );
+                      final isLoadingComments = ticketProv.isLoadingComments(
+                        currentTicket.ticketId,
+                      );
+                      final commentsError = ticketProv.commentsErrorFor(
+                        currentTicket.ticketId,
+                      );
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Trao đổi với Kỹ thuật viên & Quản lý',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0F172A),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
+                              IconButton(
+                                tooltip: 'Tải lại tin nhắn trao đổi',
+                                onPressed: () =>
+                                    _refreshComments(silent: false),
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 20,
+                                  color: Color(0xFF4F46E5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (isLoadingComments && comments.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    'Đang tải lịch sử trao đổi...',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (commentsError != null && comments.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF2F2),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFFECACA),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.error_outline_rounded,
+                                        color: Color(0xFFDC2626),
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          commentsError,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: Color(0xFF991B1B),
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        _refreshComments(silent: false),
+                                    icon: const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Thử lại'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (comments.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: const Text(
+                                'Chưa có tin nhắn trao đổi nào. Hãy nhắn tin để trao đổi trực tiếp với Kỹ thuật viên & Ban Quản lý.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            )
+                          else
+                            ...comments.map((c) {
+                              final isMe = c.isFromResident;
+                              return Align(
+                                alignment: isMe
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.of(context).size.width *
+                                        0.78,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isMe
+                                        ? const Color(0xFF2563EB)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: const Radius.circular(14),
+                                      topRight: const Radius.circular(14),
+                                      bottomLeft: Radius.circular(
+                                        isMe ? 14 : 2,
+                                      ),
+                                      bottomRight: Radius.circular(
+                                        isMe ? 2 : 14,
+                                      ),
+                                    ),
+                                    border: isMe
+                                        ? null
+                                        : Border.all(
+                                            color: const Color(0xFFE2E8F0),
+                                          ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        c.authorName,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: isMe
+                                              ? Colors.white70
+                                              : const Color(0xFF64748B),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        c.content,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: isMe
+                                              ? Colors.white
+                                              : const Color(0xFF1E293B),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: Alignment.bottomRight,
+                                        child: Text(
+                                          AppFormatters.dateTime(c.createdAt),
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: isMe
+                                                ? Colors.white60
+                                                : const Color(0xFF94A3B8),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -867,6 +1047,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   Expanded(
                     child: TextField(
                       controller: _commentController,
+                      enabled: !_isSendingComment,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendComment(),
                       decoration: InputDecoration(
                         hintText: 'Nhập tin nhắn trao đổi...',
                         filled: true,
@@ -883,15 +1066,30 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  CircleAvatar(
-                    backgroundColor: const Color(0xFF2563EB),
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.send_rounded,
-                        color: Colors.white,
-                        size: 18,
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Material(
+                      color: const Color(0xFF2563EB),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Gửi tin nhắn trao đổi',
+                        icon: _isSendingComment
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.send_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                        onPressed: _isSendingComment ? null : _sendComment,
                       ),
-                      onPressed: _sendComment,
                     ),
                   ),
                 ],

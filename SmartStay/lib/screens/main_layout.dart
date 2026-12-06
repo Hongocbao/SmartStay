@@ -15,6 +15,7 @@ import 'community/community_screen.dart';
 import 'profile/profile_screen.dart';
 import 'resident_services/resident_services_screen.dart';
 import 'discovery/room_discovery_screen.dart';
+import 'social/resident_social_screen.dart';
 import 'ai_chat/ai_chat_screen.dart';
 import '../widgets/ai_floating_bubble.dart';
 
@@ -197,6 +198,12 @@ class _MainLayoutState extends State<MainLayout> {
           icon: Icons.travel_explore_rounded,
           iconColor: Color(0xFF818CF8),
           screenIndex: 7,
+        ),
+        _SidebarMenuItem(
+          title: 'Bạn Bè & Nhắn Tin',
+          icon: Icons.forum_rounded,
+          iconColor: Color(0xFF38BDF8),
+          screenIndex: 8,
         ),
         _SidebarMenuItem(
           title: 'Hóa Đơn & Mã VietQR',
@@ -746,6 +753,7 @@ class _MainLayoutState extends State<MainLayout> {
         const CommunityScreen(),
         const ProfileScreen(),
         const RoomDiscoveryScreen(),
+        const ResidentSocialScreen(),
       ];
       navItems = const [
         BottomNavigationBarItem(

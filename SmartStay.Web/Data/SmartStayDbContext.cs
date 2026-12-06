@@ -110,6 +110,12 @@ public partial class SmartStayDbContext : DbContext
 
     public virtual DbSet<WebhookGiaoDichNganHang> WebhookGiaoDichNganHangs { get; set; }
 
+    public virtual DbSet<Friendship> Friendships { get; set; }
+    public virtual DbSet<ChatRoom> ChatRooms { get; set; }
+    public virtual DbSet<ChatRoomMember> ChatRoomMembers { get; set; }
+    public virtual DbSet<ChatMessage> ChatMessages { get; set; }
+    public virtual DbSet<UserSpamPenalty> UserSpamPenalties { get; set; }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         if (!optionsBuilder.IsConfigured)
@@ -1259,6 +1265,117 @@ public partial class SmartStayDbContext : DbContext
                 .HasForeignKey(d => d.MaHoaDonKhop)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("FK_Webhook_HoaDon");
+        });
+
+        modelBuilder.Entity<Friendship>(entity =>
+        {
+            entity.ToTable("friendships");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RequesterId).HasColumnName("requester_id");
+            entity.Property(e => e.AddresseeId).HasColumnName("addressee_id");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(e => e.BlockedById).HasColumnName("blocked_by_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne(e => e.Requester)
+                .WithMany()
+                .HasForeignKey(e => e.RequesterId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Addressee)
+                .WithMany()
+                .HasForeignKey(e => e.AddresseeId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatRoom>(entity =>
+        {
+            entity.ToTable("chat_rooms");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RoomType).HasColumnName("room_type").HasMaxLength(16);
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(120);
+            entity.Property(e => e.AvatarUrl).HasColumnName("avatar_url");
+            entity.Property(e => e.DirectKey).HasColumnName("direct_key").HasMaxLength(64);
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<ChatRoomMember>(entity =>
+        {
+            entity.ToTable("chat_room_members");
+            entity.HasKey(e => new { e.RoomId, e.UserId });
+            entity.Property(e => e.RoomId).HasColumnName("room_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Role).HasColumnName("role").HasMaxLength(16);
+            entity.Property(e => e.JoinedAt).HasColumnName("joined_at");
+            entity.Property(e => e.LastReadAt).HasColumnName("last_read_at");
+
+            entity.HasOne(e => e.Room)
+                .WithMany(r => r.Members)
+                .HasForeignKey(e => e.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatMessage>(entity =>
+        {
+            entity.ToTable("chat_messages");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RoomId).HasColumnName("room_id");
+            entity.Property(e => e.SenderId).HasColumnName("sender_id");
+            entity.Property(e => e.MessageType).HasColumnName("message_type").HasMaxLength(16);
+            entity.Property(e => e.Content).HasColumnName("content");
+            entity.Property(e => e.MediaUrl).HasColumnName("media_url");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+
+            entity.HasOne(e => e.Room)
+                .WithMany(r => r.Messages)
+                .HasForeignKey(e => e.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Sender)
+                .WithMany()
+                .HasForeignKey(e => e.SenderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserSpamPenalty>(entity =>
+        {
+            entity.ToTable("user_spam_penalties");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Scope).HasColumnName("scope").HasMaxLength(16);
+            entity.Property(e => e.DurationPreset).HasColumnName("duration_preset").HasMaxLength(24);
+            entity.Property(e => e.CustomHours).HasColumnName("custom_hours");
+            entity.Property(e => e.IsPermanent).HasColumnName("is_permanent");
+            entity.Property(e => e.LockedUntil).HasColumnName("locked_until");
+            entity.Property(e => e.Reason).HasColumnName("reason");
+            entity.Property(e => e.IssuedBy).HasColumnName("issued_by");
+            entity.Property(e => e.IssuedAt).HasColumnName("issued_at");
+            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at");
+            entity.Property(e => e.RevokedBy).HasColumnName("revoked_by");
+            entity.Property(e => e.RevokeNote).HasColumnName("revoke_note");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.IssuedByUser)
+                .WithMany()
+                .HasForeignKey(e => e.IssuedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.RevokedByUser)
+                .WithMany()
+                .HasForeignKey(e => e.RevokedBy)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         OnModelCreatingPartial(modelBuilder);

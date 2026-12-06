@@ -748,10 +748,15 @@
                 var st = b.trangThai || 'ChoDuyet';
                 var badgeCls = st === 'DaDuyet' ? 'bg-success-subtle text-success' : (st === 'TuChoi' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis');
                 var stLabel = st === 'DaDuyet' ? 'Đã duyệt' : (st === 'TuChoi' ? 'Từ chối' : 'Chờ duyệt');
-                var typeLabel = b.loaiYeuCau === 'ChuyenPhong' ? 'Xin chuyển phòng' : 'Thuê mới';
+                var isTransfer = b.loaiYeuCau === 'ChuyenPhong';
+                var typeLabel = isTransfer ? 'Xin chuyển phòng' : 'Thuê mới';
+                var roomRouteHtml = (isTransfer && b.phongHienTai)
+                    ? '<span class="badge bg-secondary-subtle text-secondary me-1">' + esc(b.phongHienTai) + '</span><i class="bi bi-arrow-right mx-1 text-muted"></i><span class="badge bg-primary text-white me-1">' + esc(b.kyHieuPhong) + '</span>'
+                    : '<span class="badge bg-primary text-white me-1">' + esc(b.kyHieuPhong) + '</span>';
+                var createdText = b.taoLuc ? new Date(b.taoLuc).toLocaleString('vi-VN') : '';
                 var extraInfo = b.ghiChu ? esc(b.ghiChu) : '<span class="text-muted">Không có ghi chú</span>';
                 if (st === 'DaDuyet' && b.draftContractCode) {
-                    extraInfo += '<div class="text-success fw-semibold mt-1"><i class="bi bi-file-earmark-check me-1"></i>HĐ nháp: ' + esc(b.draftContractCode) + '</div>';
+                    extraInfo += '<div class="text-success fw-semibold mt-1"><i class="bi bi-file-earmark-check me-1"></i>HĐ nháp: <a href="/HopDong/Index" class="text-success text-decoration-underline">' + esc(b.draftContractCode) + '</a></div>';
                 } else if (st === 'TuChoi' && b.lyDoTuChoi) {
                     extraInfo += '<div class="text-danger fw-semibold mt-1"><i class="bi bi-x-circle me-1"></i>Lý do: ' + esc(b.lyDoTuChoi) + '</div>';
                 }
@@ -759,7 +764,7 @@
                 var actionsHtml = '';
                 if (st === 'ChoDuyet') {
                     actionsHtml = '<div class="d-inline-flex flex-wrap gap-1 justify-content-end">' +
-                        '<button type="button" class="btn btn-xs btn-success fw-semibold" onclick="approveBookingRequest(\'' + esc(b.maPhieu) + '\', \'' + esc(b.kyHieuPhong) + '\')"><i class="bi bi-check-lg me-1"></i>Duyệt</button>' +
+                        '<button type="button" class="btn btn-xs btn-success fw-semibold" onclick="approveBookingRequest(\'' + esc(b.maPhieu) + '\', \'' + esc(b.kyHieuPhong) + '\', this)"><i class="bi bi-check-lg me-1"></i>Duyệt</button>' +
                         '<button type="button" class="btn btn-xs btn-outline-danger fw-semibold" onclick="openRejectBookingModal(\'' + esc(b.maPhieu) + '\', \'' + esc(b.kyHieuPhong) + '\')"><i class="bi bi-x-lg me-1"></i>Từ chối</button>' +
                         '<button type="button" class="btn btn-xs btn-outline-primary" title="Gọi Video xác nhận" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal(\'CuDan\', \'' + esc(b.hoTen + ' (' + b.kyHieuPhong + ')') + '\', true)"><i class="bi bi-camera-video-fill"></i></button>' +
                     '</div>';
@@ -768,8 +773,8 @@
                 }
 
                 return '<tr>' +
-                    '<td class="fw-bold text-primary">' + esc(b.maPhieu) + '</td>' +
-                    '<td><span class="badge bg-primary text-white me-1">' + esc(b.kyHieuPhong) + '</span><span class="text-muted">' + esc(typeLabel) + '</span></td>' +
+                    '<td><div class="fw-bold text-primary">' + esc(b.maPhieu) + '</div>' + (createdText ? '<div class="text-muted" style="font-size:11px;">' + esc(createdText) + '</div>' : '') + '</td>' +
+                    '<td><div>' + roomRouteHtml + '</div><div class="text-muted mt-1" style="font-size:11.5px;">' + esc(typeLabel) + '</div></td>' +
                     '<td><div class="fw-bold">' + esc(b.hoTen) + '</div><div class="text-muted">' + esc(b.soDienThoai) + (b.soCanCuoc ? ' • CCCD: ' + esc(b.soCanCuoc) : '') + '</div></td>' +
                     '<td class="fw-semibold">' + esc(b.ngayDuKienVaoO || '') + '</td>' +
                     '<td style="max-width: 260px; white-space: normal;">' + extraInfo + '</td>' +
@@ -1263,22 +1268,29 @@
         }
 
         // =================== DUYỆT ĐĂNG KÝ PHÒNG ===================
-        window.approveBookingRequest = async function (maPhieu, roomCode) {
+        window.approveBookingRequest = async function (maPhieu, roomCode, triggerBtn) {
+            if (!window.confirm('Xác nhận duyệt phiếu ' + maPhieu + ' cho phòng ' + roomCode + '?\nHệ thống sẽ chuyển phòng sang Đã đặt, khởi tạo bản nháp hợp đồng và gửi thông báo tới cư dân.')) {
+                return;
+            }
+            if (triggerBtn) triggerBtn.disabled = true;
             try {
                 var res = await fetch('/api/phong-cho-thue/dang-ky/' + encodeURIComponent(maPhieu) + '/xu-ly', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ approve: true, trangThai: 'DaDuyet', kyHieuPhong: roomCode })
                 });
                 var data = await res.json();
                 if (res.ok && data && data.success) {
-                    showPubToast('Đã duyệt phiếu ' + maPhieu + ' • Phòng ' + data.kyHieuPhong + ' chuyển Đã đặt & tạo HĐ nháp ' + (data.draftContractCode || '') + '!');
+                    showPubToast('Đã duyệt phiếu ' + maPhieu + ' • Phòng ' + data.kyHieuPhong + ' chuyển Đã đặt' + (data.draftContractCode ? ' & tạo HĐ nháp ' + data.draftContractCode : '') + ' • Đã gửi thông báo cho cư dân!');
                     await syncAllPublishingData(false);
                 } else {
-                    showPubToast('Không duyệt được phiếu ' + maPhieu, true);
+                    showPubToast((data && data.message) || ('Không duyệt được phiếu ' + maPhieu), true);
+                    if (triggerBtn) triggerBtn.disabled = false;
                 }
             } catch (_) {
                 showPubToast('Lỗi kết nối khi duyệt phiếu ' + maPhieu, true);
+                if (triggerBtn) triggerBtn.disabled = false;
             }
         };
 
@@ -1286,6 +1298,11 @@
             document.getElementById('rjMaPhieu').value = maPhieu;
             document.getElementById('rjRoomCode').value = roomCode;
             document.getElementById('rjModalTitle').innerText = 'Từ chối phiếu ' + maPhieu + ' (' + roomCode + ')';
+            var reasonInput = document.getElementById('rjReasonInput');
+            if (reasonInput) {
+                reasonInput.value = '';
+                reasonInput.placeholder = 'Nhập lý do từ chối cụ thể để hiển thị cho cư dân...';
+            }
             bootstrap.Modal.getOrCreateInstance(document.getElementById('rejectBookingModal')).show();
         };
 
@@ -1293,26 +1310,43 @@
             e.preventDefault();
             var maPhieu = document.getElementById('rjMaPhieu').value;
             var roomCode = document.getElementById('rjRoomCode').value;
-            var reason = document.getElementById('rjReasonInput').value.trim();
-            var inst = bootstrap.Modal.getInstance(document.getElementById('rejectBookingModal'));
-            if (inst) inst.hide();
+            var reasonInput = document.getElementById('rjReasonInput');
+            var reason = (reasonInput?.value || '').trim();
+            if (!reason) {
+                showPubToast('Vui lòng nhập lý do từ chối trước khi xác nhận.', true);
+                return;
+            }
+            var submitBtn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+            if (submitBtn) submitBtn.disabled = true;
 
             try {
                 var res = await fetch('/api/phong-cho-thue/dang-ky/' + encodeURIComponent(maPhieu) + '/xu-ly', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ approve: false, trangThai: 'TuChoi', kyHieuPhong: roomCode, lyDoTuChoi: reason })
                 });
-                if (res.ok) {
-                    showPubToast('Đã từ chối phiếu ' + maPhieu + ' và đồng bộ trạng thái tới Cư dân.');
+                var data = await res.json();
+                if (res.ok && data && data.success) {
+                    var inst = bootstrap.Modal.getInstance(document.getElementById('rejectBookingModal'));
+                    if (inst) inst.hide();
+                    showPubToast('Đã từ chối phiếu ' + maPhieu + ' và gửi lý do tới cư dân.');
                     await syncAllPublishingData(false);
+                } else {
+                    showPubToast((data && data.message) || 'Không thể từ chối phiếu.', true);
                 }
             } catch (_) {
                 showPubToast('Lỗi kết nối khi từ chối phiếu.', true);
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         };
 
         document.addEventListener('DOMContentLoaded', function () {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('tab') === 'bookings' || window.location.hash === '#bookings') {
+                switchToBookingsTab();
+            }
             syncAllPublishingData(false);
             window.addEventListener('smartstay:room-listing-updated', function () { syncAllPublishingData(false); });
             window.addEventListener('smartstay:booking-created', function () { syncAllPublishingData(false); });

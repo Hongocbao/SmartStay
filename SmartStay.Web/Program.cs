@@ -50,6 +50,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IInvoiceCalculationService, InvoiceCalculationService>();
 builder.Services.AddScoped<IDashboardSummaryService, DashboardSummaryService>();
 builder.Services.AddScoped<IIncidentCallSecurityService, IncidentCallSecurityService>();
+builder.Services.AddScoped<ISpamPenaltyService, SpamPenaltyService>();
 builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
 
 // 3. Controllers, Views & SignalR
@@ -343,7 +344,11 @@ _ = Task.Run(async () =>
             // Đảm bảo bảng bảo mật sự cố & phiên gọi (HoSoSuCoBaoMat, PhienGoiSuCo, TrangThaiHanCheCuocGoi) tồn tại
             var incidentCallPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "incident_call_security_migration.sql"));
             await ExecuteSqlFileSafeAsync(incidentCallPath);
-            Console.WriteLine("[SmartStay] Đã chuẩn hóa toàn bộ bảng mở rộng, bảo mật sự cố/cuộc gọi, PhongMedia, PhieuDangKyPhong, Foreign Keys & Supabase Storage!");
+
+            // Đảm bảo bảng kết bạn, chat nhóm, gửi ảnh (bucket chat-media) & xử phạt spam linh hoạt tồn tại
+            var socialAndPenaltyPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "supabase_social_chat_and_spam_penalties.sql"));
+            await ExecuteSqlFileSafeAsync(socialAndPenaltyPath);
+            Console.WriteLine("[SmartStay] Đã chuẩn hóa toàn bộ bảng mở rộng, mạng xã hội cư dân, xử phạt spam linh hoạt & Supabase Storage!");
         }
     }
     catch (Exception ex)

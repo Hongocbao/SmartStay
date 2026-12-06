@@ -1468,13 +1468,26 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                           requestType: requestType,
                           expectedMoveInDate: moveInDate,
                           note: noteCtrl.text,
+                          currentRoomCode: auth.user?.roomCode,
                         );
                         if (!dialogCtx.mounted) return;
+                        if (created == null) {
+                          setDialogState(() => submitting = false);
+                          if (mounted) {
+                            showSmartStayToast(
+                              context,
+                              prov.lastRegistrationError ??
+                                  'Không thể gửi phiếu đăng ký. Vui lòng thử lại.',
+                              isError: true,
+                            );
+                          }
+                          return;
+                        }
                         Navigator.pop(dialogCtx);
                         if (mounted) {
                           showSmartStayToast(
                             context,
-                            'Đã gửi phiếu ${created?.maPhieu ?? ''} cho phòng ${room.roomCode}! Ban Quản Lý sẽ duyệt sớm.',
+                            'Đã gửi phiếu ${created.maPhieu} cho phòng ${room.roomCode}! Ban Quản Lý sẽ duyệt sớm.',
                             isSuccess: true,
                           );
                         }
@@ -1512,7 +1525,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
 
   void _showMyRegistrationsSheet(
     BuildContext context,
-    List<RoomRegistrationRequest> items,
+    List<RoomRegistrationRequest> initialItems,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor =
@@ -1524,189 +1537,260 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
     final textSecondary =
         isDark ? SmartStayColors.textSecondaryDark : SmartStayColors.textSecondaryLight;
 
+    context.read<RoomDiscoveryProvider>().syncAll(silent: true, emitToasts: false);
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.78,
-        ),
-        decoration: BoxDecoration(
-          color: surfaceColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: borderColor,
-                borderRadius: BorderRadius.circular(2),
+      builder: (ctx) {
+        final liveProv = ctx.watch<RoomDiscoveryProvider>();
+        final liveAuth = ctx.watch<AuthProvider>();
+        final myPhone = (liveAuth.user?.phone ?? '').trim();
+        final filteredLive = myPhone.isEmpty
+            ? liveProv.registrations
+            : liveProv.registrations
+                .where((r) =>
+                    r.phone.contains(myPhone) ||
+                    r.fullName == liveAuth.user?.fullName)
+                .toList();
+        final items = filteredLive.isNotEmpty
+            ? filteredLive
+            : (liveProv.registrations.isNotEmpty
+                ? liveProv.registrations
+                : initialItems);
+
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+          ),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: borderColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
-              child: Row(
-                children: [
-                  const Icon(Icons.assignment_turned_in_rounded,
-                      color: SmartStayColors.primary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Theo dõi Phiếu Đăng Ký Phòng (${items.length})',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: textPrimary,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.assignment_turned_in_rounded,
+                        color: SmartStayColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Theo dõi Phiếu Đăng Ký Phòng (${items.length})',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.close_rounded, color: textPrimary),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
+                    IconButton(
+                      tooltip: 'Làm mới trạng thái phiếu',
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: SmartStayColors.primary),
+                      onPressed: () => liveProv.syncAll(
+                        silent: false,
+                        emitToasts: false,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng',
+                      icon: Icon(Icons.close_rounded, color: textPrimary),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Divider(height: 1, color: borderColor),
-            Expanded(
-              child: items.isEmpty
-                  ? const SmartStayEmptyState(
-                      icon: Icons.inbox_rounded,
-                      title: 'Chưa có phiếu đăng ký nào',
-                      subtitle:
-                          'Chọn một phòng trống và nhấn "Chi tiết & Thuê" để gửi yêu cầu trực tuyến tới Ban Quản Lý.',
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (_, idx) {
-                        final req = items[idx];
-                        final statusColor = req.isApproved
-                            ? SmartStayColors.success
-                            : (req.isRejected
-                                ? SmartStayColors.danger
-                                : SmartStayColors.warning);
-                        final d = req.expectedMoveInDate;
-                        final dateStr =
-                            '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+              Divider(height: 1, color: borderColor),
+              Expanded(
+                child: items.isEmpty
+                    ? const SmartStayEmptyState(
+                        icon: Icons.inbox_rounded,
+                        title: 'Chưa có phiếu đăng ký nào',
+                        subtitle:
+                            'Chọn một phòng trống và nhấn "Chi tiết & Thuê" để gửi yêu cầu trực tuyến tới Ban Quản Lý.',
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (_, idx) {
+                          final req = items[idx];
+                          final statusColor = req.isApproved
+                              ? SmartStayColors.success
+                              : (req.isRejected
+                                  ? SmartStayColors.danger
+                                  : SmartStayColors.warning);
+                          final d = req.expectedMoveInDate;
+                          final dateStr =
+                              '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+                          final routeLabel =
+                              (req.requestType == 'ChuyenPhong' &&
+                                      req.currentRoomCode != null &&
+                                      req.currentRoomCode!.isNotEmpty)
+                                  ? '${req.currentRoomCode} → ${req.roomCode}'
+                                  : req.roomCode;
 
-                        return Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: SmartStayColors.primary
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        routeLabel,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          color: SmartStayColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${req.requestTypeLabel} • ${req.maPhieu}',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: textPrimary,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: statusColor.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        req.statusLabel,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: statusColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Người đăng ký: ${req.fullName} (${req.phone})',
+                                  style: TextStyle(
+                                      fontSize: 12.5, color: textPrimary),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Ngày dự kiến vào ở: $dateStr',
+                                  style: TextStyle(
+                                      fontSize: 12, color: textSecondary),
+                                ),
+                                if (req.note != null && req.note!.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Ghi chú: ${req.note}',
+                                    style: TextStyle(
+                                        fontSize: 12, color: textSecondary),
+                                  ),
+                                ],
+                                if (req.isApproved &&
+                                    req.draftContractCode != null) ...[
+                                  const SizedBox(height: 8),
                                   Container(
+                                    width: double.infinity,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
+                                      horizontal: 10,
+                                      vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: SmartStayColors.primary
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(8),
+                                      color: SmartStayColors.success
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
-                                      req.roomCode,
+                                      'Đã duyệt & tạo bản nháp hợp đồng: ${req.draftContractCode}',
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
                                         fontSize: 12,
-                                        color: SmartStayColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      '${req.requestTypeLabel} • ${req.maPhieu}',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: textPrimary,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: statusColor.withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                    child: Text(
-                                      req.statusLabel,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: statusColor,
+                                        fontWeight: FontWeight.w700,
+                                        color: SmartStayColors.success,
                                       ),
                                     ),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Người đăng ký: ${req.fullName} (${req.phone})',
-                                style: TextStyle(fontSize: 12.5, color: textPrimary),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                'Ngày dự kiến vào ở: $dateStr',
-                                style: TextStyle(fontSize: 12, color: textSecondary),
-                              ),
-                              if (req.note != null && req.note!.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Ghi chú: ${req.note}',
-                                  style: TextStyle(fontSize: 12, color: textSecondary),
-                                ),
-                              ],
-                              if (req.isApproved && req.draftContractCode != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  '✅ Đã tạo sẵn bản nháp hợp đồng: ${req.draftContractCode}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: SmartStayColors.success,
+                                if (req.isRejected &&
+                                    req.rejectReason != null &&
+                                    req.rejectReason!.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SmartStayColors.danger
+                                          .withValues(alpha: 0.10),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: SmartStayColors.danger
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Lý do từ chối: ${req.rejectReason}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: SmartStayColors.danger,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
-                              if (req.isRejected && req.rejectReason != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Lý do từ chối: ${req.rejectReason}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: SmartStayColors.danger,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -44,20 +44,28 @@ public class RoomDiscoveryApiController : ControllerBase
     private async Task EnsureFeaturedColumnAsync(IDbConnection conn)
     {
         if (_ensuredFeaturedCol) return;
-        try
+        var statements = new[]
         {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"ALTER TABLE IF EXISTS ""Phong"" ADD COLUMN IF NOT EXISTS ""LaPhongNoiBat"" BOOLEAN NOT NULL DEFAULT FALSE;";
-            if (cmd is System.Data.Common.DbCommand dbCmd)
-                await dbCmd.ExecuteNonQueryAsync();
-            else
-                cmd.ExecuteNonQuery();
-            _ensuredFeaturedCol = true;
-        }
-        catch (Exception ex)
+            @"ALTER TABLE IF EXISTS ""Phong"" ADD COLUMN IF NOT EXISTS ""LaPhongNoiBat"" BOOLEAN NOT NULL DEFAULT FALSE;",
+            @"ALTER TABLE IF EXISTS ""PhieuDangKyPhong"" ADD COLUMN IF NOT EXISTS ""PhongHienTai"" VARCHAR(32) NULL;"
+        };
+        foreach (var sql in statements)
         {
-            _logger.LogWarning(ex, "EnsureFeaturedColumnAsync could not alter Phong table.");
+            try
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                if (cmd is System.Data.Common.DbCommand dbCmd)
+                    await dbCmd.ExecuteNonQueryAsync();
+                else
+                    cmd.ExecuteNonQuery();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "EnsureFeaturedColumnAsync statement skipped: {Sql}", sql);
+            }
         }
+        _ensuredFeaturedCol = true;
     }
 
     private static void AddParam(IDbCommand cmd, string name, object? value)
@@ -737,6 +745,16 @@ public class RoomDiscoveryApiController : ControllerBase
         return Ok(new { success = true, kyHieuPhong = code });
     }
 
+    private bool IsStaffUser()
+    {
+        var roleClaim = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        var norm = CallSignalingEngine.NormalizeRole(roleClaim);
+        return norm is "Admin" or "QuanLy" or "KyThuat"
+            || User.IsInRole("Admin")
+            || User.IsInRole("QuanLy")
+            || User.IsInRole("KyThuat");
+    }
+
     [HttpGet("dang-ky")]
     public async Task<IActionResult> LayDanhSachPhieuDangKy([FromQuery] string? trangThai = null, [FromQuery] string? soDienThoai = null)
     {
@@ -751,12 +769,14 @@ public class RoomDiscoveryApiController : ControllerBase
                 await EnsureFeaturedColumnAsync(conn);
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = @"
-                    SELECT ""MaPhieu"", ""MaPhong"", ""KyHieuPhong"", ""MaCuDan"", ""LoaiYeuCau"",
-                           ""HoTen"", ""SoDienThoai"", ""SoCanCuoc"", ""NgayDuKienVaoO"", ""GhiChu"",
-                           ""TrangThai"", ""LyDoTuChoi"", ""MaHopDongTao"", ""TaoLuc"", ""CapNhatLuc""
-                    FROM ""PhieuDangKyPhong""
-                    ORDER BY ""TaoLuc"" DESC
-                    LIMIT 100";
+                    SELECT p.""MaPhieu"", p.""MaPhong"", p.""KyHieuPhong"", p.""MaCuDan"", p.""LoaiYeuCau"",
+                           p.""HoTen"", p.""SoDienThoai"", p.""SoCanCuoc"", p.""NgayDuKienVaoO"", p.""GhiChu"",
+                           p.""TrangThai"", p.""LyDoTuChoi"", p.""MaHopDongTao"", p.""TaoLuc"", p.""CapNhatLuc"",
+                           p.""PhongHienTai"", h.""SoHopDong""
+                    FROM ""PhieuDangKyPhong"" p
+                    LEFT JOIN ""HopDong"" h ON h.""MaHopDong"" = p.""MaHopDongTao""
+                    ORDER BY p.""TaoLuc"" DESC
+                    LIMIT 150";
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
                 {
@@ -783,8 +803,10 @@ public class RoomDiscoveryApiController : ControllerBase
                         TrangThai = r.IsDBNull(10) ? "ChoDuyet" : r.GetString(10),
                         LyDoTuChoi = r.IsDBNull(11) ? null : r.GetString(11),
                         MaHopDongTao = r.IsDBNull(12) ? null : r.GetInt32(12),
-                        TaoLuc = r.IsDBNull(13) ? DateTime.UtcNow : r.GetDateTime(13),
-                        CapNhatLuc = r.IsDBNull(14) ? DateTime.UtcNow : r.GetDateTime(14)
+                        TaoLuc = r.IsDBNull(13) ? DateTime.UtcNow : DateTime.SpecifyKind(r.GetDateTime(13), DateTimeKind.Utc),
+                        CapNhatLuc = r.IsDBNull(14) ? DateTime.UtcNow : DateTime.SpecifyKind(r.GetDateTime(14), DateTimeKind.Utc),
+                        PhongHienTai = r.IsDBNull(15) ? null : r.GetString(15),
+                        DraftContractCode = r.IsDBNull(16) ? null : r.GetString(16)
                     };
                 }
             }
@@ -798,23 +820,29 @@ public class RoomDiscoveryApiController : ControllerBase
         IEnumerable<RoomRegistrationDto> query = merged.Values;
 
         // Cư dân chỉ được xem danh sách phiếu đăng ký của chính mình
-        if (User.IsInRole("CuDan"))
+        if (!IsStaffUser())
         {
             int? residentId = null;
             string? residentPhone = null;
+            string? residentFullName = null;
             if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) && uid > 0)
             {
-                var cuDanInfo = await _db.CuDans.AsNoTracking()
-                    .Include(c => c.MaNguoiDungNavigation)
-                    .Where(c => c.MaNguoiDung == uid)
-                    .Select(c => new { c.MaCuDan, Phone = c.MaNguoiDungNavigation.SoDienThoai })
+                var userInfo = await _db.NguoiDungs.AsNoTracking()
+                    .Where(u => u.MaNguoiDung == uid)
+                    .Select(u => new { u.SoDienThoai, u.HoTen })
                     .FirstOrDefaultAsync();
-                residentId = cuDanInfo?.MaCuDan;
-                residentPhone = cuDanInfo?.Phone;
+                residentPhone = userInfo?.SoDienThoai?.Trim();
+                residentFullName = userInfo?.HoTen?.Trim();
+
+                residentId = await _db.CuDans.AsNoTracking()
+                    .Where(c => c.MaNguoiDung == uid)
+                    .Select(c => (int?)c.MaCuDan)
+                    .FirstOrDefaultAsync();
             }
             query = query.Where(x =>
                 (residentId.HasValue && x.MaCuDan == residentId.Value) ||
-                (!string.IsNullOrWhiteSpace(residentPhone) && x.SoDienThoai == residentPhone));
+                (!string.IsNullOrWhiteSpace(residentPhone) && string.Equals(x.SoDienThoai?.Trim(), residentPhone, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(residentFullName) && string.Equals(x.HoTen?.Trim(), residentFullName, StringComparison.OrdinalIgnoreCase)));
         }
 
         if (!string.IsNullOrWhiteSpace(trangThai))
@@ -827,10 +855,12 @@ public class RoomDiscoveryApiController : ControllerBase
             query = query.Where(x => x.SoDienThoai.Contains(phone, StringComparison.OrdinalIgnoreCase));
         }
 
+        var items = query.OrderByDescending(x => x.TaoLuc).ToList();
         return Ok(new
         {
             success = true,
-            items = query.OrderByDescending(x => x.TaoLuc).ToList()
+            pendingCount = items.Count(x => x.TrangThai.Equals("ChoDuyet", StringComparison.OrdinalIgnoreCase)),
+            items
         });
     }
 
@@ -846,7 +876,13 @@ public class RoomDiscoveryApiController : ControllerBase
         if (!code.StartsWith("P.")) code = "P." + code;
 
         int? resolvedResidentId = req.MaCuDan;
-        if (User.IsInRole("CuDan") && int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var authUid) && authUid > 0)
+        string? resolvedCurrentRoom = string.IsNullOrWhiteSpace(req.PhongHienTai) ? null : req.PhongHienTai.Trim().ToUpperInvariant();
+        if (resolvedCurrentRoom != null && !resolvedCurrentRoom.StartsWith("P."))
+        {
+            resolvedCurrentRoom = "P." + resolvedCurrentRoom;
+        }
+
+        if (!IsStaffUser() && int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var authUid) && authUid > 0)
         {
             resolvedResidentId = await _db.CuDans.AsNoTracking()
                 .Where(c => c.MaNguoiDung == authUid)
@@ -861,6 +897,20 @@ public class RoomDiscoveryApiController : ControllerBase
         var moveInDate = DateOnly.TryParse(req.NgayDuKienVaoO, out var parsedDate)
             ? parsedDate
             : DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3));
+
+        if (string.IsNullOrWhiteSpace(resolvedCurrentRoom) && resolvedResidentId.HasValue && loai.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase))
+        {
+            resolvedCurrentRoom = await (
+                from cdhd in _db.CuDanHopDongs.AsNoTracking()
+                join hd in _db.HopDongs.AsNoTracking() on cdhd.MaHopDong equals hd.MaHopDong
+                join p in _db.Phongs.AsNoTracking() on hd.MaPhong equals p.MaPhong
+                where cdhd.MaCuDan == resolvedResidentId.Value
+                      && cdhd.NgayChuyenRa == null
+                      && hd.TrangThai == "Đang hiệu lực"
+                orderby hd.MaHopDong descending
+                select p.KyHieuPhong
+            ).FirstOrDefaultAsync();
+        }
 
         int resolvedRoomId = req.MaPhong ?? (_liveListings.TryGetValue(code, out var foundRoom) ? foundRoom.MaPhong : 1);
 
@@ -886,11 +936,11 @@ public class RoomDiscoveryApiController : ControllerBase
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = @"
                     INSERT INTO ""PhieuDangKyPhong"" (
-                        ""MaPhieu"", ""MaPhong"", ""KyHieuPhong"", ""MaCuDan"", ""LoaiYeuCau"",
+                        ""MaPhieu"", ""MaPhong"", ""KyHieuPhong"", ""PhongHienTai"", ""MaCuDan"", ""LoaiYeuCau"",
                         ""HoTen"", ""SoDienThoai"", ""SoCanCuoc"", ""NgayDuKienVaoO"", ""GhiChu"", ""TrangThai""
                     )
                     VALUES (
-                        @p0, @p1, @p2,
+                        @p0, @p1, @p2, @p10,
                         COALESCE(@p3, (SELECT c.""MaCuDan"" FROM ""CuDan"" c INNER JOIN ""NguoiDung"" u ON u.""MaNguoiDung"" = c.""MaNguoiDung"" WHERE u.""SoDienThoai"" = @p6 LIMIT 1)),
                         @p4, @p5, @p6, @p7, @p8, @p9, 'ChoDuyet'
                     )
@@ -905,6 +955,7 @@ public class RoomDiscoveryApiController : ControllerBase
                 AddParam(cmd, "@p7", string.IsNullOrWhiteSpace(req.SoCanCuoc) ? null : req.SoCanCuoc.Trim());
                 AddParam(cmd, "@p8", moveInDate.ToDateTime(TimeOnly.MinValue));
                 AddParam(cmd, "@p9", string.IsNullOrWhiteSpace(req.GhiChu) ? null : req.GhiChu.Trim());
+                AddParam(cmd, "@p10", resolvedCurrentRoom);
                 await cmd.ExecuteNonQueryAsync();
             }
         }
@@ -919,6 +970,7 @@ public class RoomDiscoveryApiController : ControllerBase
             MaPhieu = maPhieu,
             MaPhong = resolvedRoomId,
             KyHieuPhong = code,
+            PhongHienTai = resolvedCurrentRoom,
             MaCuDan = resolvedResidentId,
             LoaiYeuCau = loai,
             HoTen = req.HoTen.Trim(),
@@ -932,7 +984,10 @@ public class RoomDiscoveryApiController : ControllerBase
         };
         _liveRegistrations[maPhieu] = dto;
 
-        var evt = PushRealtimeEvent(code, "booking_created", $"Có yêu cầu đăng ký phòng {code} mới từ {dto.HoTen}");
+        var routeSummary = !string.IsNullOrWhiteSpace(resolvedCurrentRoom)
+            ? $"{resolvedCurrentRoom} → {code}"
+            : code;
+        var evt = PushRealtimeEvent(code, "booking_created", $"Có yêu cầu {(loai == "ChuyenPhong" ? "chuyển phòng" : "đăng ký thuê")} {routeSummary} mới từ {dto.HoTen}");
         try
         {
             await _hubContext.Clients.All.SendAsync("BookingRequestCreated", dto);
@@ -956,6 +1011,10 @@ public class RoomDiscoveryApiController : ControllerBase
         var nextStatus = approve ? "DaDuyet" : "TuChoi";
         var rejectReason = approve ? null : (string.IsNullOrWhiteSpace(req.LyDoTuChoi) ? "Phòng hiện không còn trống theo thời gian yêu cầu." : req.LyDoTuChoi.Trim());
         string roomCode = req.KyHieuPhong?.Trim().ToUpperInvariant() ?? "";
+        string? currentRoomCode = null;
+        string requestType = "ThueMoi";
+        string applicantPhone = string.Empty;
+        int? targetResidentId = null;
         int? createdContractId = null;
         string? draftContractCode = null;
 
@@ -965,6 +1024,10 @@ public class RoomDiscoveryApiController : ControllerBase
             cachedReg.LyDoTuChoi = rejectReason;
             cachedReg.CapNhatLuc = DateTime.UtcNow;
             if (string.IsNullOrWhiteSpace(roomCode)) roomCode = cachedReg.KyHieuPhong;
+            currentRoomCode = cachedReg.PhongHienTai;
+            requestType = cachedReg.LoaiYeuCau;
+            applicantPhone = cachedReg.SoDienThoai;
+            targetResidentId = cachedReg.MaCuDan;
         }
 
         try
@@ -978,13 +1041,17 @@ public class RoomDiscoveryApiController : ControllerBase
                 int dbRoomId = 0;
                 using (var cmdGet = conn.CreateCommand())
                 {
-                    cmdGet.CommandText = @"SELECT ""MaPhong"", ""KyHieuPhong"" FROM ""PhieuDangKyPhong"" WHERE ""MaPhieu"" = @p0 LIMIT 1";
+                    cmdGet.CommandText = @"SELECT ""MaPhong"", ""KyHieuPhong"", ""PhongHienTai"", ""LoaiYeuCau"", ""MaCuDan"", ""SoDienThoai"" FROM ""PhieuDangKyPhong"" WHERE ""MaPhieu"" = @p0 LIMIT 1";
                     AddParam(cmdGet, "@p0", maPhieu);
                     using var r = await cmdGet.ExecuteReaderAsync();
                     if (await r.ReadAsync())
                     {
                         dbRoomId = r.GetInt32(0);
                         roomCode = r.GetString(1);
+                        currentRoomCode = r.IsDBNull(2) ? currentRoomCode : r.GetString(2);
+                        requestType = r.IsDBNull(3) ? requestType : r.GetString(3);
+                        targetResidentId = r.IsDBNull(4) ? targetResidentId : r.GetInt32(4);
+                        applicantPhone = r.IsDBNull(5) ? applicantPhone : r.GetString(5);
                     }
                 }
 
@@ -1056,6 +1123,69 @@ public class RoomDiscoveryApiController : ControllerBase
             return StatusCode(500, new { success = false, message = "Không thể xử lý phiếu đăng ký phòng trong CSDL." });
         }
 
+        // Gửi thông báo ngược về cho cư dân vào bảng ThongBao
+        try
+        {
+            int? recipientUserId = null;
+            if (targetResidentId.HasValue)
+            {
+                recipientUserId = await _db.CuDans.AsNoTracking()
+                    .Where(c => c.MaCuDan == targetResidentId.Value)
+                    .Select(c => (int?)c.MaNguoiDung)
+                    .FirstOrDefaultAsync();
+            }
+            if (!recipientUserId.HasValue && !string.IsNullOrWhiteSpace(applicantPhone))
+            {
+                recipientUserId = await _db.NguoiDungs.AsNoTracking()
+                    .Where(u => u.SoDienThoai == applicantPhone)
+                    .Select(u => (int?)u.MaNguoiDung)
+                    .FirstOrDefaultAsync();
+            }
+
+            int actorUserId = 1;
+            if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parsedActor) && parsedActor > 0)
+            {
+                actorUserId = parsedActor;
+            }
+            else
+            {
+                var firstUser = await _db.NguoiDungs.AsNoTracking().Select(u => u.MaNguoiDung).FirstOrDefaultAsync();
+                if (firstUser > 0) actorUserId = firstUser;
+            }
+
+            var actionLabel = requestType.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase)
+                ? (!string.IsNullOrWhiteSpace(currentRoomCode) ? $"chuyển phòng {currentRoomCode} → {roomCode}" : $"chuyển sang phòng {roomCode}")
+                : $"thuê phòng {roomCode}";
+
+            var notifTitle = approve
+                ? $"Phiếu {maPhieu} đã được duyệt ({roomCode})"
+                : $"Phiếu {maPhieu} không được duyệt ({roomCode})";
+            var notifBody = approve
+                ? $"Yêu cầu {actionLabel} (mã phiếu {maPhieu}) đã được Ban Quản Lý duyệt. Phòng {roomCode} đã được giữ chỗ" +
+                  (!string.IsNullOrWhiteSpace(draftContractCode) ? $" và khởi tạo bản nháp hợp đồng {draftContractCode}." : ".")
+                : $"Yêu cầu {actionLabel} (mã phiếu {maPhieu}) đã bị từ chối. Lý do: {rejectReason}";
+
+            if (await _db.NguoiDungs.AnyAsync(u => u.MaNguoiDung == actorUserId))
+            {
+                _db.ThongBaos.Add(new SmartStay.Web.Models.ThongBao
+                {
+                    TieuDe = notifTitle,
+                    NoiDung = notifBody,
+                    PhamViNhan = recipientUserId.HasValue ? "CaNhan" : "ToanHeThong",
+                    MaNguoiNhan = recipientUserId,
+                    TrangThai = "DaCongBo",
+                    ThoiDiemCongBo = DateTime.UtcNow,
+                    NguoiTao = actorUserId,
+                    ThoiDiemTao = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync();
+            }
+        }
+        catch (Exception notifEx)
+        {
+            _logger.LogWarning(notifEx, "Could not create ThongBao for registration {MaPhieu}.", maPhieu);
+        }
+
         if (approve && !string.IsNullOrWhiteSpace(roomCode) && _liveListings.TryGetValue(roomCode, out var liveRoom))
         {
             liveRoom.TrangThai = "Đã đặt";
@@ -1067,11 +1197,12 @@ public class RoomDiscoveryApiController : ControllerBase
         {
             regUpdated.MaHopDongTao = createdContractId;
             regUpdated.DraftContractCode = draftContractCode;
+            regUpdated.LyDoTuChoi = rejectReason;
         }
 
         var msg = approve
             ? $"Phòng {roomCode} đã được duyệt giữ chỗ & tạo bản nháp hợp đồng ({draftContractCode ?? maPhieu})"
-            : $"Phiếu đăng ký {maPhieu} cho phòng {roomCode} đã bị từ chối";
+            : $"Phiếu đăng ký {maPhieu} cho phòng {roomCode} đã bị từ chối: {rejectReason}";
         var evt = PushRealtimeEvent(roomCode, approve ? "booking_approved" : "booking_rejected", msg);
 
         try
@@ -1083,6 +1214,14 @@ public class RoomDiscoveryApiController : ControllerBase
                 Message = msg,
                 Seq = evt.Seq,
                 UpdatedAt = evt.UpdatedAt
+            });
+            await _hubContext.Clients.All.SendAsync("BookingRequestProcessed", new
+            {
+                MaPhieu = maPhieu,
+                TrangThai = nextStatus,
+                KyHieuPhong = roomCode,
+                LyDoTuChoi = rejectReason,
+                DraftContractCode = draftContractCode
             });
         }
         catch (Exception hubEx)
@@ -1096,6 +1235,8 @@ public class RoomDiscoveryApiController : ControllerBase
             maPhieu,
             trangThai = nextStatus,
             kyHieuPhong = roomCode,
+            phongHienTai = currentRoomCode,
+            lyDoTuChoi = rejectReason,
             maHopDongTao = createdContractId,
             draftContractCode,
             realtimeEvent = evt
@@ -1165,6 +1306,7 @@ public class RoomRegistrationDto
     public string MaPhieu { get; set; } = string.Empty;
     public int MaPhong { get; set; }
     public string KyHieuPhong { get; set; } = string.Empty;
+    public string? PhongHienTai { get; set; }
     public int? MaCuDan { get; set; }
     public string LoaiYeuCau { get; set; } = "ThueMoi";
     public string HoTen { get; set; } = string.Empty;
@@ -1185,6 +1327,7 @@ public class CreateRoomRegistrationDto
     public string? MaPhieu { get; set; }
     public int? MaPhong { get; set; }
     public string KyHieuPhong { get; set; } = string.Empty;
+    public string? PhongHienTai { get; set; }
     public int? MaCuDan { get; set; }
     public string? LoaiYeuCau { get; set; }
     public string HoTen { get; set; } = string.Empty;

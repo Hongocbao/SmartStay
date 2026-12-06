@@ -387,6 +387,12 @@
                 <button type="button" class="btn btn-sm btn-outline-primary rounded-3 py-1 fs-8" onclick="viewPdfContract(${c.maHopDong})">
                     <i class="bi bi-file-earmark-pdf me-1"></i> Xem PDF
                 </button>`;
+            if (c.residentUserId) {
+                actionsHtml += `
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-3 py-1 fs-8 ms-1" onclick="openSpamPenaltyModal({ userId: ${c.residentUserId}, userName: '${escapeHtml(c.residentName)} (${escapeHtml(c.kyHieuPhong)})', onSuccess: () => showContractAlert('Đã áp dụng lệnh khóa Spam cho ${escapeHtml(c.residentName)}!', false) })">
+                    <i class="bi bi-shield-exclamation me-1"></i> Khóa Spam
+                </button>`;
+            }
             if (isDraft) {
                 actionsHtml = `
                     <button type="button" class="btn btn-sm btn-success rounded-3 py-1 fs-8 me-1" onclick="activateDraftContract(${c.maHopDong}, '${escapeHtml(c.soHopDong)}')">

@@ -1,0 +1,200 @@
+<!-- Modal Xử Phạt & Khóa Spam Linh Hoạt (dùng chung cho Admin/Quản lý) -->
+<div class="modal fade" id="ssSpamPenaltyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom px-4 py-3 bg-danger-subtle rounded-top-4">
+                <div>
+                    <h6 class="modal-title fw-bold text-danger mb-0">
+                        <i class="bi bi-shield-exclamation me-2"></i>Xử Phạt / Khóa Spam Linh Hoạt
+                    </h6>
+                    <div class="small text-muted" id="ssSpamTargetLabel">Chọn phạm vi, thời hạn và lý do xử phạt</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <form id="ssSpamPenaltyForm" autocomplete="off">
+                <div class="modal-body p-4 d-flex flex-column gap-3">
+                    <input type="hidden" id="ssSpamUserId" />
+                    <input type="hidden" id="ssSpamIncidentId" />
+
+                    <div id="ssSpamUserPickerWrap" class="d-none">
+                        <label class="form-label fw-semibold small mb-1" for="ssSpamUserSelect">Tài khoản cư dân *</label>
+                        <select id="ssSpamUserSelect" class="form-select form-select-sm"></select>
+                    </div>
+
+                    <div>
+                        <label class="form-label fw-semibold small mb-1" for="ssSpamScope">Phạm vi áp dụng *</label>
+                        <select id="ssSpamScope" class="form-select" required>
+                            <option value="chat">Khóa Nhắn tin (Chat cư dân &amp; Trao đổi sự cố)</option>
+                            <option value="call">Khóa Gọi thoại / Video</option>
+                            <option value="all" selected>Khóa Toàn bộ (Nhắn tin + Gọi thoại/Video)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label fw-semibold small mb-1" for="ssSpamDuration">Thời hạn khóa *</label>
+                        <select id="ssSpamDuration" class="form-select" required>
+                            <option value="1h">1 giờ</option>
+                            <option value="6h">6 giờ</option>
+                            <option value="24h" selected>24 giờ (1 ngày)</option>
+                            <option value="3d">3 ngày</option>
+                            <option value="7d">7 ngày</option>
+                            <option value="custom">Tùy chỉnh số giờ...</option>
+                            <option value="permanent">Vĩnh viễn (cho đến khi Admin gỡ khóa)</option>
+                        </select>
+                    </div>
+
+                    <div id="ssSpamCustomHoursWrap" class="d-none">
+                        <label class="form-label fw-semibold small mb-1" for="ssSpamCustomHours">Nhập số giờ khóa (1 - 8760) *</label>
+                        <input type="number" id="ssSpamCustomHours" class="form-control" min="1" max="8760" value="12" />
+                    </div>
+
+                    <div>
+                        <label class="form-label fw-semibold small mb-1" for="ssSpamReason">Lý do xử phạt (hiển thị cho cư dân) *</label>
+                        <textarea id="ssSpamReason" class="form-control" rows="3" maxlength="500" required placeholder="Nhập lý do cụ thể (VD: Gửi tin nhắn quấy rối, báo cáo sự cố giả nhiều lần)..."></textarea>
+                    </div>
+
+                    <div id="ssSpamFeedback" class="alert alert-danger py-2 px-3 small mb-0 d-none"></div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-outline-secondary rounded-3" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" id="ssSpamSubmitBtn" class="btn btn-danger rounded-3 fw-semibold px-4">
+                        <i class="bi bi-lock-fill me-1"></i>Xác nhận Khóa Spam
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        let _onSuccessCallback = null;
+        let _cachedUsers = null;
+
+        async function loadPenaltyUserOptions() {
+            const sel = document.getElementById('ssSpamUserSelect');
+            if (!sel) return;
+            if (_cachedUsers) {
+                sel.innerHTML = _cachedUsers.map(u => `<option value="${u.userId}">${u.fullName} (${u.phone || 'Không có SĐT'})</option>`).join('');
+                return;
+            }
+            sel.innerHTML = '<option value="">Đang tải danh sách cư dân...</option>';
+            try {
+                const res = await fetch('/api/admin/spam-penalties/residents', { credentials: 'same-origin' });
+                const json = await res.json();
+                if (res.ok && json.success && Array.isArray(json.data)) {
+                    _cachedUsers = json.data;
+                    sel.innerHTML = json.data.map(u => `<option value="${u.userId}">${u.fullName} (${u.phone || 'Không có SĐT'})</option>`).join('');
+                }
+            } catch (_) {
+                sel.innerHTML = '<option value="">Không tải được danh sách cư dân</option>';
+            }
+        }
+
+        window.openSpamPenaltyModal = async function (opts) {
+            const cfg = opts || {};
+            const modalEl = document.getElementById('ssSpamPenaltyModal');
+            if (!modalEl) return;
+
+            const userIdInput = document.getElementById('ssSpamUserId');
+            const incidentIdInput = document.getElementById('ssSpamIncidentId');
+            const pickerWrap = document.getElementById('ssSpamUserPickerWrap');
+            const targetLabel = document.getElementById('ssSpamTargetLabel');
+            const scopeSel = document.getElementById('ssSpamScope');
+            const durSel = document.getElementById('ssSpamDuration');
+            const customWrap = document.getElementById('ssSpamCustomHoursWrap');
+            const reasonInp = document.getElementById('ssSpamReason');
+            const feedback = document.getElementById('ssSpamFeedback');
+
+            _onSuccessCallback = typeof cfg.onSuccess === 'function' ? cfg.onSuccess : null;
+            userIdInput.value = cfg.userId ? String(cfg.userId) : '';
+            incidentIdInput.value = cfg.incidentId ? String(cfg.incidentId) : '';
+            scopeSel.value = cfg.scope || 'all';
+            durSel.value = cfg.durationPreset || '24h';
+            customWrap.classList.toggle('d-none', durSel.value !== 'custom');
+            reasonInp.value = cfg.reason || '';
+            feedback.classList.add('d-none');
+            feedback.innerText = '';
+
+            if (cfg.userId) {
+                pickerWrap.classList.add('d-none');
+                targetLabel.innerText = `Đối tượng: ${cfg.userName || ('Tài khoản #' + cfg.userId)}`;
+            } else {
+                pickerWrap.classList.remove('d-none');
+                targetLabel.innerText = 'Chọn cư dân cần áp dụng lệnh khóa spam';
+                await loadPenaltyUserOptions();
+            }
+
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const durSel = document.getElementById('ssSpamDuration');
+            const customWrap = document.getElementById('ssSpamCustomHoursWrap');
+            const form = document.getElementById('ssSpamPenaltyForm');
+            if (durSel && customWrap) {
+                durSel.addEventListener('change', function () {
+                    customWrap.classList.toggle('d-none', durSel.value !== 'custom');
+                });
+            }
+            if (form) {
+                form.addEventListener('submit', async function (ev) {
+                    ev.preventDefault();
+                    const btn = document.getElementById('ssSpamSubmitBtn');
+                    const feedback = document.getElementById('ssSpamFeedback');
+                    const userIdRaw = document.getElementById('ssSpamUserId').value || document.getElementById('ssSpamUserSelect')?.value || '';
+                    const incidentIdRaw = document.getElementById('ssSpamIncidentId').value;
+                    const scope = document.getElementById('ssSpamScope').value;
+                    const durationPreset = document.getElementById('ssSpamDuration').value;
+                    const customHours = durationPreset === 'custom' ? Number(document.getElementById('ssSpamCustomHours').value) : null;
+                    const reason = (document.getElementById('ssSpamReason').value || '').trim();
+
+                    if (!userIdRaw || Number(userIdRaw) <= 0) {
+                        feedback.innerText = 'Vui lòng chọn tài khoản cư dân cần xử phạt.';
+                        feedback.classList.remove('d-none');
+                        return;
+                    }
+                    if (!reason) {
+                        feedback.innerText = 'Vui lòng nhập lý do xử phạt.';
+                        feedback.classList.remove('d-none');
+                        return;
+                    }
+
+                    btn.disabled = true;
+                    feedback.classList.add('d-none');
+                    try {
+                        const res = await fetch('/api/admin/spam-penalties', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                userId: Number(userIdRaw),
+                                scope,
+                                durationPreset,
+                                customHours,
+                                reason,
+                                incidentId: incidentIdRaw ? Number(incidentIdRaw) : null
+                            })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            throw new Error(data.message || 'Không thể áp dụng lệnh khóa spam.');
+                        }
+                        bootstrap.Modal.getInstance(document.getElementById('ssSpamPenaltyModal'))?.hide();
+                        if (typeof window.refreshSidebarPenaltyBadge === 'function') {
+                            window.refreshSidebarPenaltyBadge();
+                        }
+                        if (_onSuccessCallback) {
+                            await _onSuccessCallback(data.data);
+                        }
+                    } catch (err) {
+                        feedback.innerText = err.message || 'Lỗi kết nối khi áp dụng lệnh phạt.';
+                        feedback.classList.remove('d-none');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            }
+        });
+    })();
+</script>

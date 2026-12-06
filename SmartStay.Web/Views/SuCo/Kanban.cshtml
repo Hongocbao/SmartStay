@@ -211,7 +211,7 @@
             </div>
             <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
                 <button type="button" class="btn btn-outline-danger btn-sm" id="incidentMarkSpamBtn" disabled>
-                    <i class="bi bi-shield-exclamation me-1"></i> Đánh dấu Spam &amp; Khóa gọi 30p
+                    <i class="bi bi-shield-exclamation me-1"></i> Khóa Spam...
                 </button>
                 <button type="button" class="btn btn-primary" id="incidentCallResidentBtn" disabled>
                     <i class="bi bi-camera-video me-1"></i> Gọi cư dân về sự cố này
@@ -870,26 +870,76 @@
         }).join('');
     }
 
-    async function loadIncidentCommentsIntoModal(incidentId) {
+    let activeIncidentCommentsId = null;
+    let incidentCommentsPollTimer = null;
+    let incidentCommentsBusy = false;
+    let lastIncidentCommentsSignature = '';
+
+    function stopIncidentCommentsPolling() {
+        if (incidentCommentsPollTimer) {
+            clearInterval(incidentCommentsPollTimer);
+            incidentCommentsPollTimer = null;
+        }
+        activeIncidentCommentsId = null;
+        incidentCommentsBusy = false;
+        lastIncidentCommentsSignature = '';
+    }
+
+    async function loadIncidentCommentsIntoModal(incidentId, silent = false) {
         const listEl = document.getElementById('incidentCommentsList');
         if (!listEl) return;
+        if (silent && (incidentCommentsBusy || document.hidden || activeIncidentCommentsId !== incidentId)) return;
+        incidentCommentsBusy = true;
         try {
-            const res = await fetch(`/api/incidents/${incidentId}/comments`, { credentials: 'same-origin' });
+            const res = await fetch(`/api/incidents/${incidentId}/comments`, {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
             const payload = await res.json();
             if (!res.ok || !payload.success) {
-                listEl.innerHTML = `<div class="text-danger small">${escapeHtml(payload.message || 'Không tải được lịch sử trao đổi.')}</div>`;
+                if (!silent) {
+                    listEl.innerHTML = `<div class="text-danger small">${escapeHtml(payload.message || 'Không tải được lịch sử trao đổi.')}</div>`;
+                }
                 return;
             }
-            listEl.innerHTML = renderIncidentCommentsHtml(payload.data || []);
-            listEl.scrollTop = listEl.scrollHeight;
+            const items = Array.isArray(payload.data) ? payload.data : [];
+            const signature = items.map(c => `${c.commentId}:${c.isInternal ? 1 : 0}`).join('|');
+            if (silent && signature === lastIncidentCommentsSignature) {
+                return;
+            }
+            const wasNearBottom = !silent || (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 60;
+            lastIncidentCommentsSignature = signature;
+            listEl.innerHTML = renderIncidentCommentsHtml(items);
+            if (wasNearBottom) {
+                listEl.scrollTop = listEl.scrollHeight;
+            }
         } catch (_) {
-            listEl.innerHTML = '<div class="text-danger small">Không thể kết nối tải tin nhắn trao đổi.</div>';
+            if (!silent) {
+                listEl.innerHTML = '<div class="text-danger small">Không thể kết nối tải tin nhắn trao đổi.</div>';
+            }
+        } finally {
+            incidentCommentsBusy = false;
         }
+    }
+
+    function startIncidentCommentsPolling(incidentId) {
+        stopIncidentCommentsPolling();
+        activeIncidentCommentsId = incidentId;
+        incidentCommentsPollTimer = window.setInterval(() => {
+            if (activeIncidentCommentsId === incidentId) {
+                loadIncidentCommentsIntoModal(incidentId, true);
+            }
+        }, 4000);
     }
 
     async function openIncidentDetail(incidentId) {
         const modalEl = document.getElementById('modalChiTietSuCo');
         const body = document.getElementById('incidentDetailBody');
+        stopIncidentCommentsPolling();
+        if (modalEl && !modalEl.dataset.commentsCleanupBound) {
+            modalEl.dataset.commentsCleanupBound = '1';
+            modalEl.addEventListener('hidden.bs.modal', stopIncidentCommentsPolling);
+        }
         document.getElementById('incidentDetailTitle').innerText = 'Chi tiết sự cố';
         document.getElementById('incidentDetailMeta').innerText = '';
         const callResidentBtn = document.getElementById('incidentCallResidentBtn');
@@ -919,28 +969,21 @@
                 window.openSmartStayCallModal?.('CuDan', name, null, resolvedId);
             };
             if (markSpamBtn) {
-                markSpamBtn.disabled = !isOpen;
-                markSpamBtn.onclick = async () => {
-                    if (!window.confirm('Đánh dấu phiếu sự cố này là Spam/Báo giả và khóa quyền gọi của cư dân 30 phút?')) return;
-                    markSpamBtn.disabled = true;
-                    try {
-                        const spamRes = await fetch(`/api/incidents/${resolvedId}/mark-spam`, {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
-                            },
-                            body: JSON.stringify({ reason: 'Đánh dấu Spam từ Kanban chi tiết sự cố', blockReporterMinutes: 30 })
+                const reporterId = Number(incident.reporterUserId || 0);
+                markSpamBtn.disabled = !(reporterId > 0);
+                markSpamBtn.onclick = () => {
+                    if (typeof window.openSpamPenaltyModal === 'function') {
+                        window.openSpamPenaltyModal({
+                            userId: reporterId,
+                            userName: `${incident.reporterName || 'Cư dân'} (${incident.roomCode || ''})`,
+                            incidentId: resolvedId,
+                            scope: 'all',
+                            durationPreset: '24h',
+                            reason: `Vi phạm / Spam từ phiếu sự cố ${incident.ticketCode || ''}`,
+                            onSuccess: () => {
+                                showKanbanAlert(`Đã áp dụng lệnh khóa Spam cho ${incident.reporterName || 'cư dân'} thành công.`);
+                            }
                         });
-                        const spamJson = await spamRes.json();
-                        if (!spamRes.ok || !spamJson.success) throw new Error(spamJson.message || 'Không thể đánh dấu Spam.');
-                        bootstrap.Modal.getInstance(modalEl)?.hide();
-                        showKanbanAlert(`Đã đánh dấu ${incident.ticketCode || 'sự cố'} là Spam và tạm khóa quyền gọi 30 phút.`);
-                        await refreshKanbanFromApi(false);
-                    } catch (err) {
-                        showKanbanAlert(err.message || 'Không thể xử lý báo Spam.');
-                        markSpamBtn.disabled = false;
                     }
                 };
             }
@@ -961,30 +1004,46 @@
                 </div>
                 <div class="row g-3 mb-4">${mediaHtml || '<div class="col-12 text-muted small">Không có ảnh hoặc video đính kèm.</div>'}</div>
                 <div class="border-top pt-3">
-                    <h6 class="fw-bold mb-2"><i class="bi bi-chat-dots text-primary me-1"></i>Trao đổi sự cố (Lưu bền vững)</h6>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-chat-dots text-primary me-1"></i>Trao đổi sự cố (Lưu bền vững)</h6>
+                        <span class="badge bg-success-subtle text-success small"><i class="bi bi-arrow-repeat me-1"></i>Tự động cập nhật</span>
+                    </div>
                     <div id="incidentCommentsList" class="p-2 rounded-3 bg-white border mb-2" style="max-height:240px; overflow-y:auto;">
                         <div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Đang tải lịch sử trao đổi...</div>
                     </div>
-                    <form id="incidentCommentForm" class="d-flex flex-column gap-2">
+                    <form id="incidentCommentForm" class="d-flex flex-column gap-2" autocomplete="off">
                         <div class="input-group">
                             <input type="text" id="incidentCommentInput" class="form-control form-control-sm" maxlength="1000" placeholder="Nhập phản hồi cho cư dân hoặc ghi chú xử lý..." required />
                             <button type="submit" id="incidentCommentSubmit" class="btn btn-sm btn-primary px-3"><i class="bi bi-send-fill me-1"></i>Gửi</button>
                         </div>
-                        <div class="form-check form-check-inline small">
-                            <input class="form-check-input" type="checkbox" id="incidentCommentInternal">
-                            <label class="form-check-label text-muted" for="incidentCommentInternal">Ghi chú nội bộ (chỉ nhân sự thấy)</label>
+                        <div class="d-flex flex-wrap align-items-center gap-2 small">
+                            <div class="form-check form-check-inline mb-0">
+                                <input class="form-check-input" type="checkbox" id="incidentCommentInternal" autocomplete="off">
+                                <label class="form-check-label text-muted" for="incidentCommentInternal">Ghi chú nội bộ (chỉ nhân sự thấy)</label>
+                            </div>
+                            <span id="incidentCommentInternalHint" class="badge bg-warning-subtle text-warning-emphasis d-none">Cư dân sẽ không thấy tin nhắn này</span>
                         </div>
                     </form>
                 </div>
             `;
-            await loadIncidentCommentsIntoModal(resolvedId);
+            startIncidentCommentsPolling(resolvedId);
+            await loadIncidentCommentsIntoModal(resolvedId, false);
             const form = document.getElementById('incidentCommentForm');
+            const internalChk = document.getElementById('incidentCommentInternal');
+            const internalHint = document.getElementById('incidentCommentInternalHint');
+            if (internalChk) {
+                internalChk.checked = false;
+                internalChk.addEventListener('change', () => {
+                    if (internalHint) {
+                        internalHint.classList.toggle('d-none', !internalChk.checked);
+                    }
+                });
+            }
             if (form) {
                 form.addEventListener('submit', async (ev) => {
                     ev.preventDefault();
                     const inp = document.getElementById('incidentCommentInput');
                     const btn = document.getElementById('incidentCommentSubmit');
-                    const internalChk = document.getElementById('incidentCommentInternal');
                     const content = (inp?.value || '').trim();
                     if (!content) return;
                     if (btn) btn.disabled = true;
@@ -998,7 +1057,12 @@
                         const postJson = await postRes.json();
                         if (!postRes.ok || !postJson.success) throw new Error(postJson.message || 'Không gửi được tin nhắn.');
                         if (inp) inp.value = '';
-                        await loadIncidentCommentsIntoModal(resolvedId);
+                        if (internalChk) {
+                            internalChk.checked = false;
+                            if (internalHint) internalHint.classList.add('d-none');
+                        }
+                        lastIncidentCommentsSignature = '';
+                        await loadIncidentCommentsIntoModal(resolvedId, false);
                     } catch (err) {
                         showKanbanAlert(err.message || 'Không thể gửi tin nhắn trao đổi.');
                     } finally {

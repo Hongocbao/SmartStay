@@ -62,6 +62,8 @@ class RoomDiscoveryProvider extends ChangeNotifier {
       }.toList();
 
   String? get lastUploadError => _supabase.lastUploadError;
+  String? _lastRegistrationError;
+  String? get lastRegistrationError => _lastRegistrationError;
 
   Map<String, String> _authHeaders({bool jsonContent = false}) {
     final headers = <String, String>{
@@ -600,42 +602,36 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     required DateTime expectedMoveInDate,
     String? note,
     int? residentId,
+    String? currentRoomCode,
   }) async {
+    _lastRegistrationError = null;
     final maPhieu =
         'DKP-${DateTime.now().millisecondsSinceEpoch % 900000 + 100000}';
     final dateStr =
         '${expectedMoveInDate.year}-${expectedMoveInDate.month.toString().padLeft(2, '0')}-${expectedMoveInDate.day.toString().padLeft(2, '0')}';
 
-    final created = RoomRegistrationRequest(
-      maPhieu: maPhieu,
-      roomId: room.roomId,
-      roomCode: room.roomCode,
-      residentId: residentId,
-      requestType: requestType,
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      nationalId: nationalId?.trim(),
-      expectedMoveInDate: expectedMoveInDate,
-      note: note?.trim(),
-      status: 'ChoDuyet',
-      createdAt: DateTime.now(),
-    );
-    _registrations.insert(0, created);
-    notifyListeners();
+    final cleanCurrentRoom =
+        (requestType == 'ChuyenPhong' &&
+            currentRoomCode != null &&
+            currentRoomCode.trim().isNotEmpty)
+        ? currentRoomCode.trim()
+        : null;
 
     final body = jsonEncode({
       'MaPhieu': maPhieu,
       'MaPhong': room.roomId,
       'KyHieuPhong': room.roomCode,
+      'PhongHienTai': cleanCurrentRoom,
       'MaCuDan': residentId,
       'LoaiYeuCau': requestType,
-      'HoTen': created.fullName,
-      'SoDienThoai': created.phone,
-      'SoCanCuoc': created.nationalId,
+      'HoTen': fullName.trim(),
+      'SoDienThoai': phone.trim(),
+      'SoCanCuoc': nationalId?.trim(),
       'NgayDuKienVaoO': dateStr,
-      'GhiChu': created.note,
+      'GhiChu': note?.trim(),
     });
 
+    String? errorMsg;
     for (final base in _apiBases) {
       try {
         final res = await sendApiRequest(
@@ -647,21 +643,54 @@ class RoomDiscoveryProvider extends ChangeNotifier {
         );
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final decoded = jsonDecode(res.body);
-          if (decoded is Map<String, dynamic> && decoded['item'] is Map) {
+          if (decoded is Map<String, dynamic> &&
+              decoded['success'] == true &&
+              decoded['item'] is Map) {
             final serverReg = RoomRegistrationRequest.fromJson(
               Map<String, dynamic>.from(decoded['item'] as Map),
             );
-            final rIdx = _registrations.indexWhere((x) => x.maPhieu == maPhieu);
-            if (rIdx != -1) _registrations[rIdx] = serverReg;
+            final rIdx = _registrations.indexWhere(
+              (x) => x.maPhieu == serverReg.maPhieu,
+            );
+            if (rIdx != -1) {
+              _registrations[rIdx] = serverReg;
+            } else {
+              _registrations.insert(0, serverReg);
+            }
             notifyListeners();
+            // Đồng bộ lại từ server để số lượng "Phiếu đăng ký của tôi" khớp 100% CSDL
+            unawaited(_fetchRegistrationsFromCloud().then((ok) {
+              if (ok) notifyListeners();
+            }));
             return serverReg;
           }
-          break;
+          if (decoded is Map && decoded['message'] != null) {
+            errorMsg = decoded['message'].toString();
+          }
+        } else {
+          try {
+            final decoded = jsonDecode(res.body);
+            if (decoded is Map && decoded['message'] != null) {
+              errorMsg = decoded['message'].toString();
+            } else {
+              errorMsg = 'Máy chủ từ chối yêu cầu (${res.statusCode}).';
+            }
+          } catch (_) {
+            errorMsg = res.statusCode == 401
+                ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+                : 'Không thể gửi phiếu đăng ký (${res.statusCode}).';
+          }
         }
-      } catch (_) {}
+      } catch (e) {
+        errorMsg = 'Không thể kết nối máy chủ để gửi phiếu đăng ký.';
+        debugPrint('RoomDiscoveryProvider.submitRegistration error: $e');
+      }
     }
 
-    return created;
+    _lastRegistrationError =
+        errorMsg ?? 'Không thể gửi phiếu đăng ký lúc này. Vui lòng thử lại.';
+    notifyListeners();
+    return null;
   }
 
   /// Admin Duyệt (chuyển trạng thái phòng -> Đã đặt & tạo bản nháp Hợp đồng) hoặc Từ chối phiếu đăng ký phòng

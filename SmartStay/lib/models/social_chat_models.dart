@@ -1,0 +1,241 @@
+class ResidentPeer {
+  final int userId;
+  final String fullName;
+  final String phone;
+  final String? avatarUrl;
+  final String roomCode;
+  final String role;
+  final String relationStatus; // none | pending_sent | pending_received | accepted | blocked_by_me
+  final int? friendshipId;
+
+  const ResidentPeer({
+    required this.userId,
+    required this.fullName,
+    required this.phone,
+    this.avatarUrl,
+    required this.roomCode,
+    required this.role,
+    required this.relationStatus,
+    this.friendshipId,
+  });
+
+  factory ResidentPeer.fromJson(Map<String, dynamic> json) {
+    return ResidentPeer(
+      userId: ((json['userId'] ?? json['UserId'] ?? 0) as num).toInt(),
+      fullName: (json['fullName'] ?? json['FullName'] ?? 'Cư dân').toString(),
+      phone: (json['phone'] ?? json['Phone'] ?? '').toString(),
+      avatarUrl: (json['avatarUrl'] ?? json['AvatarUrl'])?.toString(),
+      roomCode: (json['roomCode'] ?? json['RoomCode'] ?? '').toString(),
+      role: (json['role'] ?? json['Role'] ?? 'CuDan').toString(),
+      relationStatus: (json['relationStatus'] ?? 'none').toString(),
+      friendshipId: (json['friendshipId'] as num?)?.toInt(),
+    );
+  }
+}
+
+class FriendshipItem {
+  final int friendshipId;
+  final int userId;
+  final String fullName;
+  final String phone;
+  final String? avatarUrl;
+  final String roomCode;
+  final String status; // accepted | pending | blocked
+  final bool blockedByMe;
+
+  const FriendshipItem({
+    required this.friendshipId,
+    required this.userId,
+    required this.fullName,
+    required this.phone,
+    this.avatarUrl,
+    required this.roomCode,
+    required this.status,
+    this.blockedByMe = false,
+  });
+
+  factory FriendshipItem.fromJson(Map<String, dynamic> json) {
+    return FriendshipItem(
+      friendshipId: ((json['friendshipId'] ?? 0) as num).toInt(),
+      userId: ((json['userId'] ?? 0) as num).toInt(),
+      fullName: (json['fullName'] ?? 'Cư dân').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+      roomCode: (json['roomCode'] ?? '').toString(),
+      status: (json['status'] ?? 'pending').toString(),
+      blockedByMe: json['blockedByMe'] == true,
+    );
+  }
+}
+
+class ChatRoomMemberItem {
+  final int userId;
+  final String fullName;
+  final String? avatarUrl;
+  final String roomCode;
+  final String role;
+
+  const ChatRoomMemberItem({
+    required this.userId,
+    required this.fullName,
+    this.avatarUrl,
+    required this.roomCode,
+    required this.role,
+  });
+
+  factory ChatRoomMemberItem.fromJson(Map<String, dynamic> json) {
+    return ChatRoomMemberItem(
+      userId: ((json['userId'] ?? 0) as num).toInt(),
+      fullName: (json['fullName'] ?? 'Cư dân').toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+      roomCode: (json['roomCode'] ?? '').toString(),
+      role: (json['role'] ?? 'member').toString(),
+    );
+  }
+}
+
+class ChatRoomModel {
+  final int roomId;
+  final String roomType; // direct | group
+  final String name;
+  final String? avatarUrl;
+  final int? peerUserId;
+  final int memberCount;
+  final List<ChatRoomMemberItem> members;
+  final String? lastMessageText;
+  final String? lastMessageSender;
+  final DateTime? lastMessageAt;
+  final int unreadCount;
+
+  const ChatRoomModel({
+    required this.roomId,
+    required this.roomType,
+    required this.name,
+    this.avatarUrl,
+    this.peerUserId,
+    required this.memberCount,
+    this.members = const [],
+    this.lastMessageText,
+    this.lastMessageSender,
+    this.lastMessageAt,
+    this.unreadCount = 0,
+  });
+
+  bool get isGroup => roomType == 'group';
+
+  factory ChatRoomModel.fromJson(Map<String, dynamic> json) {
+    final rawMembers = json['members'];
+    final members = rawMembers is List
+        ? rawMembers
+            .whereType<Map>()
+            .map((m) => ChatRoomMemberItem.fromJson(Map<String, dynamic>.from(m)))
+            .toList()
+        : <ChatRoomMemberItem>[];
+    final last = json['lastMessage'] is Map
+        ? Map<String, dynamic>.from(json['lastMessage'] as Map)
+        : null;
+    final lastAtRaw = last?['createdAtUtc']?.toString() ?? json['updatedAtUtc']?.toString();
+    final parsedAt = lastAtRaw != null ? DateTime.tryParse(lastAtRaw) : null;
+    return ChatRoomModel(
+      roomId: ((json['roomId'] ?? 0) as num).toInt(),
+      roomType: (json['roomType'] ?? 'direct').toString(),
+      name: (json['name'] ?? 'Phòng chat').toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+      peerUserId: (json['peerUserId'] as num?)?.toInt(),
+      memberCount: ((json['memberCount'] ?? members.length) as num).toInt(),
+      members: members,
+      lastMessageText: last?['content']?.toString(),
+      lastMessageSender: last?['senderName']?.toString(),
+      lastMessageAt: parsedAt != null
+          ? (parsedAt.isUtc ? parsedAt.toLocal() : parsedAt)
+          : null,
+      unreadCount: ((json['unreadCount'] ?? 0) as num).toInt(),
+    );
+  }
+}
+
+class ChatMessageItem {
+  final int messageId;
+  final int roomId;
+  final int senderId;
+  final String senderName;
+  final String? senderAvatarUrl;
+  final bool isMine;
+  final String messageType; // text | image | call | system
+  final String content;
+  final String? mediaUrl;
+  final DateTime createdAt;
+
+  const ChatMessageItem({
+    required this.messageId,
+    required this.roomId,
+    required this.senderId,
+    required this.senderName,
+    this.senderAvatarUrl,
+    required this.isMine,
+    required this.messageType,
+    required this.content,
+    this.mediaUrl,
+    required this.createdAt,
+  });
+
+  factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
+    final rawAt = (json['createdAtUtc'] ?? json['createdAt'] ?? '').toString();
+    final parsed = DateTime.tryParse(rawAt);
+    return ChatMessageItem(
+      messageId: ((json['messageId'] ?? 0) as num).toInt(),
+      roomId: ((json['roomId'] ?? 0) as num).toInt(),
+      senderId: ((json['senderId'] ?? 0) as num).toInt(),
+      senderName: (json['senderName'] ?? 'Cư dân').toString(),
+      senderAvatarUrl: json['senderAvatarUrl']?.toString(),
+      isMine: json['isMine'] == true,
+      messageType: (json['messageType'] ?? 'text').toString(),
+      content: (json['content'] ?? '').toString(),
+      mediaUrl: json['mediaUrl']?.toString(),
+      createdAt: parsed != null
+          ? (parsed.isUtc ? parsed.toLocal() : parsed)
+          : DateTime.now(),
+    );
+  }
+}
+
+class ActiveSpamPenalty {
+  final int id;
+  final String scope; // chat | call | all
+  final String durationPreset;
+  final bool isPermanent;
+  final DateTime? lockedUntil;
+  final String reason;
+  final String formattedMessage;
+
+  const ActiveSpamPenalty({
+    required this.id,
+    required this.scope,
+    required this.durationPreset,
+    required this.isPermanent,
+    this.lockedUntil,
+    required this.reason,
+    required this.formattedMessage,
+  });
+
+  bool blocksScope(String requiredScope) =>
+      scope == 'all' || scope == requiredScope;
+
+  factory ActiveSpamPenalty.fromJson(Map<String, dynamic> json) {
+    final rawUntil = json['lockedUntilUtc']?.toString();
+    final parsed = rawUntil != null ? DateTime.tryParse(rawUntil) : null;
+    return ActiveSpamPenalty(
+      id: ((json['id'] ?? json['Id'] ?? 0) as num).toInt(),
+      scope: (json['scope'] ?? json['Scope'] ?? 'all').toString(),
+      durationPreset:
+          (json['durationPreset'] ?? json['DurationPreset'] ?? '').toString(),
+      isPermanent: (json['isPermanent'] ?? json['IsPermanent']) == true,
+      lockedUntil: parsed != null
+          ? (parsed.isUtc ? parsed.toLocal() : parsed)
+          : null,
+      reason: (json['reason'] ?? json['Reason'] ?? '').toString(),
+      formattedMessage:
+          (json['formattedMessage'] ?? json['message'] ?? '').toString(),
+    );
+  }
+}

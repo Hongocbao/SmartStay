@@ -170,7 +170,22 @@ public class IncidentCallSecurityTests : IDisposable
             codes.Add(again.ErrorCode);
         }
         Assert.Contains("CALL_COOLDOWN_ACTIVE", codes);
-        Assert.Contains("CALL_AUTO_BLOCKED", codes);
+        Assert.DoesNotContain("CALL_AUTO_BLOCKED", codes);
+
+        // Admin chủ động áp dụng phạt linh hoạt phạm vi call -> cuộc gọi bị chặn với USER_PENALIZED
+        var penSvc = new SmartStay.Web.Services.SpamPenaltyService(r.Db);
+        var issued = await penSvc.IssuePenaltyAsync(_env.AdminId, new SmartStay.Web.Services.IssueSpamPenaltyRequest
+        {
+            UserId = _env.ResidentA,
+            Scope = "call",
+            DurationPreset = "1h",
+            Reason = "Gọi spam liên tục"
+        }, null);
+        Assert.True(issued.Success);
+        var blocked = await r.Svc.InitiateCallAsync(r.User, new InitiateCallRequestDto { IncidentId = incidentId }, null);
+        Assert.Equal(403, blocked.HttpStatus);
+        Assert.Equal("USER_PENALIZED", blocked.ErrorCode);
+
         var status = await r.Svc.GetMyCallStatusAsync(r.User);
         Assert.True(status.Success);
     }

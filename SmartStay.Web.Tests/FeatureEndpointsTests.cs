@@ -147,6 +147,12 @@ public class FeatureEndpointsTests : IDisposable
         // Cư dân B bị chặn (IDOR -> 404)
         var resBCtrl = WithHttpUser(new IncidentConversationApiController(db, svc), _env.ResidentB, "CuDan");
         Assert.IsType<NotFoundObjectResult>(await resBCtrl.GetComments(incidentId, CancellationToken.None));
+
+        // Hỗ trợ truy vấn theo incidentCode (SC-...) cho cư dân A và vẫn chặn cư dân B
+        var ticketCode = inc.Data!.TicketCode;
+        var byCodeRes = Assert.IsType<OkObjectResult>(await resACtrl.GetCommentsByCode(ticketCode, CancellationToken.None));
+        Assert.Equal(2, JsonSerializer.SerializeToElement(byCodeRes.Value).GetProperty("data").GetArrayLength());
+        Assert.IsType<NotFoundObjectResult>(await resBCtrl.GetCommentsByCode(ticketCode, CancellationToken.None));
     }
 
     [Fact]
@@ -261,5 +267,69 @@ public class FeatureEndpointsTests : IDisposable
         var snapOk = Assert.IsType<OkObjectResult>(snap);
         var snapJson = JsonSerializer.SerializeToElement(snapOk.Value);
         Assert.True(snapJson.GetProperty("suCos").GetArrayLength() >= 1);
+    }
+
+    [Fact]
+    public async Task RoomDiscoveryApiController_SubmitApproveAndReject_CreatesNotificationAndTracksCurrentRoom()
+    {
+        using var db = _env.NewDb();
+        var cfg = new ConfigurationBuilder().Build();
+
+        var resCtrl = WithHttpUser(new RoomDiscoveryApiController(db, _env.Hub, cfg, NullLogger<RoomDiscoveryApiController>.Instance), _env.ResidentA, "CuDan");
+        var adminCtrl = WithHttpUser(new RoomDiscoveryApiController(db, _env.Hub, cfg, NullLogger<RoomDiscoveryApiController>.Instance), _env.AdminId, "Admin");
+
+        // 1. Cư dân gửi phiếu Xin chuyển phòng kèm phòng hiện tại
+        var maPhieu1 = $"DKP-TEST-APR-{Guid.NewGuid():N}"[..20];
+        var createRes1 = Assert.IsType<OkObjectResult>(await resCtrl.TaoPhieuDangKyPhong(new CreateRoomRegistrationDto
+        {
+            MaPhieu = maPhieu1,
+            KyHieuPhong = "P.501",
+            PhongHienTai = "P.305",
+            LoaiYeuCau = "ChuyenPhong",
+            HoTen = "Cư dân A",
+            SoDienThoai = "0901000001",
+            GhiChu = "Muốn chuyển lên tầng cao hơn"
+        }));
+        var createdItem1 = JsonSerializer.SerializeToElement(createRes1.Value).GetProperty("item");
+        Assert.Equal("P.305", createdItem1.GetProperty("PhongHienTai").GetString());
+        Assert.Equal("ChoDuyet", createdItem1.GetProperty("TrangThai").GetString());
+
+        // 2. Admin duyệt phiếu -> trạng thái DaDuyet + tạo ThongBao gửi về cư dân
+        var approveRes = Assert.IsType<OkObjectResult>(await adminCtrl.XuLyPhieuDangKy(maPhieu1, new ProcessRoomRegistrationDto
+        {
+            Approve = true,
+            TrangThai = "DaDuyet",
+            KyHieuPhong = "P.501"
+        }));
+        Assert.Equal("DaDuyet", JsonSerializer.SerializeToElement(approveRes.Value).GetProperty("trangThai").GetString());
+        Assert.True(db.ThongBaos.Any(t => t.TieuDe.Contains(maPhieu1)));
+
+        // 3. Cư dân gửi phiếu thứ 2 và Admin từ chối kèm lý do -> lý do hiển thị trong danh sách của cư dân
+        var maPhieu2 = $"DKP-TEST-REJ-{Guid.NewGuid():N}"[..20];
+        Assert.IsType<OkObjectResult>(await resCtrl.TaoPhieuDangKyPhong(new CreateRoomRegistrationDto
+        {
+            MaPhieu = maPhieu2,
+            KyHieuPhong = "P.102",
+            LoaiYeuCau = "ThueMoi",
+            HoTen = "Cư dân A",
+            SoDienThoai = "0901000001"
+        }));
+        var rejectRes = Assert.IsType<OkObjectResult>(await adminCtrl.XuLyPhieuDangKy(maPhieu2, new ProcessRoomRegistrationDto
+        {
+            Approve = false,
+            TrangThai = "TuChoi",
+            KyHieuPhong = "P.102",
+            LyDoTuChoi = "Phòng đang bảo trì điều hòa"
+        }));
+        var rejectJson = JsonSerializer.SerializeToElement(rejectRes.Value);
+        Assert.Equal("TuChoi", rejectJson.GetProperty("trangThai").GetString());
+        Assert.Equal("Phòng đang bảo trì điều hòa", rejectJson.GetProperty("lyDoTuChoi").GetString());
+
+        var myListRes = Assert.IsType<OkObjectResult>(await resCtrl.LayDanhSachPhieuDangKy());
+        var myItems = JsonSerializer.SerializeToElement(myListRes.Value).GetProperty("items");
+        Assert.Contains(myItems.EnumerateArray(), x =>
+            x.GetProperty("MaPhieu").GetString() == maPhieu2 &&
+            x.GetProperty("TrangThai").GetString() == "TuChoi" &&
+            x.GetProperty("LyDoTuChoi").GetString() == "Phòng đang bảo trì điều hòa");
     }
 }

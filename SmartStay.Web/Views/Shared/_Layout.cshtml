@@ -685,9 +685,16 @@
                 <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")">
                     <i class="bi bi-diagram-3-fill"></i> Sơ đồ phòng (Matrix)
                 </a>
-                <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "QuanLyDangPhong" ? "active" : "")">
+                var isRoomPublishPage = ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong"
+                    && ViewContext.RouteData.Values["Action"]?.ToString() == "QuanLyDangPhong";
+                var isBookingsTab = isRoomPublishPage && string.Equals(Context.Request.Query["tab"], "bookings", StringComparison.OrdinalIgnoreCase);
+                <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(isRoomPublishPage && !isBookingsTab ? "active" : "")">
                     <i class="bi bi-camera-reels-fill"></i>
                     <span class="flex-grow-1">Quản Lý Đăng Phòng &amp; Tour</span>
+                </a>
+                <a href="/Phong/QuanLyDangPhong?tab=bookings" class="nav-link-custom @(isBookingsTab ? "active" : "")">
+                    <i class="bi bi-clipboard2-check-fill"></i>
+                    <span class="flex-grow-1">Duyệt Đăng Ký Phòng</span>
                     <span id="ssSidebarPendingBookingBadge" class="badge rounded-pill bg-danger d-none" style="font-size: 10px;">0</span>
                 </a>
                 <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")">
@@ -705,6 +712,11 @@
                 <div class="menu-label">Truyền thông & Hệ thống</div>
                 <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")">
                     <i class="bi bi-megaphone-fill"></i> Bảng tin & Sự kiện
+                </a>
+                <a href="/SpamPenalty/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SpamPenalty" ? "active" : "")">
+                    <i class="bi bi-shield-lock-fill"></i>
+                    <span class="flex-grow-1">Xử phạt &amp; Khóa Spam</span>
+                    <span id="ssSidebarPenaltyBadge" class="badge rounded-pill bg-danger d-none" style="font-size: 10px;">0</span>
                 </a>
                 @if (role == "Admin")
                 {
@@ -2102,8 +2114,28 @@
                 window.addEventListener('smartstay:booking-created', window.refreshSmartStayPendingBookingBadge);
                 window.addEventListener('smartstay:room-listing-updated', window.refreshSmartStayPendingBookingBadge);
             }
+
+            var penaltyBadge = document.getElementById('ssSidebarPenaltyBadge');
+            if (penaltyBadge) {
+                window.refreshSidebarPenaltyBadge = function () {
+                    fetch('/api/admin/spam-penalties?status=active', { credentials: 'same-origin' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (data) {
+                            if (!data) return;
+                            var cnt = Number(data.activeCount || 0);
+                            penaltyBadge.innerText = String(cnt);
+                            penaltyBadge.classList.toggle('d-none', cnt <= 0);
+                        })
+                        .catch(function () { });
+                };
+                window.refreshSidebarPenaltyBadge();
+            }
         })();
     </script>
+    @if (role == "Admin" || role == "QuanLy")
+    {
+        @await Html.PartialAsync("_SpamPenaltyModal")
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

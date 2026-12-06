@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS "PhieuDangKyPhong" (
     "MaPhieu" VARCHAR(64) PRIMARY KEY,
     "MaPhong" INT NOT NULL,
     "KyHieuPhong" VARCHAR(32) NOT NULL,
+    "PhongHienTai" VARCHAR(32) NULL,
     "MaCuDan" INT NULL,
     "LoaiYeuCau" VARCHAR(32) NOT NULL DEFAULT 'ThueMoi', -- 'ThueMoi' | 'ChuyenPhong'
     "HoTen" TEXT NOT NULL,
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS "PhieuDangKyPhong" (
     "TaoLuc" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     "CapNhatLuc" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE IF EXISTS "PhieuDangKyPhong" ADD COLUMN IF NOT EXISTS "PhongHienTai" VARCHAR(32) NULL;
 
 -- 4. Thiết lập khóa ngoại (Foreign Keys) hiển thị rõ trên Supabase Schema Visualizer
 DO $$
