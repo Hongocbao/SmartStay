@@ -9,12 +9,20 @@ class AiChatProvider extends ChangeNotifier {
   final InvoiceDataService _invoiceService = InvoiceDataService();
 
   final List<ChatMessageModel> _messages = [];
+  List<String> _quickChips = [];
   bool _isTyping = false;
+  bool _isBootstrapping = false;
   String _lastInitializedRoleMode = 'resident';
   String _lastInitializedUserKey = '';
+  String _activeRoleLabel = 'Cư dân';
 
   List<ChatMessageModel> get messages => _messages;
+  List<String> get quickChips =>
+      _quickChips.isNotEmpty ? _quickChips : defaultChipsForMode(_lastInitializedRoleMode);
   bool get isTyping => _isTyping;
+  bool get isBootstrapping => _isBootstrapping;
+  String get activeRoleMode => _lastInitializedRoleMode;
+  String get activeRoleLabel => _activeRoleLabel;
 
   AiChatProvider() {
     _initDefaultMessage(roleMode: 'resident');
@@ -27,13 +35,66 @@ class AiChatProvider extends ChangeNotifier {
   }) {
     if (explicitRoleMode == 'admin' ||
         explicitRoleMode == 'manager' ||
+        explicitRoleMode == 'technician' ||
         explicitRoleMode == 'resident') {
       return explicitRoleMode!;
     }
     if (!isAdmin) return 'resident';
     final r = (userRole ?? '').toLowerCase();
     if (r.contains('quản trị') || r == 'admin') return 'admin';
+    if (r == 'kỹ thuật viên' ||
+        r == 'kythuat' ||
+        (r.contains('kỹ thuật') && !r.contains('quản lý'))) {
+      return 'technician';
+    }
     return 'manager';
+  }
+
+  static String roleModeFromBackend(String? backendRole) {
+    return switch ((backendRole ?? '').trim()) {
+      'Admin' => 'admin',
+      'QuanLy' => 'manager',
+      'KyThuat' => 'technician',
+      _ => 'resident',
+    };
+  }
+
+  static String roleLabelForMode(String mode) {
+    return switch (mode) {
+      'admin' => 'Admin Hệ Thống',
+      'manager' => 'Ban Quản Lý',
+      'technician' => 'Kỹ thuật viên',
+      _ => 'Cư dân',
+    };
+  }
+
+  static List<String> defaultChipsForMode(String mode) {
+    return switch (mode) {
+      'admin' => const [
+          'Tra cứu công nợ & tỷ lệ lấp đầy hiện tại',
+          'Kiểm tra cấu hình VietQR hiện tại',
+          'Phát thông báo toàn tòa nhà: Nhắc lịch thanh toán kỳ này',
+          'Gán kỹ thuật viên cho sự cố mới nhất',
+        ],
+      'manager' => const [
+          'Tra cứu công nợ & doanh thu hiện tại',
+          'Kiểm tra cấu hình VietQR hiện tại',
+          'Tổng hợp phiếu sự cố Kanban đang mở',
+          'Gán kỹ thuật viên cho sự cố ưu tiên cao',
+        ],
+      'technician' => const [
+          'Danh sách phiếu sự cố tôi cần xử lý',
+          'Phiếu sự cố khẩn cấp nhất hiện tại',
+          'Lịch sử bảo trì các phòng liên quan',
+          'Cập nhật phiếu sự cố sang Đang xử lý',
+        ],
+      _ => const [
+          'Giải thích chi tiết hóa đơn điện nước tháng hiện tại',
+          'Trạng thái hợp đồng và phiếu sự cố phòng tôi',
+          'Tạo phiếu báo sự cố mới cho phòng tôi: vòi sen bị rỉ nước',
+          'Hướng dẫn thanh toán VietQR cho phòng tôi',
+        ],
+    };
   }
 
   void _initDefaultMessage({
@@ -44,23 +105,30 @@ class AiChatProvider extends ChangeNotifier {
   }) {
     final mode = resolveRoleMode(isAdmin: isAdmin, explicitRoleMode: roleMode);
     _lastInitializedRoleMode = mode;
+    _activeRoleLabel = roleLabelForMode(mode);
+    _quickChips = List<String>.from(defaultChipsForMode(mode));
     _lastInitializedUserKey = '${userName ?? ''}|${roomCode ?? ''}|$mode';
+
     final displayName = (userName != null && userName.trim().isNotEmpty)
         ? userName.trim()
-        : (mode == 'admin'
-            ? 'Admin Hệ Thống'
-            : (mode == 'manager' ? 'Ban Quản Lý' : 'bạn'));
+        : roleLabelForMode(mode);
     final room = (roomCode != null && roomCode.trim().isNotEmpty)
         ? roomCode.trim()
-        : 'P.305';
+        : 'phòng của bạn';
 
     final welcomeText = switch (mode) {
       'admin' =>
-        'Xin chào $displayName! Tôi là SmartStay AI Copilot dành cho Admin hệ thống.\nBạn có thể hỏi nhanh về báo cáo doanh thu/công nợ, cấu hình VietQR/Ngân hàng, tỷ lệ lấp đầy phòng hoặc phát thông báo toàn tòa nhà.',
+        'Xin chào $displayName! Tôi là SmartStay AI Copilot dành cho Admin Hệ Thống.\n'
+            'Tôi hỗ trợ tra cứu doanh thu, công nợ, tỷ lệ lấp đầy, kiểm tra cấu hình VietQR, theo dõi Kanban sự cố và thực thi phát thông báo / gán kỹ thuật viên (có bước xác nhận).',
       'manager' =>
-        'Xin chào $displayName! Tôi là AI Điều Hành dành cho Ban Quản Lý & Kỹ thuật.\nTôi hỗ trợ theo dõi tiến độ Kanban bảo trì, cảnh báo khóa IoT, kiểm tra chỉ số điện nước hoặc gọi trao đổi trực tiếp với cư dân.',
+        'Xin chào $displayName! Tôi là SmartStay AI Copilot dành cho Ban Quản Lý.\n'
+            'Tôi hỗ trợ theo dõi doanh thu, công nợ, tỷ lệ lấp đầy, VietQR, Kanban sự cố và phát thông báo / gán kỹ thuật viên (có bước xác nhận).',
+      'technician' =>
+        'Xin chào $displayName! Tôi là SmartStay AI Copilot dành cho Kỹ thuật viên.\n'
+            'Tôi hiển thị phiếu sự cố được giao, mức độ ưu tiên, lịch sử bảo trì phòng liên quan và hỗ trợ cập nhật tiến độ sửa chữa (có bước xác nhận).',
       _ =>
-        'Xin chào $displayName ($room)! Tôi là SmartStay AI - Trợ lý thông minh hỗ trợ Người dùng 24/7. Tôi có thể giải đáp hóa đơn bậc thang, phân tích điện nước, báo hỏng thiết bị kèm ảnh/video lên Kanban hoặc hướng dẫn thanh toán VietQR.',
+        'Xin chào $displayName ($room)! Tôi là SmartStay AI Concierge dành riêng cho phòng của bạn.\n'
+            'Tôi giúp giải thích chi tiết hóa đơn điện nước tháng hiện tại, tra cứu hợp đồng, theo dõi phiếu sự cố và tạo phiếu báo sự cố mới (có bước xác nhận).',
     };
 
     _messages.add(
@@ -90,10 +158,82 @@ class AiChatProvider extends ChangeNotifier {
         roomCode: roomCode,
       );
       notifyListeners();
+      // Đồng bộ ngầm với backend để nạp bộ chip chuẩn RBAC + lịch sử ngắn hạn
+      bootstrapFromServer(
+        isAdmin: isAdmin,
+        roleMode: mode,
+        userName: userName,
+        roomCode: roomCode,
+      );
     }
   }
 
-  /// Gửi câu hỏi kèm Context người dùng, Ban Quản Lý hoặc Admin (Contextual RAG)
+  /// Đồng bộ vai trò thực (từ JWT), quickChips & lịch sử ngắn hạn từ GET /api/tro-ly/bootstrap
+  Future<void> bootstrapFromServer({
+    required bool isAdmin,
+    String? roleMode,
+    String? userName,
+    String? roomCode,
+  }) async {
+    if (_isBootstrapping || _api.authToken == null || _api.authToken!.isEmpty) {
+      return;
+    }
+    _isBootstrapping = true;
+    try {
+      final data = await _api.getAiBootstrap();
+      if (data == null) return;
+
+      final serverMode = roleModeFromBackend(data['role']?.toString());
+      _lastInitializedRoleMode = serverMode;
+      _activeRoleLabel =
+          (data['roleLabel']?.toString().trim().isNotEmpty ?? false)
+              ? data['roleLabel'].toString()
+              : roleLabelForMode(serverMode);
+
+      final rawChips = data['quickChips'];
+      if (rawChips is List && rawChips.isNotEmpty) {
+        _quickChips = rawChips.map((e) => e.toString()).toList();
+      } else {
+        _quickChips = List<String>.from(defaultChipsForMode(serverMode));
+      }
+
+      final rawHistory = data['history'];
+      if (rawHistory is List && rawHistory.isNotEmpty) {
+        _messages.clear();
+        for (int i = 0; i < rawHistory.length; i++) {
+          final item = rawHistory[i];
+          if (item is Map) {
+            final map = Map<String, dynamic>.from(item);
+            _messages.add(
+              ChatMessageModel(
+                id: 'hist_${DateTime.now().millisecondsSinceEpoch}_$i',
+                content: (map['content'] ?? '').toString(),
+                isUser: map['sender'] == 'user',
+                timestamp: DateTime.tryParse((map['timestamp'] ?? '').toString()) ??
+                    DateTime.now(),
+              ),
+            );
+          }
+        }
+      } else if (_messages.isEmpty && data['greeting'] != null) {
+        _messages.add(
+          ChatMessageModel(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            content: data['greeting'].toString(),
+            isUser: false,
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('AiChatProvider bootstrapFromServer error: $e');
+    } finally {
+      _isBootstrapping = false;
+    }
+  }
+
+  /// Gửi câu hỏi lên Backend AI Copilot hợp nhất (RBAC theo JWT + Cards + PendingAction)
   Future<void> sendMessage(
     String text, {
     UserModel? currentUser,
@@ -110,16 +250,8 @@ class AiChatProvider extends ChangeNotifier {
       explicitRoleMode: roleMode,
       userRole: currentUser?.role,
     );
-    final apiRole = switch (mode) {
-      'admin' => 'Admin',
-      'manager' => 'QuanLy',
-      _ => 'CuDan',
-    };
     final roomCode = currentUser?.effectiveRoomCode ?? 'P.305';
-    final displayName = currentUser?.fullName ??
-        (mode == 'admin'
-            ? 'Admin Hệ Thống'
-            : (mode == 'manager' ? 'Ban Quản Lý' : 'Cư dân SmartStay'));
+    final displayName = currentUser?.fullName ?? roleLabelForMode(mode);
 
     final userMsg = ChatMessageModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -133,7 +265,7 @@ class AiChatProvider extends ChangeNotifier {
     notifyListeners();
 
     if (adminContextSummary != null && adminContextSummary.trim().isNotEmpty) {
-      await Future.delayed(const Duration(milliseconds: 350));
+      await Future.delayed(const Duration(milliseconds: 250));
       _messages.add(
         ChatMessageModel(
           id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
@@ -148,46 +280,140 @@ class AiChatProvider extends ChangeNotifier {
     }
 
     try {
-      // 1. Thử gọi Backend API TroLyAiController (.NET 8) với đúng vai trò 3 bên
-      final backendReply = await _api.askAi(
-        text.trim(),
-        role: apiRole,
-        roomCode: roomCode,
-      );
-      if (backendReply != null && backendReply.isNotEmpty) {
-        final aiMsg = ChatMessageModel(
-          id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
-          content: backendReply,
-          isUser: false,
-          timestamp: DateTime.now(),
-        );
-        _messages.add(aiMsg);
-        _isTyping = false;
-        notifyListeners();
-        return;
+      final res = await _api.askAiCopilot(text.trim());
+      if (res != null) {
+        final replyText = (res['traLoi'] ?? res['reply'] ?? res['message'] ?? '')
+            .toString()
+            .trim();
+        if (replyText.isNotEmpty) {
+          if (res['vaiTro'] != null) {
+            _lastInitializedRoleMode = roleModeFromBackend(res['vaiTro'].toString());
+          }
+          if (res['roleLabel'] != null && res['roleLabel'].toString().trim().isNotEmpty) {
+            _activeRoleLabel = res['roleLabel'].toString();
+          }
+          if (res['quickChips'] is List && (res['quickChips'] as List).isNotEmpty) {
+            _quickChips = (res['quickChips'] as List).map((e) => e.toString()).toList();
+          }
+
+          final rawCards = res['cards'];
+          final parsedCards = rawCards is List
+              ? rawCards
+                  .whereType<Map>()
+                  .map((c) => AiCardModel.fromJson(Map<String, dynamic>.from(c)))
+                  .toList()
+              : const <AiCardModel>[];
+
+          final rawAction = res['pendingAction'];
+          final parsedAction = rawAction is Map
+              ? AiPendingActionModel.fromJson(Map<String, dynamic>.from(rawAction))
+              : null;
+
+          _messages.add(
+            ChatMessageModel(
+              id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+              content: replyText,
+              isUser: false,
+              timestamp: DateTime.now(),
+              cards: parsedCards,
+              pendingAction: parsedAction,
+            ),
+          );
+          _isTyping = false;
+          notifyListeners();
+          return;
+        }
       }
     } catch (e) {
       debugPrint('AiChatProvider sendMessage error: $e');
     }
 
-    // 2. Fallback: Contextual AI Engine cục bộ theo đúng vai trò Admin / Ban Quản lý / Người dùng
-    await Future.delayed(const Duration(milliseconds: 450));
+    // Fallback cục bộ theo đúng 4 vai trò khi không kết nối được server
+    await Future.delayed(const Duration(milliseconds: 350));
 
     final reply = switch (mode) {
       'admin' => _generateAdminResponse(text.trim(), displayName),
       'manager' => _generateManagerResponse(text.trim(), displayName),
+      'technician' => _generateTechnicianResponse(text.trim(), displayName),
       _ => _generateContextualResponse(text.trim(), roomCode, displayName),
     };
 
-    final aiMsg = ChatMessageModel(
-      id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
-      content: reply,
-      isUser: false,
-      timestamp: DateTime.now(),
+    _messages.add(
+      ChatMessageModel(
+        id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+        content: reply,
+        isUser: false,
+        timestamp: DateTime.now(),
+      ),
+    );
+    _isTyping = false;
+    notifyListeners();
+  }
+
+  /// Xác nhận thực thi thao tác ghi dữ liệu do AI đề xuất (POST /api/tro-ly/actions/{id}/confirm)
+  Future<bool> confirmPendingAction(String messageId) async {
+    final idx = _messages.indexWhere((m) => m.id == messageId);
+    if (idx < 0) return false;
+    final action = _messages[idx].pendingAction;
+    if (action == null || action.status != 'pending') return false;
+
+    _messages[idx] = _messages[idx].copyWith(
+      pendingAction: action.copyWith(status: 'executing'),
+    );
+    notifyListeners();
+
+    final res = await _api.confirmAiAction(action.actionId);
+    final ok = res != null && res['success'] == true;
+    final statusMsg = (res?['message'] ??
+            (ok
+                ? 'Đã thực thi thành công.'
+                : (_api.lastErrorMessage ?? 'Không thể thực thi thao tác.')))
+        .toString();
+
+    _messages[idx] = _messages[idx].copyWith(
+      pendingAction: action.copyWith(
+        status: ok ? 'confirmed' : 'pending',
+        resultMessage: statusMsg,
+      ),
     );
 
-    _messages.add(aiMsg);
-    _isTyping = false;
+    if (ok) {
+      final replyText = (res['traLoi'] ?? statusMsg).toString();
+      final rawCards = res['cards'];
+      final parsedCards = rawCards is List
+          ? rawCards
+              .whereType<Map>()
+              .map((c) => AiCardModel.fromJson(Map<String, dynamic>.from(c)))
+              .toList()
+          : const <AiCardModel>[];
+      _messages.add(
+        ChatMessageModel(
+          id: (DateTime.now().millisecondsSinceEpoch + 2).toString(),
+          content: replyText,
+          isUser: false,
+          timestamp: DateTime.now(),
+          cards: parsedCards,
+        ),
+      );
+    }
+
+    notifyListeners();
+    return ok;
+  }
+
+  /// Hủy thao tác ghi dữ liệu đang chờ xác nhận
+  void cancelPendingAction(String messageId) {
+    final idx = _messages.indexWhere((m) => m.id == messageId);
+    if (idx < 0) return;
+    final action = _messages[idx].pendingAction;
+    if (action == null || action.status != 'pending') return;
+
+    _messages[idx] = _messages[idx].copyWith(
+      pendingAction: action.copyWith(
+        status: 'cancelled',
+        resultMessage: 'Đã hủy thao tác theo yêu cầu của bạn.',
+      ),
+    );
     notifyListeners();
   }
 
@@ -226,128 +452,57 @@ class AiChatProvider extends ChangeNotifier {
   }
 
   String _generateAdminResponse(String query, String adminName) {
-    if (_matchesAny(query, [
-      'doanh thu',
-      'danh thu',
-      'doanh số',
-      'công nợ',
-      'hóa đơn',
-      'tài chính',
-      'chưa thu',
-      'báo cáo',
-      'thống kê',
-      'tháng này',
-      'thu chi',
-    ])) {
-      return '📊 Báo cáo Tài chính & Công nợ ($adminName):\n'
-          '• Doanh thu thực tế kỳ hiện tại đạt 84.500.000 VNĐ (lấp đầy 16/20 phòng — 80%).\n'
-          '• Công nợ chờ đối soát: 8.074.000 VNĐ (2 hóa đơn: P.305 chờ duyệt biên lai VietQR, P.204 quá hạn 2 ngày).\n'
-          '• Bạn có thể mở mục "Tài chính & Điện nước" để duyệt biên lai VietQR hoặc ra lệnh cho AI phát thông báo nhắc phí tự động.';
+    if (_matchesAny(query, ['doanh thu', 'công nợ', 'hóa đơn', 'tài chính', 'lấp đầy'])) {
+      return '📊 (Chế độ ngoại tuyến) Báo cáo nhanh cho $adminName:\n'
+          '• Vui lòng đảm bảo kết nối máy chủ SmartStay để đồng bộ số liệu doanh thu, công nợ và VietQR trực tiếp từ Supabase.';
     }
-    if (_matchesAny(query, ['phòng trống', 'lấp đầy', 'sơ đồ', 'ma trận', 'hợp đồng', 'phòng'])) {
-      return '🏢 Báo cáo Ma trận Phòng & Hợp đồng:\n'
-          '• Tổng số 20 phòng: Đang ở 16 phòng (80%), Trống 3 phòng, Đang bảo trì 1 phòng.\n'
-          '• Bạn có thể bấm bộ lọc trạng thái trong "Ma Trận Phòng Trực Quan" để xem nhanh các phòng Trống sẵn sàng check-in.';
-    }
-    if (_matchesAny(query, ['sự cố', 'kanban', 'bảo trì', 'kỹ thuật', 'hỏng', 'sửa'])) {
-      return '🛠️ Báo cáo Sự cố Kanban:\n'
-          '• Hiện có 3 phiếu sự cố ưu tiên Cao / Khẩn cấp được đồng bộ Realtime với Đội Kỹ thuật.\n'
-          '• Bạn có thể kéo thả thẻ sang cột "Đang sửa chữa" hoặc "Đã hoàn thành" trực tiếp tại mục "Bảo Trì & Sự Cố (Kanban)".';
-    }
-    if (_matchesAny(query, ['khóa', 'iot', 'mở cửa', 'pin', 'vietqr', 'ngân hàng'])) {
-      return '🔐 Trạng thái Khóa Thông Minh IoT & Cổng VietQR:\n'
-          '• Cổng VietQR Napas247 (MB Bank 0389999888) và Gateway MQTT TLS hoạt động ổn định 100%.';
-    }
-    if (_matchesAny(query, ['thông báo', 'nhắc', 'pccc'])) {
-      return '📢 Trợ lý AI có thể hỗ trợ phát thông báo nhắc phí hoặc bảo trì định kỳ lên Bảng tin cư dân ngay lập tức (nhấn chip "Phát thông báo nhắc đóng tiền").';
-    }
-    return '🤖 Báo cáo nhanh từ SmartStay AI Copilot ($adminName):\n'
-        '• Lấp đầy: 16/20 phòng (80%) • Doanh thu tháng này: 84.500.000 VNĐ • Công nợ chờ thu: 8.074.000 VNĐ.\n'
-        'Hãy hỏi tự nhiên về doanh thu, công nợ, phòng trống, tiến độ Kanban bảo trì, khóa IoT hoặc yêu cầu phát thông báo cư dân.';
-  }
-
-  String _generateContextualResponse(String query, String roomCode, String residentName) {
-    final q = query.toLowerCase();
-    final roomInvoices = _invoiceService.getInvoicesForRoom(roomCode);
-    final latestInvoice = roomInvoices.isNotEmpty ? roomInvoices.first : null;
-
-    if (q.contains('tại sao') || q.contains('vì sao') || q.contains('cao hơn') || q.contains('tăng')) {
-      if (latestInvoice != null) {
-        return 'Chào $residentName, theo dữ liệu phòng $roomCode kỳ ${latestInvoice.invoiceCode}:\n'
-            '• Tổng tiền: ${latestInvoice.totalAmount.round()} đ (Tiền điện: ${latestInvoice.electricPrice.round()} đ, Tiền nước: ${latestInvoice.waterPrice.round()} đ).\n'
-            '• Nguyên nhân chính: Trong tháng này lượng điện tiêu thụ đã vượt ngưỡng 100 kWh, chạm vào Bậc 3 (2.700 đ/kWh) với đơn giá lũy tiến cao hơn 50% so với Bậc 1.\n'
-            '💡 Mẹo tiết kiệm: Cài đặt điều hòa ở 26°C kèm quạt gió sẽ giúp giảm khoảng 15-20% điện năng tiêu thụ hàng tháng!';
-      }
-    }
-
-    if (q.contains('điện') || q.contains('nước') || q.contains('bậc thang')) {
-      return 'Hệ thống SmartStay áp dụng biểu giá lũy tiến theo quy định:\n'
-          '⚡ Biểu giá Điện:\n'
-          '• Bậc 1 (0 - 50 kWh): 1.800 đ/kWh\n'
-          '• Bậc 2 (51 - 100 kWh): 2.200 đ/kWh\n'
-          '• Bậc 3 (101 - 200 kWh): 2.700 đ/kWh\n'
-          '• Bậc 4 (> 200 kWh): 3.200 đ/kWh\n\n'
-          '💧 Biểu giá Nước:\n'
-          '• Bậc 1 (0 - 5 m³): 12.000 đ/m³\n'
-          '• Bậc 2 (6 - 10 m³): 15.000 đ/m³\n'
-          '• Bậc 3 (> 10 m³): 18.000 đ/m³\n\n'
-          'Phòng $roomCode của bạn được tự động ghi nhận số điện nước và bóc tách từng bậc rõ ràng trong tab Hóa đơn.';
-    }
-
-    if (q.contains('thanh toán') || q.contains('vietqr') || q.contains('chuyển khoản')) {
-      return 'Để thanh toán hóa đơn cho phòng $roomCode:\n'
-          '1. Mở tab "Hóa đơn" và chọn hóa đơn cần đóng.\n'
-          '2. Quét mã VietQR chuẩn Napas 247 được sinh tự động (đã điền sẵn STK và số tiền).\n'
-          '3. Chụp và gửi ảnh biên lai lên app. Hệ thống sẽ chuyển trạng thái sang "Chờ đối soát" để Ban Quản lý duyệt nhanh.';
-    }
-
-    if (q.contains('nội quy') || q.contains('giờ') || q.contains('bạn') || q.contains('khách') || q.contains('gửi xe') || q.contains('xe')) {
-      return 'Nội quy lưu trú SmartStay dành cho cư dân phòng $roomCode:\n'
-          '• Ra vào tòa nhà: Cửa chính mở 24/7 bằng thẻ từ/vân tay thông minh.\n'
-          '• Khung giờ yên tĩnh: Từ 23:00 đến 06:00 sáng.\n'
-          '• Khách thăm: Khách có thể sinh hoạt tại khu vực sảnh chung tầng 1 đến 22:00. Trường hợp ở lại qua đêm cần gửi thông báo trước trên app để đảm bảo an ninh trật tự.\n'
-          '• Gửi xe qua đêm: Khách gửi xe đăng ký tại bảo vệ hoặc trên app, phí 5.000đ/lượt ban đêm.';
-    }
-
-    if (q.contains('rỉ') || q.contains('vòi') || q.contains('hỏng') || q.contains('sửa') || q.contains('máy lạnh') || q.contains('sự cố')) {
-      return 'Dạ tôi đã ghi nhận yêu cầu sửa chữa tại phòng $roomCode! Hệ thống Agentic AI đã tự động tạo 1 phiếu sự cố (Kanban Ticket) khẩn cấp gửi tới đội kỹ thuật tòa nhà. Kỹ thuật viên sẽ liên hệ hỗ trợ trong vòng 30 phút.';
-    }
-
-    if (q.contains('mở khóa') || q.contains('cửa') || q.contains('khóa')) {
-      return 'Đã gửi lệnh mở khóa từ xa (IoT Remote Lock) tới cửa phòng $roomCode thành công! Khóa cửa sẽ tạm thời mở trong 5 giây.';
-    }
-
-    return 'Trợ lý AI SmartStay luôn sẵn sàng hỗ trợ cư dân phòng $roomCode! Bạn có thể hỏi về hóa đơn chi tiết, biểu giá điện nước, báo sự cố thiết bị hoặc quy định của tòa nhà.';
+    return '🤖 SmartStay AI Copilot ($adminName) đang ở chế độ ngoại tuyến.\n'
+        'Hãy thử lại khi kết nối máy chủ ổn định để thực thi tra cứu công nợ, kiểm tra VietQR, phát thông báo hoặc gán kỹ thuật viên.';
   }
 
   String _generateManagerResponse(String query, String managerName) {
-    final q = query.toLowerCase();
-    if (q.contains('sự cố') || q.contains('kanban') || q.contains('bảo trì') || q.contains('kỹ thuật')) {
-      return '🛠️ Trợ lý Ban Quản Lý ($managerName):\n'
-          '• Hiện có các phiếu bảo trì ưu tiên Cao/Khẩn cấp từ cư dân P.305 và P.401 cần điều phối.\n'
-          '• Bạn có thể mở bảng Kanban để kéo thẻ chuyển trạng thái hoặc nhấn "Gọi / Video" để gọi trực tiếp cho KTV Nguyễn Văn Bình.';
-    }
-    if (q.contains('khóa') || q.contains('iot') || q.contains('mở cửa')) {
-      return '🔐 Điều phối Khóa Thông Minh IoT:\n'
-          '• Gateway MQTT trực tuyến 100%. Quản lý có thể cấp mã PIN dùng 1 lần hoặc mở khóa từ xa cho cư dân khi quên thẻ từ.';
-    }
-    if (q.contains('điện') || q.contains('nước') || q.contains('công tơ')) {
-      return '⚡ Giám sát Công tơ Điện Nước:\n'
-          '• Các phòng đều cập nhật chỉ số định kỳ. Hệ thống tự động cảnh báo khi phòng có mức tiêu thụ tăng đột biến >35% so với kỳ trước.';
-    }
-    return '🏢 AI Ban Quản Lý ($managerName) sẵn sàng hỗ trợ điều phối vận hành, Kanban bảo trì, khóa IoT và liên lạc cư dân 24/7.';
+    return '🏢 SmartStay AI Điều Hành ($managerName) đang ở chế độ ngoại tuyến.\n'
+        'Vui lòng kết nối máy chủ để tra cứu công nợ, Kanban sự cố, VietQR và xác nhận các lệnh điều hành.';
   }
 
-  void clearChat({
+  String _generateTechnicianResponse(String query, String techName) {
+    if (_matchesAny(query, ['doanh thu', 'công nợ', 'hóa đơn', 'hợp đồng', 'tiền thuê', 'tài chính', 'vietqr'])) {
+      return '🔒 Quyền Kỹ thuật viên không được phép truy cập dữ liệu tài chính, hóa đơn hoặc hợp đồng cư dân.\n'
+          'Bạn có thể hỏi về phiếu sự cố được giao, mức độ ưu tiên hoặc lịch sử bảo trì phòng liên quan.';
+    }
+    return '🔧 SmartStay AI Kỹ thuật ($techName) đang ở chế độ ngoại tuyến.\n'
+        'Vui lòng kết nối máy chủ để xem phiếu sự cố được giao và cập nhật tiến độ sửa chữa.';
+  }
+
+  String _generateContextualResponse(String query, String roomCode, String residentName) {
+    if (_matchesAny(query, ['doanh thu', 'tổng công nợ', 'tỷ lệ lấp đầy', 'tất cả phòng'])) {
+      return '🔒 Tài khoản Cư dân không có quyền xem dữ liệu tài chính hoặc thông tin các phòng khác. Tôi chỉ hỗ trợ thông tin thuộc phòng $roomCode.';
+    }
+    final roomInvoices = _invoiceService.getInvoicesForRoom(roomCode);
+    final latestInvoice = roomInvoices.isNotEmpty ? roomInvoices.first : null;
+
+    if (_matchesAny(query, ['hóa đơn', 'tiền điện', 'tiền nước', 'bậc thang', 'tại sao'])) {
+      if (latestInvoice != null) {
+        return 'Chào $residentName, theo dữ liệu phòng $roomCode kỳ ${latestInvoice.invoiceCode}:\n'
+            '• Tổng tiền: ${latestInvoice.totalAmount.round()} đ (Điện: ${latestInvoice.electricPrice.round()} đ, Nước: ${latestInvoice.waterPrice.round()} đ).';
+      }
+    }
+    return 'Trợ lý AI SmartStay luôn sẵn sàng hỗ trợ cư dân phòng $roomCode! Hãy kết nối máy chủ để xem hóa đơn chi tiết hoặc tạo phiếu sự cố có xác nhận.';
+  }
+
+  Future<void> clearChat({
     bool isAdmin = false,
     String? roleMode,
     String? userName,
     String? roomCode,
-  }) {
+  }) async {
+    if (_api.authToken != null && _api.authToken!.isNotEmpty) {
+      await _api.clearAiHistory();
+    }
     _messages.clear();
     _initDefaultMessage(
       isAdmin: isAdmin,
-      roleMode: roleMode,
+      roleMode: roleMode ?? _lastInitializedRoleMode,
       userName: userName,
       roomCode: roomCode,
     );

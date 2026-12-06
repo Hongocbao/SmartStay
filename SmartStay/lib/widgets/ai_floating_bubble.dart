@@ -7,6 +7,7 @@ import '../providers/community_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../utils/formatters.dart';
 import '../utils/provider_scope.dart';
+import 'ai_message_rich_blocks.dart';
 
 class AiToolExecutionResult {
   final String toolBadge;
@@ -262,28 +263,6 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
   bool _isOpen = false;
   String _lastSyncedSessionKey = '';
 
-  static const List<String> _adminQuickPrompts = [
-    'Báo cáo doanh thu & công nợ tháng này',
-    'Kiểm tra cấu hình ngân hàng VietQR & hệ thống',
-    'Thống kê phòng trống & tỷ lệ lấp đầy',
-    'Phát thông báo nhắc đóng phí toàn tòa nhà',
-  ];
-
-  static const List<String> _managerQuickPrompts = [
-    'Kiểm tra sự cố Kanban khẩn cấp',
-    'Điều phối kỹ thuật viên xử lý phòng P.305',
-    'Mở khóa cửa IoT từ xa P.305',
-    'Giám sát công tơ điện nước bất thường',
-  ];
-
-  static const List<String> _residentQuickPrompts = [
-    'Tại sao tháng này tiền điện phòng tôi cao vậy?',
-    'Phòng tôi bị rỉ nước vòi sen, gọi thợ sửa gấp!',
-    'Bảng giá điện nước bậc thang',
-    'Hướng dẫn thanh toán VietQR',
-    'Quy định gửi xe qua đêm của tòa nhà',
-  ];
-
   @override
   void dispose() {
     _inputController.dispose();
@@ -318,38 +297,21 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
     final aiProv = context.read<AiChatProvider>();
     final isAdminLike = roleMode != 'resident';
 
-    final toolResult = await executeSmartStayAiTools(
-      context: context,
-      query: text,
-      isAdminMode: isAdminLike,
-    );
-    if (!mounted) return;
-
-    if (toolResult?.snackbarMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(toolResult!.snackbarMessage!),
-            backgroundColor: const Color(0xFF16A34A),
-          ),
-        );
-    }
-
+    // Gửi trực tiếp tới Backend AI Copilot (mọi thao tác ghi đều trả về thẻ PendingAction xác nhận)
     await aiProv.sendMessage(
       text,
       currentUser: auth.user,
       forceAdminMode: isAdminLike,
       roleMode: roleMode,
-      adminContextSummary: toolResult?.liveReplySummary,
     );
     _scrollToBottom();
   }
 
   List<Color> _roleGradient(String roleMode) {
     return switch (roleMode) {
-      'admin' => const [Color(0xFF6D28D9), Color(0xFF2563EB)],
+      'admin' => const [Color(0xFF4F46E5), Color(0xFF2563EB)],
       'manager' => const [Color(0xFF0F766E), Color(0xFF2563EB)],
+      'technician' => const [Color(0xFFD97706), Color(0xFF4F46E5)],
       _ => const [Color(0xFF4F46E5), Color(0xFF0EA5E9)],
     };
   }
@@ -363,6 +325,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
             : switch (roleMode) {
                 'admin' => 'AI Hỗ Trợ Admin',
                 'manager' => 'AI Ban Quản Lý',
+                'technician' => 'AI Kỹ Thuật Viên',
                 _ => 'AI Hỗ Trợ Cư Dân',
               });
 
@@ -455,27 +418,26 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
     final roleLockBadgeText = switch (effectiveRoleMode) {
       'admin' => 'AI Quản trị Hệ thống • Admin',
       'manager' => 'AI Điều hành • Ban Quản lý',
+      'technician' => 'AI Bảo trì • Kỹ thuật viên',
       _ =>
-        'AI Hỗ trợ Cư dân • ${auth.user?.effectiveRoomCode ?? 'P.305'}',
+        'AI Hỗ trợ Cư dân • ${auth.user?.effectiveRoomCode ?? 'Phòng của bạn'}',
     };
     final size = MediaQuery.of(context).size;
     final isCompactScreen = size.width < 520;
-    final popupWidth = math.min(385.0, math.max(240.0, size.width - 24));
-    final popupHeight = math.min(500.0, math.max(280.0, size.height - 150));
-    final quickPrompts = switch (effectiveRoleMode) {
-      'admin' => _adminQuickPrompts,
-      'manager' => _managerQuickPrompts,
-      _ => _residentQuickPrompts,
-    };
+    final popupWidth = math.min(395.0, math.max(260.0, size.width - 24));
+    final popupHeight = math.min(520.0, math.max(300.0, size.height - 150));
+    final quickPrompts = aiProv.quickChips;
     final headerTitleText = switch (effectiveRoleMode) {
       'admin' => 'AI Copilot Admin Hệ Thống',
       'manager' => 'AI Điều Hành Ban Quản Lý',
-      _ => 'SmartStay AI Người Dùng',
+      'technician' => 'AI Copilot Kỹ Thuật Viên',
+      _ => 'SmartStay AI Cư Dân',
     };
     final headerSubText = switch (effectiveRoleMode) {
-      'admin' => 'Doanh thu, cấu hình VietQR & toàn tòa nhà',
-      'manager' => 'Điều phối Kanban, khóa IoT & cư dân',
-      _ => 'Hỗ trợ hóa đơn, VietQR & báo sự cố',
+      'admin' => 'Doanh thu, công nợ, VietQR & toàn bộ Kanban',
+      'manager' => 'Công nợ, VietQR, điều phối KTV & thông báo',
+      'technician' => 'Phiếu sự cố được giao & cập nhật tiến độ',
+      _ => 'Hóa đơn phòng bạn, hợp đồng & báo sự cố',
     };
 
     return Column(
@@ -703,15 +665,31 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                                       color: const Color(0xFFE2E8F0),
                                     ),
                             ),
-                            child: Text(
-                              msg.content,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.4,
-                                color: isMe
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B),
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  msg.content,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.4,
+                                    color: isMe
+                                        ? Colors.white
+                                        : const Color(0xFF1E293B),
+                                  ),
+                                ),
+                                if (!isMe)
+                                  AiMessageRichBlocks(
+                                    cards: msg.cards,
+                                    pendingAction: msg.pendingAction,
+                                    onConfirmAction: () {
+                                      aiProv.confirmPendingAction(msg.id);
+                                      _scrollToBottom();
+                                    },
+                                    onCancelAction: () =>
+                                        aiProv.cancelPendingAction(msg.id),
+                                  ),
+                              ],
                             ),
                           ),
                         );
@@ -720,27 +698,28 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                   ),
                 ),
 
-                // Quick prompts
+                // Quick prompts (touch target >= 44dp, spacing >= 8px)
                 Container(
-                  height: 38,
+                  height: 48,
                   decoration: const BoxDecoration(
                     color: Colors.white,
                     border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                   ),
                   child: ListView.separated(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     scrollDirection: Axis.horizontal,
                     itemCount: quickPrompts.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, idx) {
                       final prompt = quickPrompts[idx];
                       return OutlinedButton(
                         onPressed: () =>
                             _sendBubbleMessage(effectiveRoleMode, prompt),
                         style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(44, 36),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
+                            horizontal: 12,
                             vertical: 0,
                           ),
                           side: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -751,7 +730,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                         child: Text(
                           prompt,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             color: Color(0xFF334155),
                           ),
                         ),

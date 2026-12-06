@@ -829,7 +829,7 @@
         <button type="button" id="ssAiLauncherBtn" class="ss-ai-bubble-launcher" aria-label="Mở Trợ lý AI SmartStay">
             <span class="ss-ai-bubble-dot"></span>
             <i class="bi bi-robot fs-5"></i>
-            <span class="ss-ai-label">AI Hỗ Trợ @(role == "Admin" ? "Admin" : ((role == "QuanLy" || role == "KyThuat") ? "Quản Lý" : "Cư Dân"))</span>
+            <span class="ss-ai-label">AI Hỗ Trợ @(role == "Admin" ? "Admin" : (role == "QuanLy" ? "Quản Lý" : (role == "KyThuat" ? "Kỹ Thuật" : "Cư Dân")))</span>
         </button>
 
         <section id="ssAiChatPopup" class="ss-ai-chat-popup d-none" aria-label="Hộp thoại Trợ lý AI SmartStay">
@@ -858,9 +858,11 @@
                         <i class="bi bi-shield-lock-fill"></i>
                         @(role == "Admin"
                             ? "AI Quản Trị Hệ Thống (Admin)"
-                            : ((role == "QuanLy" || role == "KyThuat")
+                            : (role == "QuanLy"
                                 ? "AI Điều Hành Ban Quản Lý"
-                                : $"AI Hỗ Trợ Cư Dân ({roomCode ?? "P.305"})"))
+                                : (role == "KyThuat"
+                                    ? "AI Kỹ Thuật Viên (Chỉ Bảo Trì)"
+                                    : $"AI Hỗ Trợ Cư Dân ({roomCode ?? "P.305"})")))
                     </span>
                     @if (role == "CuDan")
                     {
@@ -1041,46 +1043,54 @@
             var serverRole = (root.getAttribute('data-role') || 'CuDan');
             var fullName = root.getAttribute('data-fullname') || 'Người dùng SmartStay';
             var roomCode = root.getAttribute('data-room') || 'P.305';
-            var activeMode = serverRole === 'Admin' ? 'admin' : ((serverRole === 'QuanLy' || serverRole === 'KyThuat') ? 'manager' : 'resident');
+            var activeMode = serverRole === 'Admin' ? 'admin' : (serverRole === 'QuanLy' ? 'manager' : (serverRole === 'KyThuat' ? 'technician' : 'resident'));
+            var currentGreeting = '';
+            var currentChips = [];
 
-            var adminChips = [
-                'Báo cáo doanh thu & công nợ tháng này',
-                'Kiểm tra cấu hình ngân hàng VietQR & hệ thống',
-                'Thống kê phòng trống & tỷ lệ lấp đầy',
-                'Phát thông báo nhắc đóng phí toàn tòa nhà',
-                'Tổng hợp nhật ký cuộc gọi & bảo trì Kanban'
-            ];
+            var defaultChipsByMode = {
+                admin: [
+                    'Báo cáo doanh thu & công nợ tháng này',
+                    'Kiểm tra cấu hình VietQR & ngân hàng',
+                    'Thống kê phòng trống & tỷ lệ lấp đầy',
+                    'Danh sách sự cố Kanban & gán kỹ thuật viên',
+                    'Phát thông báo nhắc đóng phí toàn tòa nhà'
+                ],
+                manager: [
+                    'Tra cứu công nợ hóa đơn chưa thu',
+                    'Kiểm tra cấu hình VietQR tòa nhà',
+                    'Danh sách sự cố Kanban & gán kỹ thuật viên',
+                    'Phát thông báo nhắc đóng phí toàn tòa nhà',
+                    'Thống kê phòng trống & hợp đồng sắp hết hạn'
+                ],
+                technician: [
+                    'Danh sách phiếu sự cố được giao cho tôi',
+                    'Lịch sử bảo trì các phòng đang mở sự cố',
+                    'Cập nhật phiếu sự cố sang Đang xử lý',
+                    'Báo cáo hoàn thành sửa chữa phiếu sự cố'
+                ],
+                resident: [
+                    'Giải thích chi tiết hóa đơn điện nước tháng này',
+                    'Trạng thái các phiếu sự cố phòng tôi',
+                    'Thông tin hợp đồng thuê phòng của tôi',
+                    'Tạo phiếu báo sự cố mới cho phòng tôi'
+                ]
+            };
 
-            var managerChips = [
-                'Kiểm tra sự cố Kanban khẩn cấp',
-                'Điều phối kỹ thuật viên xử lý phòng P.305',
-                'Cảnh báo khóa IoT & chỉ số điện nước bất thường',
-                'Phát thông báo kiểm tra PCCC định kỳ',
-                'Báo cáo tỷ lệ phòng sắp hết hạn hợp đồng'
-            ];
-
-            var residentChips = [
-                'Tại sao tháng này tiền điện phòng tôi cao vậy?',
-                'Bảng giá điện nước bậc thang hiện tại',
-                'Phòng tôi bị rỉ nước vòi sen, gọi thợ sửa gấp!',
-                'Hướng dẫn thanh toán hóa đơn VietQR',
-                'Cách đăng bán đồ cũ kèm video & đánh giá 5 sao'
-            ];
-
-            function renderHeaderAndChips() {
-                var chips = residentChips;
+            function renderHeaderAndChips(overrideChips) {
+                var chips = Array.isArray(overrideChips) && overrideChips.length ? overrideChips : (defaultChipsByMode[activeMode] || defaultChipsByMode.resident);
+                currentChips = chips;
                 if (activeMode === 'admin') {
                     headerTitle.innerText = 'AI Copilot Admin Hệ Thống';
                     headerSub.innerText = fullName + ' • Quyền Admin Hệ thống';
-                    chips = adminChips;
                 } else if (activeMode === 'manager') {
                     headerTitle.innerText = 'AI Điều Hành Ban Quản Lý';
-                    headerSub.innerText = fullName + ' • Ban Quản lý & Kỹ thuật';
-                    chips = managerChips;
+                    headerSub.innerText = fullName + ' • Ban Quản Lý Tòa Nhà';
+                } else if (activeMode === 'technician') {
+                    headerTitle.innerText = 'AI Hỗ Trợ Kỹ Thuật Viên';
+                    headerSub.innerText = fullName + ' • Phạm vi Bảo trì & Sự cố';
                 } else {
                     headerTitle.innerText = 'SmartStay AI Cư Dân';
                     headerSub.innerText = fullName + ' (' + roomCode + ') • Hỗ trợ Cư dân';
-                    chips = residentChips;
                 }
 
                 chipsBar.innerHTML = '';
@@ -1096,20 +1106,106 @@
                 });
             }
 
-            function formatSafeAiMarkdown(text) {
-                var safe = String(text ?? '')
+            function escapeAiHtml(s) {
+                return String(s ?? '')
                     .replace(/&/g, '&amp;')
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;')
                     .replace(/"/g, '&quot;')
                     .replace(/'/g, '&#39;');
+            }
+
+            function formatSafeAiMarkdown(text) {
+                var safe = escapeAiHtml(text);
                 safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
                 safe = safe.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
                 safe = safe.replace(/\r?\n/g, '<br>');
                 return safe;
             }
 
-            function appendBubble(sender, text) {
+            function buildAiCardsHtml(cards) {
+                if (!Array.isArray(cards) || !cards.length) return '';
+                return cards.map(function (c) {
+                    var titleHtml = '<div style="font-weight:700;font-size:11.5px;color:#1E293B;margin-bottom:6px;">' + escapeAiHtml(c.title || '') + '</div>';
+                    if (c.type === 'metrics' && Array.isArray(c.metrics)) {
+                        var grid = c.metrics.map(function (m) {
+                            var color = m.tone === 'success' ? '#15803D' : (m.tone === 'danger' ? '#DC2626' : (m.tone === 'warning' ? '#B45309' : (m.tone === 'primary' ? '#4338CA' : '#0F172A')));
+                            return '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:6px 8px;">' +
+                                '<div style="font-size:10px;color:#64748B;">' + escapeAiHtml(m.label) + '</div>' +
+                                '<div style="font-size:12px;font-weight:700;color:' + color + ';">' + escapeAiHtml(m.value) + '</div>' +
+                                '</div>';
+                        }).join('');
+                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                            '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">' + grid + '</div></div>';
+                    }
+                    if (c.type === 'table' && Array.isArray(c.columns) && Array.isArray(c.rows)) {
+                        var ths = c.columns.map(function (col) { return '<th style="padding:4px 6px;background:#F1F5F9;font-size:10.5px;white-space:nowrap;">' + escapeAiHtml(col) + '</th>'; }).join('');
+                        var trs = c.rows.map(function (r) {
+                            return '<tr>' + r.map(function (cell) { return '<td style="padding:4px 6px;border-top:1px solid #E2E8F0;font-size:11px;">' + escapeAiHtml(cell) + '</td>'; }).join('') + '</tr>';
+                        }).join('');
+                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                            '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></div></div>';
+                    }
+                    if (Array.isArray(c.items) && c.items.length) {
+                        var lis = c.items.map(function (it) { return '<li style="margin-bottom:3px;font-size:11.5px;">' + escapeAiHtml(it) + '</li>'; }).join('');
+                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                            '<ul style="margin:0;padding-left:16px;">' + lis + '</ul></div>';
+                    }
+                    return '';
+                }).join('');
+            }
+
+            function appendPendingActionCard(bubble, action) {
+                if (!action || !action.actionId) return;
+                var box = document.createElement('div');
+                box.style.cssText = 'margin-top:8px;background:#EEF2FF;border:1px solid #C7D2FE;border-radius:10px;padding:10px;';
+                box.innerHTML = '<div style="font-weight:700;font-size:12px;color:#312E81;margin-bottom:4px;">⚡ ' + escapeAiHtml(action.title || 'Xác nhận thao tác') + '</div>' +
+                    '<div style="font-size:11.5px;color:#334155;white-space:pre-line;margin-bottom:8px;">' + escapeAiHtml(action.description || '') + '</div>';
+                var btnRow = document.createElement('div');
+                btnRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+                var okBtn = document.createElement('button');
+                okBtn.type = 'button';
+                okBtn.className = 'btn btn-sm btn-primary rounded-pill px-3';
+                okBtn.style.minHeight = '36px';
+                okBtn.innerText = action.confirmLabel || 'Xác nhận';
+                var cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'btn btn-sm btn-outline-secondary rounded-pill px-3';
+                cancelBtn.style.minHeight = '36px';
+                cancelBtn.innerText = 'Hủy';
+
+                okBtn.addEventListener('click', async function () {
+                    okBtn.disabled = true;
+                    cancelBtn.disabled = true;
+                    okBtn.innerText = 'Đang thực thi...';
+                    try {
+                        var res = await fetch('/api/tro-ly/actions/' + encodeURIComponent(action.actionId) + '/confirm', {
+                            method: 'POST',
+                            credentials: 'same-origin'
+                        });
+                        var body = await res.json();
+                        if (res.ok && body && body.success) {
+                            btnRow.innerHTML = '<span class="badge bg-success-subtle text-success px-2 py-1">✅ Đã xác nhận &amp; thực thi</span>';
+                            appendBubble('bot', body.traLoi || body.message || 'Đã thực thi thành công.');
+                        } else {
+                            btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">⚠️ ' + escapeAiHtml((body && body.message) || 'Không thể thực thi') + '</span>';
+                        }
+                    } catch (_) {
+                        btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">⚠️ Lỗi kết nối máy chủ</span>';
+                    }
+                });
+
+                cancelBtn.addEventListener('click', function () {
+                    btnRow.innerHTML = '<span class="badge bg-secondary-subtle text-secondary px-2 py-1">Đã hủy thao tác</span>';
+                });
+
+                btnRow.appendChild(okBtn);
+                btnRow.appendChild(cancelBtn);
+                box.appendChild(btnRow);
+                bubble.appendChild(box);
+            }
+
+            function appendBubble(sender, text, cards, pendingAction) {
                 var row = document.createElement('div');
                 row.className = 'ss-ai-msg-row ' + (sender === 'user' ? 'user' : 'bot');
                 var bubble = document.createElement('div');
@@ -1117,7 +1213,8 @@
                 if (sender === 'user') {
                     bubble.innerText = text;
                 } else {
-                    bubble.innerHTML = formatSafeAiMarkdown(text);
+                    bubble.innerHTML = formatSafeAiMarkdown(text) + buildAiCardsHtml(cards);
+                    if (pendingAction) appendPendingActionCard(bubble, pendingAction);
                 }
                 row.appendChild(bubble);
                 messagesEl.appendChild(row);
@@ -1125,80 +1222,45 @@
                 return bubble;
             }
 
-            function resetMessages() {
+            function renderDefaultGreeting() {
                 messagesEl.innerHTML = '';
-                if (activeMode === 'admin') {
-                    appendBubble(
-                        'bot',
-                        'Xin chào ' + fullName + '! Tôi là AI Copilot cho Admin.\nTôi có thể tổng hợp doanh thu & công nợ toàn hệ thống, rà soát cấu hình VietQR/tài khoản, kiểm tra tỷ lệ lấp đầy hoặc phát thông báo toàn tòa nhà.'
-                    );
-                } else if (activeMode === 'manager') {
-                    appendBubble(
-                        'bot',
-                        'Xin chào Ban Quản Lý (' + fullName + ')! Tôi hỗ trợ điều phối vận hành trực tiếp.\nTôi có thể kiểm tra ticket Kanban khẩn cấp, cảnh báo khóa IoT, giám sát công tơ điện nước hoặc mở cuộc gọi trao đổi nhanh với cư dân/kỹ thuật.'
-                    );
-                } else {
-                    appendBubble(
-                        'bot',
-                        'Xin chào ' + fullName + ' (' + roomCode + ')! Tôi là SmartStay AI Concierge cho Người dùng.\nTôi có thể giải thích hóa đơn điện nước bậc thang, tạo ngay phiếu sự cố Kanban có ảnh/video, hoặc hỗ trợ đăng bán & đánh giá tại Chợ Đồ Cũ.'
-                    );
-                }
+                var msg = currentGreeting || (
+                    activeMode === 'admin'
+                        ? 'Xin chào ' + fullName + '! Tôi là AI Copilot Admin Hệ Thống.'
+                        : activeMode === 'manager'
+                            ? 'Xin chào ' + fullName + '! Tôi là AI Điều Hành Ban Quản Lý.'
+                            : activeMode === 'technician'
+                                ? 'Xin chào ' + fullName + '! Tôi là AI Hỗ Trợ Kỹ Thuật Viên (chỉ hiển thị sự cố & bảo trì).'
+                                : 'Xin chào ' + fullName + ' (' + roomCode + ')! Tôi là SmartStay AI Concierge cho Cư dân.'
+                );
+                appendBubble('bot', msg);
             }
 
-            async function executeAgenticSideEffects(query) {
-                var q = query.toLowerCase();
-                var extras = [];
-
-                if ((activeMode === 'admin' || activeMode === 'manager') && (q.includes('phát thông báo') || q.includes('gửi thông báo')) && (q.includes('nhắc') || q.includes('phí') || q.includes('tiền') || q.includes('pccc'))) {
-                    try {
-                        var resNotice = await fetch('/api/sync/thong-bao', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                TieuDe: q.includes('pccc') ? 'Kiểm tra hệ thống PCCC & an toàn căn hộ' : 'Nhắc lịch thanh toán hóa đơn dịch vụ tháng 10',
-                                NoiDung: 'Ban Quản Lý kính đề nghị Quý cư dân kiểm tra chỉ số điện nước và hoàn tất thanh toán qua mã VietQR trong ứng dụng trước ngày 05.',
-                                PhamViNhan: 'Toàn tòa nhà',
-                                LaKhanCap: true
-                            })
+            async function bootstrapAiCopilot() {
+                renderHeaderAndChips();
+                renderDefaultGreeting();
+                if (serverUserId <= 0) return;
+                try {
+                    var res = await fetch('/api/tro-ly/bootstrap', { credentials: 'same-origin' });
+                    if (!res.ok) return;
+                    var payload = await res.json();
+                    var d = payload && payload.data;
+                    if (!d) return;
+                    if (d.role === 'Admin') activeMode = 'admin';
+                    else if (d.role === 'QuanLy') activeMode = 'manager';
+                    else if (d.role === 'KyThuat') activeMode = 'technician';
+                    else activeMode = 'resident';
+                    if (d.roomCode) roomCode = d.roomCode;
+                    if (d.greeting) currentGreeting = d.greeting;
+                    renderHeaderAndChips(d.quickChips);
+                    messagesEl.innerHTML = '';
+                    appendBubble('bot', currentGreeting);
+                    if (Array.isArray(d.history)) {
+                        d.history.forEach(function (h) {
+                            appendBubble(h.role === 'user' ? 'user' : 'bot', h.content, h.cards);
                         });
-                        if (resNotice.ok) {
-                            extras.push('✅ Đã tự động đăng thông báo lên Bảng tin cư dân & Realtime Sync!');
-                        }
-                    } catch (_) { }
-                } else if ((activeMode === 'admin' || activeMode === 'manager') && (q.includes('doanh thu') || q.includes('danh thu') || q.includes('báo cáo') || q.includes('bao cao') || q.includes('công nợ') || q.includes('cong no') || q.includes('phòng trống') || q.includes('sự cố') || q.includes('kanban') || q.includes('cuộc gọi') || q.includes('tổng hợp'))) {
-                    try {
-                        var snapRes = await fetch('/api/sync/snapshot');
-                        if (snapRes.ok) {
-                            var snap = await snapRes.json();
-                            var roomCount = Array.isArray(snap.phongs) ? snap.phongs.length : 0;
-                            var ticketCount = Array.isArray(snap.suCos) ? snap.suCos.length : 0;
-                            var callCount = Array.isArray(snap.cuocGois) ? snap.cuocGois.length : 0;
-                            if (roomCount > 0 || ticketCount > 0 || callCount > 0) {
-                                extras.push('🔄 Dữ liệu Realtime Snapshot: ' + roomCount + ' phòng đồng bộ • ' + ticketCount + ' phiếu sự cố • ' + callCount + ' cuộc gọi.');
-                            }
-                        }
-                    } catch (_) { }
-                } else if (activeMode === 'resident' && (q.includes('rỉ nước') || q.includes('vòi sen') || q.includes('hỏng') || q.includes('sửa') || q.includes('máy lạnh'))) {
-                    try {
-                        var ticketCode = 'SC-2026-' + Math.floor(100 + Math.random() * 899);
-                        var resTicket = await fetch('/api/sync/su-co', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                SoPhieuSuCo: ticketCode,
-                                KyHieuPhong: roomCode,
-                                TieuDe: query.slice(0, 80),
-                                MoTa: 'Khởi tạo từ Bong bóng Chat AI: ' + query,
-                                UuTien: 'Khẩn cấp',
-                                TrangThai: 'Chờ xử lý'
-                            })
-                        });
-                        if (resTicket.ok) {
-                            extras.push('🎫 Đã tạo phiếu Kanban ' + ticketCode + ' cho phòng ' + roomCode + ' và gửi sang điều phối kỹ thuật.');
-                        }
-                    } catch (_) { }
-                }
-                return extras;
+                    }
+                } catch (_) { }
             }
 
             async function sendMessage(overrideText) {
@@ -1211,33 +1273,31 @@
                 }
 
                 var typingBubble = appendBubble('bot', '⏳ AI đang phân tích ngữ cảnh & truy xuất dữ liệu...');
-                var mappedRole = activeMode === 'admin' ? 'Admin' : (activeMode === 'manager' ? 'QuanLy' : 'CuDan');
                 try {
-                    var sideNotesPromise = executeAgenticSideEffects(text);
                     var apiRes = await fetch('/api/tro-ly/chat', {
                         method: 'POST',
+                        credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            TinNhan: text,
-                            VaiTro: mappedRole,
-                            SoPhong: roomCode
-                        })
+                        body: JSON.stringify({ TinNhan: text })
                     });
 
                     var replyText = 'Trợ lý AI SmartStay sẵn sàng hỗ trợ bạn!';
+                    var cards = [];
+                    var pendingAction = null;
                     if (apiRes.ok) {
                         var data = await apiRes.json();
-                        if (data && data.traLoi) {
-                            replyText = data.traLoi;
-                        } else if (data && data.TraLoi) {
-                            replyText = data.TraLoi;
+                        replyText = (data && (data.traLoi || data.TraLoi)) || replyText;
+                        cards = (data && data.cards) || [];
+                        pendingAction = (data && data.pendingAction) || null;
+                        if (data && Array.isArray(data.quickChips) && data.quickChips.length) {
+                            renderHeaderAndChips(data.quickChips);
                         }
+                    } else {
+                        var errObj = await apiRes.json().catch(function () { return {}; });
+                        replyText = (errObj && errObj.message) || ('Không thể truy vấn AI (HTTP ' + apiRes.status + ').');
                     }
-                    var sideNotes = await sideNotesPromise;
-                    if (sideNotes.length > 0) {
-                        replyText = replyText + '\n\n' + sideNotes.join('\n');
-                    }
-                    typingBubble.innerHTML = formatSafeAiMarkdown(replyText);
+                    typingBubble.innerHTML = formatSafeAiMarkdown(replyText) + buildAiCardsHtml(cards);
+                    if (pendingAction) appendPendingActionCard(typingBubble, pendingAction);
                 } catch (err) {
                     typingBubble.innerText = 'Không kết nối được máy chủ AI lúc này, vui lòng thử lại sau.';
                 }
@@ -1255,8 +1315,9 @@
                 popup.classList.add('d-none');
             });
 
-            clearBtn.addEventListener('click', function () {
-                resetMessages();
+            clearBtn.addEventListener('click', async function () {
+                try { await fetch('/api/tro-ly/history', { method: 'DELETE', credentials: 'same-origin' }); } catch (_) { }
+                renderDefaultGreeting();
             });
 
             sendBtn.addEventListener('click', function () { sendMessage(); });
@@ -1267,8 +1328,7 @@
                 }
             });
 
-            renderHeaderAndChips();
-            resetMessages();
+            bootstrapAiCopilot();
 
             // --- Logic Tổng Đài Thoại & Video Call 2 Thiết bị (SignalR + WebRTC Thực tế) ---
             var callModalEl = document.getElementById('ssCallCenterModal');

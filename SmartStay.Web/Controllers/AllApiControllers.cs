@@ -1007,546 +1007,70 @@ public class SuCoApiController : ControllerBase
 [Route("api/tro-ly")]
 public class TroLyAiController : ControllerBase
 {
-    private static readonly HttpClient _geminiHttp = new() { Timeout = TimeSpan.FromSeconds(22) };
-    private readonly SmartStayDbContext _db;
-    private readonly IConfiguration _config;
-    private readonly IDashboardSummaryService _dashboardSummary;
+    private readonly IAiCopilotService _copilot;
     private readonly ILogger<TroLyAiController> _logger;
 
-    public TroLyAiController(
-        SmartStayDbContext db,
-        IConfiguration config,
-        IDashboardSummaryService dashboardSummary,
-        ILogger<TroLyAiController> logger)
+    public TroLyAiController(IAiCopilotService copilot, ILogger<TroLyAiController> logger)
     {
-        _db = db;
-        _config = config;
-        _dashboardSummary = dashboardSummary;
+        _copilot = copilot;
         _logger = logger;
     }
 
-    /// <summary>
-    /// Chuẩn hóa tiếng Việt không dấu, chữ thường để nhận diện tự nhiên kể cả khi người dùng gõ sai chính tả hoặc thiếu dấu (VD: "danh thu", "bao cao").
-    /// </summary>
-    private static string NormalizeVi(string? input)
+    [HttpGet("bootstrap")]
+    public async Task<IActionResult> Bootstrap(CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
-        var formD = input.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(formD.Length);
-        foreach (var ch in formD)
-        {
-            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat != System.Globalization.UnicodeCategory.NonSpacingMark)
-            {
-                sb.Append(ch == 'đ' ? 'd' : ch);
-            }
-        }
-        return sb.ToString().Normalize(NormalizationForm.FormC);
-    }
-
-    private static bool MatchesAny(string rawLower, string norm, params string[] keywords)
-    {
-        foreach (var kw in keywords)
-        {
-            if (rawLower.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                norm.Contains(NormalizeVi(kw), StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    [HttpPost("chat")]
-    public async Task<IActionResult> ChatVoiAi([FromBody] TroLyChatRequestDto req)
-    {
-        var userMsg = (req.TinNhan ?? string.Empty).Trim();
-        var q = userMsg.ToLowerInvariant();
-        var qNorm = NormalizeVi(userMsg);
-
-        // Bắt buộc xác định vai trò từ Claims đã xác thực, tuyệt đối không tin req.VaiTro từ client
-        var authRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "CuDan";
-        var roleRaw = authRole.Trim().ToLowerInvariant();
-        var roleNorm = NormalizeVi(roleRaw);
-        var isAdminRole = roleRaw == "admin" || roleNorm.Contains("quan tri");
-        var isManagerRole = !isAdminRole &&
-                            (roleRaw is "quanly" or "kythuat" or "manager" ||
-                             roleNorm.Contains("quan ly") || roleNorm.Contains("ky thuat"));
-        var mode = isAdminRole ? "Admin" : (isManagerRole ? "QuanLy" : "CuDan");
-
-        DashboardSummaryDto summary;
-        CauHinhToChuc? cauHinh;
-        List<BacGium> electricTiers;
-        List<BacGium> waterTiers;
-
-        string roomCode = User.FindFirst("RoomCode")?.Value?.Trim() ?? string.Empty;
-        int? residentCuDanId = null;
-        int? residentPhongId = null;
-        string residentName = User.Identity?.Name ?? "Cư dân SmartStay";
-        HoaDon? latestResidentInvoice = null;
-
         try
         {
-            summary = await _dashboardSummary.GetSummaryAsync("all");
-            cauHinh = await _db.CauHinhToChucs.AsNoTracking().OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
-            electricTiers = await _db.BacGia.AsNoTracking()
-                .Where(b => b.MaDichVu == 1)
-                .OrderBy(b => b.ThuTuBac)
-                .ToListAsync();
-            waterTiers = await _db.BacGia.AsNoTracking()
-                .Where(b => b.MaDichVu == 2)
-                .OrderBy(b => b.ThuTuBac)
-                .ToListAsync();
-
-            if (!isAdminRole && !isManagerRole)
-            {
-                if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid))
-                {
-                    var cuDan = await _db.CuDans.AsNoTracking()
-                        .Include(c => c.MaNguoiDungNavigation)
-                        .FirstOrDefaultAsync(c => c.MaNguoiDung == uid);
-
-                    if (cuDan != null)
-                    {
-                        residentCuDanId = cuDan.MaCuDan;
-                        residentName = cuDan.MaNguoiDungNavigation?.HoTen ?? residentName;
-
-                        var activeContract = await _db.CuDanHopDongs.AsNoTracking()
-                            .Where(cd => cd.MaCuDan == cuDan.MaCuDan && cd.NgayChuyenRa == null)
-                            .Include(cd => cd.MaHopDongNavigation)
-                                .ThenInclude(hd => hd.MaPhongNavigation)
-                            .OrderByDescending(cd => cd.MaHopDongNavigation.TrangThai == "Đang hiệu lực")
-                            .ThenByDescending(cd => cd.MaHopDong)
-                            .FirstOrDefaultAsync();
-
-                        if (activeContract?.MaHopDongNavigation?.MaPhongNavigation != null)
-                        {
-                            residentPhongId = activeContract.MaHopDongNavigation.MaPhong;
-                            roomCode = activeContract.MaHopDongNavigation.MaPhongNavigation.KyHieuPhong;
-                        }
-                    }
-                }
-
-                if (!residentPhongId.HasValue && !string.IsNullOrWhiteSpace(roomCode))
-                {
-                    var phongByClaim = await _db.Phongs.AsNoTracking()
-                        .FirstOrDefaultAsync(p => p.KyHieuPhong == roomCode);
-                    if (phongByClaim != null)
-                    {
-                        residentPhongId = phongByClaim.MaPhong;
-                        roomCode = phongByClaim.KyHieuPhong;
-                    }
-                }
-
-                if (residentCuDanId.HasValue || residentPhongId.HasValue)
-                {
-                    latestResidentInvoice = await _db.HoaDons.AsNoTracking()
-                        .Include(h => h.ChiTietHoaDons)
-                        .Include(h => h.MaHopDongNavigation)
-                        .Where(h =>
-                            (residentPhongId.HasValue && h.MaHopDongNavigation.MaPhong == residentPhongId.Value) ||
-                            (residentCuDanId.HasValue && h.MaHopDongNavigation.CuDanHopDong != null &&
-                             h.MaHopDongNavigation.CuDanHopDong.MaCuDan == residentCuDanId.Value))
-                        .OrderByDescending(h => h.KyTinhTien)
-                        .ThenByDescending(h => h.MaHoaDon)
-                        .FirstOrDefaultAsync();
-                }
-
-                if (string.IsNullOrWhiteSpace(roomCode))
-                {
-                    roomCode = "Chưa gán phòng";
-                }
-            }
-            else if (string.IsNullOrWhiteSpace(roomCode))
-            {
-                roomCode = "Toàn khu";
-            }
+            var dto = await _copilot.GetBootstrapAsync(User, ct);
+            if (dto == null) return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+            return Ok(new { success = true, data = dto });
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "TroLyAiController failed to query Supabase SmartStayDB context.");
-            return StatusCode(503, new
-            {
-                success = false,
-                message = "Trợ lý AI tạm thời không thể truy cập dữ liệu thực tế từ SmartStayDB."
-            });
+            _logger.LogError(ex, "TroLyAiController.Bootstrap failed.");
+            return StatusCode(503, new { success = false, message = "Không thể khởi tạo Trợ lý AI lúc này." });
         }
+    }
 
-        int totalRooms = summary.TotalRooms;
-        int occupiedRooms = summary.OccupiedRooms;
-        int emptyRooms = summary.EmptyRooms;
-        int maintenanceRooms = summary.MaintenanceRooms;
-        int pendingTickets = summary.PendingTickets;
-        int unpaidInvoices = summary.UncollectedInvoices;
-        decimal totalRevenueMonth = summary.MonthlyRevenue;
-        decimal totalUnpaidDebt = summary.UncollectedAmount;
-        var occupancyPct = summary.OccupancyRate;
-        var activeTicketSummaries = summary.ActiveTicketSummaries;
-        var unpaidInvoiceSummaries = summary.UnpaidInvoiceSummaries;
-
-        var bankInfo = !string.IsNullOrWhiteSpace(summary.BankSummary)
-            ? summary.BankSummary
-            : $"{cauHinh?.MaNganHang ?? "970422"} • STK: {cauHinh?.SoTaiKhoanNganHang ?? "Chưa cấu hình"} ({cauHinh?.TenChuTaiKhoan ?? "SmartStay"})";
-
-        string electricTierSummary = electricTiers.Count > 0
-            ? string.Join("; ", electricTiers.Select(t => $"Bậc {t.ThuTuBac} ({t.SoLuongTu:0.##}-{(t.SoLuongDen.HasValue ? t.SoLuongDen.Value.ToString("0.##") : "∞")} kWh): {t.DonGia:N0}đ"))
-            : "Chưa cấu hình bậc giá điện";
-        string waterTierSummary = waterTiers.Count > 0
-            ? string.Join("; ", waterTiers.Select(t => $"Bậc {t.ThuTuBac} ({t.SoLuongTu:0.##}-{(t.SoLuongDen.HasValue ? t.SoLuongDen.Value.ToString("0.##") : "∞")} m³): {t.DonGia:N0}đ"))
-            : "Chưa cấu hình bậc giá nước";
-
-        string residentInvoiceSummary;
-        if (latestResidentInvoice != null)
+    [HttpPost("chat")]
+    public async Task<IActionResult> ChatVoiAi([FromBody] AiCopilotChatRequestDto req, CancellationToken ct)
+    {
+        try
         {
-            decimal ItemTotal(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
-            var rentAmt = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("TienPhong", StringComparison.OrdinalIgnoreCase)).Sum(ItemTotal);
-            var elecAmt = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("Dien", StringComparison.OrdinalIgnoreCase)).Sum(ItemTotal);
-            var waterAmt = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("Nuoc", StringComparison.OrdinalIgnoreCase)).Sum(ItemTotal);
-            var svcAmt = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("DichVu", StringComparison.OrdinalIgnoreCase) || i.LoaiKhoanThu.Equals("SuCo", StringComparison.OrdinalIgnoreCase)).Sum(ItemTotal);
-            var elecKwh = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("Dien", StringComparison.OrdinalIgnoreCase)).Sum(i => i.SoLuong);
-            var waterM3 = latestResidentInvoice.ChiTietHoaDons.Where(i => i.LoaiKhoanThu.Equals("Nuoc", StringComparison.OrdinalIgnoreCase)).Sum(i => i.SoLuong);
-            var dueStr = latestResidentInvoice.NgayDenHan?.ToString("dd/MM/yyyy") ?? "Chưa xác định";
-            residentInvoiceSummary =
-                $"Hóa đơn {latestResidentInvoice.SoHoaDon} (Kỳ {latestResidentInvoice.KyTinhTien:MM/yyyy}, hạn {dueStr}, trạng thái: {latestResidentInvoice.TrangThai}): " +
-                $"Tiền phòng {rentAmt:N0} đ, Điện ({elecKwh:0.##} kWh) {elecAmt:N0} đ, Nước ({waterM3:0.##} m³) {waterAmt:N0} đ, Dịch vụ {svcAmt:N0} đ, Tổng {latestResidentInvoice.TongTien:N0} đ.";
+            var res = await _copilot.ChatAsync(User, req ?? new AiCopilotChatRequestDto(), ct);
+            if (res == null) return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+            return Ok(res);
         }
-        else
+        catch (Exception ex)
         {
-            residentInvoiceSummary = $"Phòng {roomCode} hiện chưa có hóa đơn nào trong hệ thống.";
+            _logger.LogError(ex, "TroLyAiController.ChatVoiAi failed.");
+            return StatusCode(503, new { success = false, message = "Trợ lý AI tạm thời không thể truy cập dữ liệu thực tế từ SmartStayDB." });
         }
+    }
 
-        // 2. Tự động phân loại & khởi tạo Ticket Kanban nếu cư dân báo hỏng hóc khẩn cấp
-        string? autoPriority = null;
-        string? createdTicketCode = null;
-        if (!isAdminRole && !isManagerRole &&
-            (!string.IsNullOrWhiteSpace(req.ImageBase64) ||
-             MatchesAny(q, qNorm, "rỉ", "ri nuoc", "chập", "chap dien", "hỏng", "hong", "vỡ", "vo ong", "khẩn", "khan cap", "mất điện", "mat dien", "sửa gấp", "sua gap")))
+    [HttpPost("actions/{actionId}/confirm")]
+    public async Task<IActionResult> ConfirmAction(string actionId, CancellationToken ct)
+    {
+        try
         {
-            autoPriority = MatchesAny(q, qNorm, "chập", "chap", "cháy", "chay", "rỉ", "ri nuoc", "vỡ", "vo", "khẩn", "khan")
-                ? "Khẩn cấp"
-                : "Cao";
-            var ticketTitle = string.IsNullOrWhiteSpace(userMsg) ? $"Sự cố từ ảnh hiện trường ({roomCode})" : userMsg;
-            var ticketDesc = $"[AI Triage - Mức độ: {autoPriority}] {userMsg}";
-            var syncedTicket = SyncApiController.UpsertLiveTicket(
-                soPhieuSuCo: null,
-                kyHieuPhong: roomCode,
-                tieuDe: ticketTitle,
-                moTa: ticketDesc,
-                uuTien: autoPriority,
-                trangThai: "Chờ xử lý",
-                hinhAnhUrl: req.ImageBase64);
-            createdTicketCode = syncedTicket.SoPhieuSuCo;
-
-            if (residentPhongId.HasValue && residentCuDanId.HasValue)
-            {
-                try
-                {
-                    var defaultCatId = await _db.DanhMucSuCos.AsNoTracking()
-                        .OrderBy(d => d.MaDanhMuc)
-                        .Select(d => (int?)d.MaDanhMuc)
-                        .FirstOrDefaultAsync();
-                    if (defaultCatId.HasValue)
-                    {
-                        _db.PhieuSuCos.Add(new PhieuSuCo
-                        {
-                            SoPhieuSuCo = syncedTicket.SoPhieuSuCo,
-                            MaPhong = residentPhongId.Value,
-                            MaCuDan = residentCuDanId.Value,
-                            MaDanhMuc = defaultCatId.Value,
-                            TieuDe = ticketTitle.Length > 150 ? ticketTitle[..150] : ticketTitle,
-                            MoTa = ticketDesc,
-                            UuTien = autoPriority,
-                            TrangThai = "Chờ xử lý",
-                            ThoiDiemTao = DateTime.UtcNow
-                        });
-                        await _db.SaveChangesAsync();
-                    }
-                }
-                catch (Exception ticketEx)
-                {
-                    _logger.LogWarning(ticketEx, "Failed to persist AI auto-triage ticket {TicketCode} to database.", syncedTicket.SoPhieuSuCo);
-                }
-            }
+            var res = await _copilot.ConfirmActionAsync(User, actionId, ct);
+            if (!res.Success)
+                return BadRequest(res);
+            return Ok(res);
         }
-
-        // 3. Thử gọi Google Gemini 2.0 Flash API thật kèm System Prompt chứa dữ liệu thực tế từ Database (RAG)
-        var apiKey = _config["GEMINI_API_KEY"]
-                     ?? _config["Gemini:ApiKey"]
-                     ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
-                     ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
-
-        string? geminiReply = null;
-        if (!string.IsNullOrWhiteSpace(apiKey) && !string.IsNullOrWhiteSpace(userMsg))
+        catch (Exception ex)
         {
-            try
-            {
-                var scopeData = (!isAdminRole && !isManagerRole)
-                    ? $"- Cư dân: {residentName} (Phòng: {roomCode}).\n" +
-                      $"- Hóa đơn của phòng bạn: {residentInvoiceSummary}\n" +
-                      $"- Biểu giá Điện bậc thang: {electricTierSummary}.\n" +
-                      $"- Biểu giá Nước bậc thang: {waterTierSummary}.\n" +
-                      $"- Thông tin thanh toán VietQR: {bankInfo}."
-                    : $"- Tổng số phòng: {totalRooms} phòng (Đang ở: {occupiedRooms} phòng - đạt {occupancyPct}%, Phòng trống: {emptyRooms} phòng, Đang bảo trì: {maintenanceRooms} phòng).\n" +
-                      $"- Tài chính & Doanh thu kỳ gần nhất ({summary.LatestBillingMonthLabel}): Đã thu {totalRevenueMonth:N0} VNĐ / Tổng phát hành {summary.TotalBilledThisMonth:N0} VNĐ.\n" +
-                      $"- Công nợ chưa thu: {unpaidInvoices} hóa đơn (Tổng công nợ: {totalUnpaidDebt:N0} VNĐ). Chi tiết: {(unpaidInvoiceSummaries.Count > 0 ? string.Join("; ", unpaidInvoiceSummaries) : "Không có hóa đơn nợ")}.\n" +
-                      $"- Sự cố & Bảo trì Kanban đang mở ({pendingTickets} phiếu): {(activeTicketSummaries.Count > 0 ? string.Join("; ", activeTicketSummaries) : "Không có phiếu đang mở")}.\n" +
-                      $"- Biểu giá Điện bậc thang: {electricTierSummary}.\n" +
-                      $"- Biểu giá Nước bậc thang: {waterTierSummary}.\n" +
-                      $"- Kênh thanh toán: {bankInfo}.";
-
-                var systemContext =
-                    $"Bạn là Trợ lý AI Copilot thông minh của Hệ sinh thái Quản trị Lưu trú SmartStay. " +
-                    $"Người dùng hiện tại có vai trò: {mode} (Phòng/Phạm vi: {roomCode}). Tuyệt đối chỉ trả lời dữ liệu thuộc đúng phạm vi quyền {mode}. " +
-                    $"Hãy trả lời ngắn gọn, súc tích, chuyên nghiệp bằng tiếng Việt (dùng gạch đầu dòng rõ ràng, chỉ sử dụng đúng số liệu thực tế từ Database dưới đây). " +
-                    $"Nếu người dùng gõ sai chính tả tiếng Việt (ví dụ 'danh thu' thay vì 'doanh thu', 'công nơ' thay vì 'công nợ', viết không dấu...), hãy tự hiểu đúng ý định.\n\n" +
-                    $"[DỮ LIỆU THỰC TẾ TRONG DATABASE SUPABASE HIỆN TẠI]:\n" +
-                    scopeData +
-                    (createdTicketCode != null ? $"\n- Hệ thống vừa tự động khởi tạo phiếu sự cố {createdTicketCode} (Mức độ: {autoPriority}) cho phòng {roomCode}." : "");
-
-                var partsList = new List<object>
-                {
-                    new { text = $"{systemContext}\n\nCâu hỏi của người dùng ({mode}): {userMsg}" }
-                };
-
-                if (!string.IsNullOrWhiteSpace(req.ImageBase64))
-                {
-                    var rawImg = req.ImageBase64.Trim();
-                    var mime = "image/jpeg";
-                    var m = Regex.Match(rawImg, @"^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$", RegexOptions.Singleline);
-                    if (m.Success)
-                    {
-                        mime = m.Groups[1].Value;
-                        rawImg = m.Groups[2].Value;
-                    }
-                    partsList.Add(new { inline_data = new { mime_type = mime, data = rawImg } });
-                }
-
-                var payload = new
-                {
-                    contents = new[] { new { parts = partsList.ToArray() } },
-                    generationConfig = new
-                    {
-                        temperature = 0.25,
-                        maxOutputTokens = 700
-                    }
-                };
-
-                var trimmedKey = apiKey.Trim();
-                var endpoints = trimmedKey.StartsWith("AQ.", StringComparison.OrdinalIgnoreCase)
-                    ? new[]
-                    {
-                        $"https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}",
-                        $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}"
-                    }
-                    : new[]
-                    {
-                        $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}",
-                        $"https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}"
-                    };
-
-                foreach (var endpoint in endpoints)
-                {
-                    using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                    using var resp = await _geminiHttp.PostAsync(endpoint, content);
-                    if (resp.IsSuccessStatusCode)
-                    {
-                        var jsonStr = await resp.Content.ReadAsStringAsync();
-                        using var doc = JsonDocument.Parse(jsonStr);
-                        geminiReply = doc.RootElement
-                            .GetProperty("candidates")[0]
-                            .GetProperty("content")
-                            .GetProperty("parts")[0]
-                            .GetProperty("text")
-                            .GetString()?.Trim();
-                        if (!string.IsNullOrWhiteSpace(geminiReply)) break;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Gemini AI call failed for role {Role}; using NLU fallback with live DB metrics.", mode);
-            }
+            _logger.LogError(ex, "TroLyAiController.ConfirmAction failed for {ActionId}.", actionId);
+            return StatusCode(500, new { success = false, message = "Không thể thực thi thao tác AI lúc này." });
         }
+    }
 
-        string reply;
-        if (!string.IsNullOrWhiteSpace(geminiReply))
-        {
-            reply = geminiReply;
-        }
-        else if (isAdminRole)
-        {
-            var unpaidDetailText = unpaidInvoiceSummaries.Count > 0
-                ? string.Join(", ", unpaidInvoiceSummaries)
-                : "Không còn hóa đơn quá hạn";
-            var ticketDetailText = activeTicketSummaries.Count > 0
-                ? string.Join("; ", activeTicketSummaries)
-                : "Không có phiếu sự cố đang mở";
-
-            if (MatchesAny(q, qNorm, "doanh thu", "danh thu", "doanh so", "cong no", "tai chinh", "bao cao", "thong ke", "tien", "thu chi", "loi nhuan", "hoa don", "thang nay", "tong hop"))
-            {
-                reply = $"📊 Báo cáo Doanh thu & Công nợ Thực tế [ADMIN HỆ THỐNG]:\n" +
-                        $"• Tổng đã thu kỳ {summary.LatestBillingMonthLabel}: **{totalRevenueMonth:N0} VNĐ** (Lấp đầy: **{occupiedRooms}/{totalRooms} phòng — {occupancyPct}%**).\n" +
-                        $"• Công nợ chưa tất toán: **{unpaidInvoices} hóa đơn** (Tổng dư nợ: **{totalUnpaidDebt:N0} VNĐ** — {unpaidDetailText}).\n" +
-                        $"• Vận hành kỹ thuật: **{pendingTickets} phiếu sự cố** đang mở trên bảng Kanban.\n" +
-                        "💡 Admin có thể vào mục 'Báo cáo Tài chính' hoặc phát thông báo nhắc phí tự động tới các phòng còn nợ.";
-            }
-            else if (MatchesAny(q, qNorm, "phong", "lap day", "trong", "so do", "ma tran", "hop dong", "check in", "khach"))
-            {
-                reply = $"🏢 Thống kê Phòng & Tỷ lệ lấp đầy [ADMIN]:\n" +
-                        $"• Tổng số phòng: **{totalRooms} phòng** — Đang ở: **{occupiedRooms} phòng ({occupancyPct}%)** • Phòng trống: **{emptyRooms} phòng** • Bảo trì: **{maintenanceRooms} phòng**.\n" +
-                        $"• Hợp đồng hiệu lực: **{summary.ActiveContractsCount}** (Sắp hết hạn: **{summary.ExpiringContractsCount}** • Phiếu đặt phòng chờ duyệt: **{summary.PendingBookingsCount}**).";
-            }
-            else if (MatchesAny(q, qNorm, "khoa", "iot", "mqtt", "bao mat", "vietqr", "ngan hang", "cau hinh", "he thong"))
-            {
-                reply = $"🔐 Giám sát Cấu hình Thanh toán & Hệ thống [ADMIN]:\n" +
-                        $"• Kênh nhận thanh toán hiện tại: **{bankInfo}**.\n" +
-                        $"• Đồng bộ trực tiếp Supabase PostgreSQL: SmartStayDB • Hạn thanh toán mặc định: **{cauHinh?.SoNgayHanThanhToan ?? 10} ngày**.";
-            }
-            else if (MatchesAny(q, qNorm, "su co", "kanban", "bao tri", "hong", "sua", "cuoc goi", "nhat ky"))
-            {
-                reply = $"🛠️ Giám sát Sự cố Kanban & Tổng đài [ADMIN]:\n" +
-                        $"• Đang có **{pendingTickets} phiếu sự cố** cần xử lý: {ticketDetailText}.\n" +
-                        "• Admin có thể kiểm tra tiến độ SLA trên bảng Kanban hoặc mở Tổng đài Video Call WebRTC để trao đổi trực tiếp với Ban Quản lý.";
-            }
-            else if (MatchesAny(q, qNorm, "thong bao", "nhac", "pccc"))
-            {
-                reply = "📢 Đã sẵn sàng phát thông báo toàn hệ thống dưới quyền Admin!\n" +
-                        "Nhấn chip 'Phát thông báo nhắc đóng phí toàn tòa nhà' để đồng bộ ngay đến tất cả cư dân & Ban Quản lý.";
-            }
-            else
-            {
-                reply = $"🛡️ Báo cáo nhanh từ AI Copilot [ADMIN]:\n" +
-                        $"• Lấp đầy: **{occupiedRooms}/{totalRooms} phòng ({occupancyPct}%)** ({emptyRooms} phòng trống).\n" +
-                        $"• Đã thu kỳ {summary.LatestBillingMonthLabel}: **{totalRevenueMonth:N0} VNĐ** • Công nợ chờ thu: **{totalUnpaidDebt:N0} VNĐ** ({unpaidInvoices} hóa đơn).\n" +
-                        $"• Sự cố đang mở: **{pendingTickets} phiếu** ({string.Join(", ", activeTicketSummaries.Take(2))}).";
-            }
-        }
-        else if (isManagerRole)
-        {
-            var unpaidDetailText = unpaidInvoiceSummaries.Count > 0
-                ? string.Join("; ", unpaidInvoiceSummaries)
-                : "Không có hóa đơn chờ thu";
-            var ticketDetailText = activeTicketSummaries.Count > 0
-                ? string.Join("; ", activeTicketSummaries)
-                : "Không có phiếu đang mở";
-
-            if (MatchesAny(q, qNorm, "doanh thu", "danh thu", "doanh so", "cong no", "hoa don", "chua thu", "bao cao", "thong ke", "tien", "vietqr", "thang nay"))
-            {
-                reply = $"📊 Báo cáo Doanh thu & Công nợ [BAN QUẢN LÝ]:\n" +
-                        $"• Doanh thu đã thu kỳ {summary.LatestBillingMonthLabel}: **{totalRevenueMonth:N0} VNĐ** ({occupiedRooms}/{totalRooms} phòng đang ở).\n" +
-                        $"• Còn **{unpaidInvoices} hóa đơn** chờ thu (**{totalUnpaidDebt:N0} VNĐ**): {unpaidDetailText}.\n" +
-                        "• Ban Quản Lý có thể đối soát biên lai tại mục 'Hóa đơn & VietQR'.";
-            }
-            else if (MatchesAny(q, qNorm, "phong", "lap day", "trong", "so do", "ma tran", "hop dong"))
-            {
-                reply = $"🏢 Trợ lý Ban Quản Lý — Ma trận Phòng & Hợp đồng:\n" +
-                        $"• Dữ liệu thực tế: Đang ở **{occupiedRooms}/{totalRooms} phòng ({occupancyPct}%)**, có **{emptyRooms} phòng trống** và **{maintenanceRooms} phòng bảo trì**.\n" +
-                        $"• Hợp đồng đang hiệu lực: **{summary.ActiveContractsCount}** • Phiếu đăng ký thuê chờ duyệt: **{summary.PendingBookingsCount}**.";
-            }
-            else if (MatchesAny(q, qNorm, "su co", "kanban", "bao tri", "ky thuat", "hong", "sua", "p.305", "p.401"))
-            {
-                reply = $"🛠️ Trợ lý Ban Quản Lý — Điều phối Kanban Kỹ thuật:\n" +
-                        $"• Hiện có **{pendingTickets} phiếu sự cố** đang mở: {ticketDetailText}.\n" +
-                        "• Cập nhật trạng thái trên Kanban để đồng bộ tức thì tới ứng dụng Cư dân.";
-            }
-            else if (MatchesAny(q, qNorm, "thong bao", "nhac", "goi", "pccc", "iot", "dien", "nuoc"))
-            {
-                reply = $"📢 Điều phối Vận hành & Thanh toán [BAN QUẢN LÝ]:\n" +
-                        $"• Hiện có **{unpaidInvoices} hóa đơn** chờ thu ({totalUnpaidDebt:N0} VNĐ) và **{pendingTickets} sự cố** đang xử lý.\n" +
-                        "• Ban Quản Lý có thể phát thông báo nhắc phí hoặc gọi trực tiếp cư dân qua Tổng đài SignalR/WebRTC.";
-            }
-            else
-            {
-                reply = $"📋 Tổng hợp Vận hành [BAN QUẢN LÝ]:\n" +
-                        $"• Phòng đang ở: **{occupiedRooms}/{totalRooms} ({occupancyPct}%)** • Phòng trống: **{emptyRooms}**.\n" +
-                        $"• Đã thu kỳ {summary.LatestBillingMonthLabel}: **{totalRevenueMonth:N0} VNĐ** • Công nợ chờ thu: **{totalUnpaidDebt:N0} VNĐ** ({unpaidInvoices} hóa đơn).\n" +
-                        $"• Sự cố Kanban đang xử lý: **{pendingTickets} phiếu**.";
-            }
-        }
-        else
-        {
-            if (MatchesAny(q, qNorm, "tai sao", "cao", "tien dien", "doanh thu", "danh thu", "bao cao", "hoa don", "thang nay", "bao nhieu tien", "cong no", "no"))
-            {
-                reply = $"🧾 Thông tin Hóa đơn phòng {roomCode} ({residentName}):\n" +
-                        $"• {residentInvoiceSummary}\n" +
-                        "💡 Mẹo: Đặt điều hòa 26°C kèm quạt gió giúp giảm 15-20% điện năng hàng tháng.";
-            }
-            else if (MatchesAny(q, qNorm, "dien", "nuoc", "bac thang", "gia dien", "gia nuoc", "cong to", "ocr"))
-            {
-                reply = $"⚡ Biểu giá Điện bậc thang đang áp dụng ({roomCode}):\n" +
-                        $"• {electricTierSummary}\n\n" +
-                        $"💧 Biểu giá Nước bậc thang:\n" +
-                        $"• {waterTierSummary}\n" +
-                        "Hệ thống tự động tính lũy tiến trong tab Hóa đơn & AI Quét Công Tơ.";
-            }
-            else if (MatchesAny(q, qNorm, "ri", "voi", "hong", "sua", "may lanh", "den", "su co", "chap") || createdTicketCode != null)
-            {
-                reply = $"🛠️ AI Concierge đã tiếp nhận yêu cầu sửa chữa tại phòng {roomCode}!\n" +
-                        (createdTicketCode != null
-                            ? $"• Đã tự động phân loại mức độ: **{autoPriority}** và khởi tạo phiếu **{createdTicketCode}** lên Bảng Kanban Kỹ thuật.\n"
-                            : "") +
-                        "• Bạn có thể theo dõi tiến độ KTV xử lý tại tab Báo Cáo Sự Cố hoặc gọi Video trực tiếp cho Ban Quản Lý.";
-            }
-            else if (MatchesAny(q, qNorm, "thanh toan", "vietqr", "chuyen khoan", "ngan hang", "stk"))
-            {
-                reply = $"💳 Hướng dẫn thanh toán phòng {roomCode}:\n" +
-                        $"• {residentInvoiceSummary}\n" +
-                        $"• Tài khoản nhận: **{bankInfo}**.\n" +
-                        "• Mở mục Hóa đơn để xem mã QR đối soát tự động hoặc tải lên ảnh biên lai.";
-            }
-            else if (MatchesAny(q, qNorm, "mo khoa", "cua", "khach", "iot", "pin", "qr"))
-            {
-                reply = $"🔑 Hướng dẫn Vé Khách & Tiện ích ({roomCode}):\n" +
-                        "• Bạn có thể đăng ký Vé Khách Vãng Lai hoặc kiểm tra tiện ích trong mục Tiện ích Cư dân.";
-            }
-            else if (MatchesAny(q, qNorm, "cho do cu", "do cu", "ban do", "video", "danh gia", "sao", "pass"))
-            {
-                reply = "♻️ Hướng dẫn Chợ Đồ Cũ Sinh Viên:\n" +
-                        "• Mở mục 'Chợ Đồ Cũ Sinh Viên', bấm 'Đăng Đồ Cũ Kèm Ảnh & Video', chọn ảnh hoặc quay video trực tiếp để tải lên Supabase Storage.";
-            }
-            else if (MatchesAny(q, qNorm, "noi quy", "gui xe", "gio"))
-            {
-                reply = $"📋 Nội quy SmartStay (Phòng {roomCode}):\n" +
-                        "• Cửa chính hoạt động 24/7 theo quy định tòa nhà.\n" +
-                        "• Giờ yên tĩnh: 23:00 – 06:00 sáng.\n" +
-                        "• Đăng ký khách qua mục Vé Khách Vãng Lai trước khi khách vào cổng.";
-            }
-            else
-            {
-                reply = $"🤖 Trợ lý AI SmartStay — Phòng {roomCode} ({residentName}):\n" +
-                        $"• {residentInvoiceSummary}\n" +
-                        "• Bạn có thể hỏi về hóa đơn phòng mình, biểu giá điện nước bậc thang, báo sự cố khẩn cấp hoặc hướng dẫn thanh toán.";
-            }
-        }
-
-        return Ok(new
-        {
-            TraLoi = reply,
-            VaiTro = mode,
-            Phong = roomCode,
-            MucDoKhanCap = autoPriority,
-            MaPhieuSuCo = createdTicketCode,
-            Provider = !string.IsNullOrWhiteSpace(geminiReply) ? "Gemini 2.0 Flash + Supabase RAG" : "SmartStay NLU + Supabase RAG",
-            ThongKeThucTe = (!isAdminRole && !isManagerRole)
-                ? (object)new
-                {
-                    roomCode,
-                    latestInvoiceAmount = latestResidentInvoice?.TongTien ?? 0m,
-                    latestInvoiceStatus = latestResidentInvoice?.TrangThai ?? "Chưa có hóa đơn"
-                }
-                : new
-                {
-                    totalRooms,
-                    occupiedRooms,
-                    emptyRooms,
-                    maintenanceRooms,
-                    pendingTickets,
-                    unpaidInvoices,
-                    totalRevenueMonth,
-                    totalUnpaidDebt
-                },
-            ThoiGian = DateTime.UtcNow
-        });
+    [HttpDelete("history")]
+    public async Task<IActionResult> ClearHistory(CancellationToken ct)
+    {
+        var ok = await _copilot.ClearHistoryAsync(User, ct);
+        if (!ok) return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
+        return Ok(new { success = true, message = "Đã làm mới lịch sử hội thoại AI." });
     }
 }
 

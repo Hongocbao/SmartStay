@@ -125,7 +125,10 @@ class ApiService {
           return jsonDecode(response.body);
         }
         isConnectedToBackend = true;
-        lastErrorMessage = 'Lỗi máy chủ (${response.statusCode})';
+        lastErrorMessage = _extractErrorMessage(
+          response.body,
+          response.statusCode,
+        );
         return null;
       } on TimeoutException {
         isConnectedToBackend = false;
@@ -297,20 +300,85 @@ class ApiService {
     return res;
   }
 
+  /// Helper thực hiện DELETE request an toàn đa nền tảng
+  Future<Map<String, dynamic>?> _delete(
+    String endpoint, {
+    Duration? timeout,
+  }) async {
+    try {
+      lastErrorMessage = null;
+      final headers = <String, String>{};
+      if (authToken != null) {
+        headers['authorization'] = 'Bearer $authToken';
+      }
+      final response = await sendApiRequest(
+        method: 'DELETE',
+        uri: Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        timeout: timeout,
+      );
+      if (response.statusCode == 401) {
+        isConnectedToBackend = true;
+        _handleUnauthorized(endpoint);
+        return null;
+      }
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        isConnectedToBackend = true;
+        sessionExpired = false;
+        if (response.body.trim().isEmpty) return {'success': true};
+        final decoded = jsonDecode(response.body);
+        return decoded is Map<String, dynamic> ? decoded : {'success': true};
+      }
+      isConnectedToBackend = true;
+      lastErrorMessage = _extractErrorMessage(
+        response.body,
+        response.statusCode,
+      );
+      return null;
+    } catch (e) {
+      debugPrint('ApiService._delete error on $endpoint: $e');
+      return null;
+    }
+  }
+
+  /// Bootstrap AI Copilot (lấy vai trò thực từ JWT, bộ chip gợi ý & lịch sử phiên ngắn hạn)
+  Future<Map<String, dynamic>?> getAiBootstrap() async {
+    final res = await _get('/tro-ly/bootstrap', maxRetries: 0);
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// Chat AI Copilot hợp nhất (trả về traLoi, cards, pendingAction, quickChips, vaiTro)
+  Future<Map<String, dynamic>?> askAiCopilot(String question) async {
+    return _post(
+      '/tro-ly/chat',
+      {'TinNhan': question},
+      timeout: const Duration(seconds: 22),
+    );
+  }
+
+  /// Xác nhận thực thi tool ghi dữ liệu do AI Copilot đề xuất
+  Future<Map<String, dynamic>?> confirmAiAction(String actionId) async {
+    final encoded = Uri.encodeComponent(actionId);
+    return _post(
+      '/tro-ly/actions/$encoded/confirm',
+      const {},
+      timeout: const Duration(seconds: 15),
+    );
+  }
+
+  /// Xóa lịch sử hội thoại ngắn hạn trên server cho phiên hiện tại
+  Future<bool> clearAiHistory() async {
+    final res = await _delete('/tro-ly/history');
+    return res != null;
+  }
+
   /// Chat trợ lý ảo AI qua Backend RAG (.NET TroLyAiController)
   Future<String?> askAi(
     String question, {
     String? role,
     String? roomCode,
   }) async {
-    final res = await _post('/tro-ly/chat', {
-      'TinNhan': question,
-      'content': question,
-      'message': question,
-      if (role != null && role.isNotEmpty) 'VaiTro': role,
-      if (roomCode != null && roomCode.isNotEmpty) 'SoPhong': roomCode,
-    }, timeout: const Duration(seconds: 15));
-
+    final res = await askAiCopilot(question);
     if (res != null) {
       if (res['traLoi'] != null && res['traLoi'].toString().isNotEmpty) {
         return res['traLoi'].toString();
@@ -497,21 +565,201 @@ class ApiService {
         : null;
   }
 
-  Future<List<Map<String, dynamic>>> getIncidentComments(int incidentId) async {
-    final response = await _get('/incidents/$incidentId/comments');
-    final data = response is Map ? response['data'] : null;
-    return data is List
-        ? data
+  Future<
+    ({bool success, List<Map<String, dynamic>> data, String? errorMessage})
+  >
+  fetchIncidentComments(int incidentId, {String? ticketCode}) async {
+    final normalizedCode = ticketCode?.trim() ?? '';
+    final endpoint = incidentId > 0
+        ? '/incidents/$incidentId/comments'
+        : (normalizedCode.isNotEmpty
+              ? '/incidents/by-code/${Uri.encodeComponent(normalizedCode)}/comments'
+              : '');
+    if (endpoint.isEmpty) {
+      return (
+        success: false,
+        data: const <Map<String, dynamic>>[],
+        errorMessage: 'Không xác định được mã sự cố.',
+      );
+    }
+
+    try {
+      final headers = <String, String>{};
+      if (authToken != null && authToken!.isNotEmpty) {
+        headers['authorization'] = 'Bearer $authToken';
+      }
+      final response = await sendApiRequest(
+        method: 'GET',
+        uri: Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        isConnectedToBackend = true;
+        _handleUnauthorized(endpoint);
+        return (
+          success: false,
+          data: const <Map<String, dynamic>>[],
+          errorMessage:
+              'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.',
+        );
+      }
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        isConnectedToBackend = true;
+        sessionExpired = false;
+        final decoded = jsonDecode(response.body);
+        final rawList = decoded is Map
+            ? (decoded['data'] ?? decoded['Data'])
+            : (decoded is List ? decoded : null);
+        if (rawList is List) {
+          final parsed = rawList
               .whereType<Map>()
               .map((item) => Map<String, dynamic>.from(item))
-              .toList()
-        : const [];
+              .toList();
+          return (success: true, data: parsed, errorMessage: null);
+        }
+        return (
+          success: true,
+          data: const <Map<String, dynamic>>[],
+          errorMessage: null,
+        );
+      }
+
+      isConnectedToBackend = true;
+      final err = _extractErrorMessage(response.body, response.statusCode);
+      lastErrorMessage = err;
+      return (
+        success: false,
+        data: const <Map<String, dynamic>>[],
+        errorMessage: err,
+      );
+    } on TimeoutException catch (e) {
+      isConnectedToBackend = false;
+      const err = 'Kết nối tải tin nhắn quá thời gian chờ. Vui lòng thử lại.';
+      lastErrorMessage = err;
+      debugPrint('ApiService.fetchIncidentComments timeout on $endpoint: $e');
+      return (
+        success: false,
+        data: const <Map<String, dynamic>>[],
+        errorMessage: err,
+      );
+    } catch (e) {
+      isConnectedToBackend = false;
+      const err = 'Không thể kết nối máy chủ để tải tin nhắn trao đổi.';
+      lastErrorMessage = err;
+      debugPrint('ApiService.fetchIncidentComments error on $endpoint: $e');
+      return (
+        success: false,
+        data: const <Map<String, dynamic>>[],
+        errorMessage: err,
+      );
+    }
+  }
+
+  Future<({bool success, Map<String, dynamic>? data, String? errorMessage})>
+  submitIncidentComment(
+    int incidentId,
+    String content, {
+    String? ticketCode,
+  }) async {
+    final normalizedCode = ticketCode?.trim() ?? '';
+    final endpoint = incidentId > 0
+        ? '/incidents/$incidentId/comments'
+        : (normalizedCode.isNotEmpty
+              ? '/incidents/by-code/${Uri.encodeComponent(normalizedCode)}/comments'
+              : '');
+    if (endpoint.isEmpty) {
+      return (
+        success: false,
+        data: null,
+        errorMessage: 'Không xác định được mã sự cố.',
+      );
+    }
+
+    try {
+      final headers = <String, String>{'content-type': 'application/json'};
+      if (authToken != null && authToken!.isNotEmpty) {
+        headers['authorization'] = 'Bearer $authToken';
+      }
+      final response = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('$baseUrl$endpoint'),
+        headers: headers,
+        body: jsonEncode({'content': content}),
+      );
+
+      if (response.statusCode == 401) {
+        isConnectedToBackend = true;
+        _handleUnauthorized(endpoint);
+        return (
+          success: false,
+          data: null,
+          errorMessage:
+              'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.',
+        );
+      }
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        isConnectedToBackend = true;
+        sessionExpired = false;
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          final ok = decoded['success'] == true || decoded['Success'] == true;
+          final rawData = decoded['data'] ?? decoded['Data'];
+          if (ok && rawData is Map) {
+            return (
+              success: true,
+              data: Map<String, dynamic>.from(rawData),
+              errorMessage: null,
+            );
+          }
+          final msg = (decoded['message'] ?? decoded['Message'])?.toString();
+          return (
+            success: false,
+            data: null,
+            errorMessage: msg ?? 'Máy chủ không xác nhận đã lưu tin nhắn.',
+          );
+        }
+        return (
+          success: false,
+          data: null,
+          errorMessage: 'Dữ liệu phản hồi từ máy chủ không hợp lệ.',
+        );
+      }
+
+      isConnectedToBackend = true;
+      final err = _extractErrorMessage(response.body, response.statusCode);
+      lastErrorMessage = err;
+      return (success: false, data: null, errorMessage: err);
+    } on TimeoutException catch (e) {
+      isConnectedToBackend = false;
+      const err = 'Gửi tin nhắn quá thời gian chờ. Vui lòng thử lại.';
+      lastErrorMessage = err;
+      debugPrint('ApiService.submitIncidentComment timeout on $endpoint: $e');
+      return (success: false, data: null, errorMessage: err);
+    } catch (e) {
+      isConnectedToBackend = false;
+      const err = 'Không thể kết nối máy chủ để gửi tin nhắn.';
+      lastErrorMessage = err;
+      debugPrint('ApiService.submitIncidentComment error on $endpoint: $e');
+      return (success: false, data: null, errorMessage: err);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getIncidentComments(int incidentId) async {
+    final result = await fetchIncidentComments(incidentId);
+    return result.data;
   }
 
   Future<Map<String, dynamic>?> postIncidentComment(
     int incidentId,
     String content,
-  ) => _post('/incidents/$incidentId/comments', {'content': content});
+  ) async {
+    final result = await submitIncidentComment(incidentId, content);
+    if (!result.success || result.data == null) return null;
+    return {'success': true, 'data': result.data};
+  }
 
   Future<Map<String, dynamic>?> getMyProfile() async {
     final response = await _get('/profile/me');

@@ -69,21 +69,21 @@
 
             <!-- Ô nhập liệu và các nút gợi ý câu hỏi nhanh -->
             <div class="pt-2 border-top">
-                <div class="d-flex flex-wrap gap-1 mb-2">
-                    <button class="btn btn-xs btn-outline-secondary rounded-pill fs-9" onclick="quickSend('Phòng tôi bị rỉ nước vòi sen, gọi thợ sửa gấp giùm!')">
-                        ⚡ "Phòng tôi bị rỉ nước vòi sen, gọi thợ sửa gấp!"
+                <div class="d-flex flex-wrap gap-2 mb-2" id="conciergeQuickChips">
+                    <button class="btn btn-sm btn-outline-secondary rounded-pill fs-9" style="min-height: 36px;" onclick="quickSend('Giải thích chi tiết hóa đơn điện nước tháng hiện tại phòng tôi')">
+                        ⚡ Hóa đơn điện nước tháng này
                     </button>
-                    <button class="btn btn-xs btn-outline-secondary rounded-pill fs-9" onclick="quickSend('Tại sao tháng này tiền điện phòng tôi cao vậy?')">
-                        ⚡ "Tại sao tháng này tiền điện phòng tôi cao vậy?"
+                    <button class="btn btn-sm btn-outline-secondary rounded-pill fs-9" style="min-height: 36px;" onclick="quickSend('Tạo phiếu báo sự cố mới cho phòng tôi: vòi sen bị rỉ nước')">
+                        ⚡ Báo sự cố mới
                     </button>
-                    <button class="btn btn-xs btn-outline-secondary rounded-pill fs-9" onclick="quickSend('Quy định gửi xe qua đêm của tòa nhà thế nào?')">
-                        ⚡ "Quy định gửi xe qua đêm của tòa nhà?"
+                    <button class="btn btn-sm btn-outline-secondary rounded-pill fs-9" style="min-height: 36px;" onclick="quickSend('Trạng thái hợp đồng và phiếu sự cố phòng tôi')">
+                        ⚡ Hợp đồng & sự cố của tôi
                     </button>
                 </div>
 
                 <div class="input-group">
-                    <input type="text" id="userMsgInput" class="form-control rounded-start-3 fs-8" placeholder="Hỏi AI bất kỳ điều gì hoặc ra lệnh báo hỏng thiết bị..." onkeypress="if(event.key === 'Enter') sendUserMessage()">
-                    <button class="btn btn-primary rounded-end-3 px-4" onclick="sendUserMessage()">
+                    <input type="text" id="userMsgInput" class="form-control rounded-start-3 fs-8" placeholder="Hỏi AI về hóa đơn, hợp đồng hoặc yêu cầu tạo phiếu sự cố..." onkeypress="if(event.key === 'Enter') sendUserMessage()">
+                    <button class="btn btn-primary rounded-end-3 px-4" style="min-height: 44px;" onclick="sendUserMessage()">
                         <i class="bi bi-send-fill"></i>
                     </button>
                 </div>
@@ -94,35 +94,31 @@
     <!-- Cột Phải: Bảng Theo Dõi Hành Động Tự Hành Của AI (Action Execution Log) -->
     <div class="col-lg-4">
         <div class="card-custom h-100">
-            <h6 class="fw-bold text-slate-800 mb-3"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Nhật Ký Hành Động Tự Hành Của AI (Tool Calling)</h6>
+            <h6 class="fw-bold text-slate-800 mb-3"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Nhật Ký Công Cụ & Xác Nhận (Tool Calling)</h6>
             
             <div id="aiActionBox" class="p-3 rounded-3 bg-light border mb-3">
                 <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge bg-secondary text-white fs-9">Trạng thái: Chờ lệnh</span>
+                    <span class="badge bg-secondary text-white fs-9">Trạng thái: Sẵn sàng</span>
                 </div>
                 <div class="fs-8 text-muted">
-                    Khi bạn chat yêu cầu sửa chữa hoặc kiểm tra, AI sẽ tự động kích hoạt API Backend để tạo ticket Kanban, đọc database Supabase mà không cần thao tác tay.
+                    Mọi thao tác ghi dữ liệu (như tạo phiếu sự cố cho phòng bạn) đều yêu cầu bạn bấm <strong>Xác nhận</strong> trước khi lưu xuống Supabase.
                 </div>
             </div>
 
             <div class="p-3 rounded-3 bg-white border mb-3">
-                <div class="fw-bold fs-8 text-slate-800 mb-2">CÁC CÔNG CỤ TỰ HÀNH ĐÃ ĐƯỢC TÍCH HỢP (FUNCTION TOOLS):</div>
+                <div class="fw-bold fs-8 text-slate-800 mb-2">CÔNG CỤ ĐƯỢC CẤP QUYỀN THEO VAI TRÒ:</div>
                 <div class="d-flex flex-column gap-2 fs-9">
                     <div class="d-flex align-items-center gap-2 text-primary">
                         <i class="bi bi-check2-circle"></i>
-                        <span><code>create_kanban_ticket()</code>: Tạo phiếu sự cố</span>
+                        <span><code>create_incident()</code>: Tạo phiếu sự cố phòng bạn (cần xác nhận)</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 text-success">
                         <i class="bi bi-check2-circle"></i>
-                        <span><code>query_invoice_breakdown()</code>: Bóc tách hóa đơn</span>
+                        <span><code>invoice_breakdown()</code>: Giải thích chi tiết điện nước tháng này</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 text-warning">
-                        <i class="bi bi-check2-circle"></i>
-                        <span><code>generate_vietqr_link()</code>: Sinh link VietQR</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 text-danger">
-                        <i class="bi bi-check2-circle"></i>
-                        <span><code>remote_iot_lock_control()</code>: Điều khiển khóa</span>
+                        <i class="bi bi-shield-lock"></i>
+                        <span>RBAC chặt: Chỉ đọc dữ liệu phòng của chính bạn</span>
                     </div>
                 </div>
             </div>
@@ -140,7 +136,113 @@
         return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function sendUserMessage() {
+    function formatAiMarkdown(text) {
+        return escapeAiHtml(text)
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+            .replace(/\r?\n/g, '<br/>');
+    }
+
+    function renderConciergeCards(cards) {
+        if (!Array.isArray(cards) || !cards.length) return '';
+        return cards.map(c => {
+            const title = escapeAiHtml(c.title || '');
+            if (c.type === 'metrics' && Array.isArray(c.metrics) && c.metrics.length) {
+                const items = c.metrics.map(m => `
+                    <div class="p-2 rounded-3 bg-white border">
+                        <div class="fs-9 text-muted">${escapeAiHtml(m.label || '')}</div>
+                        <div class="fw-bold text-slate-900 fs-8">${escapeAiHtml(m.value || '')}</div>
+                    </div>`).join('');
+                return `<div class="mt-2 p-2 rounded-3 bg-white border"><div class="fw-bold fs-9 text-primary mb-2">${title}</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">${items}</div></div>`;
+            }
+            if (c.type === 'table' && Array.isArray(c.columns) && Array.isArray(c.rows)) {
+                const ths = c.columns.map(col => `<th class="px-2 py-1 text-nowrap">${escapeAiHtml(col)}</th>`).join('');
+                const trs = c.rows.map(r => `<tr>${(r || []).map(cell => `<td class="px-2 py-1">${escapeAiHtml(cell)}</td>`).join('')}</tr>`).join('');
+                return `<div class="mt-2 p-2 rounded-3 bg-white border"><div class="fw-bold fs-9 text-primary mb-1">${title}</div><div class="table-responsive"><table class="table table-sm table-bordered mb-0 fs-9"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div></div>`;
+            }
+            if (Array.isArray(c.items) && c.items.length) {
+                const lis = c.items.map(it => `<li>${escapeAiHtml(it)}</li>`).join('');
+                return `<div class="mt-2 p-2 rounded-3 bg-white border"><div class="fw-bold fs-9 text-primary mb-1">${title}</div><ul class="mb-0 ps-3 fs-9">${lis}</ul></div>`;
+            }
+            return '';
+        }).join('');
+    }
+
+    function appendMessage(sender, htmlContent, extraHtml = '', pendingAction = null) {
+        const container = document.getElementById('chatContainer');
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'd-flex gap-2 align-items-start ' + (sender === 'user' ? 'justify-content-end' : '');
+
+        if (sender === 'user') {
+            msgDiv.innerHTML = `
+                <div class="p-3 rounded-4 text-white fs-8 shadow-sm" style="background: linear-gradient(135deg, #4F46E5, #3B82F6); max-width: 82%;">
+                    ${htmlContent}
+                </div>
+                <div class="rounded-circle text-white p-2 flex-shrink-0" style="background: #4F46E5; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 13px;">
+                    <i class="bi bi-person-fill"></i>
+                </div>
+            `;
+        } else {
+            msgDiv.innerHTML = `
+                <div class="rounded-circle text-white p-2 flex-shrink-0" style="background: #4F46E5; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 13px;">
+                    <i class="bi bi-robot"></i>
+                </div>
+                <div class="p-3 rounded-4 bg-light text-slate-800 fs-8 shadow-sm ai-bubble-inner" style="max-width: 82%;">
+                    <div>${htmlContent}</div>
+                    ${extraHtml || ''}
+                </div>
+            `;
+        }
+
+        container.appendChild(msgDiv);
+        if (pendingAction && pendingAction.actionId) {
+            const inner = msgDiv.querySelector('.ai-bubble-inner');
+            const card = document.createElement('div');
+            card.className = 'mt-2 p-2 rounded-3 bg-white border border-primary-subtle';
+            card.innerHTML = `
+                <div class="fw-bold fs-9 text-primary mb-1"><i class="bi bi-shield-check me-1"></i>${escapeAiHtml(pendingAction.title || 'Xác nhận thao tác')}</div>
+                <div class="fs-9 text-slate-700 mb-2">${escapeAiHtml(pendingAction.summary || '')}</div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" style="min-height: 36px;" data-confirm-id="${escapeAiHtml(pendingAction.actionId)}">${escapeAiHtml(pendingAction.confirmLabel || 'Xác nhận')}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="min-height: 36px;" data-cancel-id="${escapeAiHtml(pendingAction.actionId)}">Hủy</button>
+                </div>
+            `;
+            inner.appendChild(card);
+
+            const confirmBtn = card.querySelector('[data-confirm-id]');
+            const cancelBtn = card.querySelector('[data-cancel-id]');
+            cancelBtn.addEventListener('click', () => {
+                card.innerHTML = '<span class="badge bg-secondary-subtle text-secondary">Đã hủy thao tác theo yêu cầu.</span>';
+            });
+            confirmBtn.addEventListener('click', async () => {
+                confirmBtn.disabled = true;
+                cancelBtn.disabled = true;
+                confirmBtn.textContent = 'Đang thực thi...';
+                try {
+                    const res = await fetch(`/api/tro-ly/actions/${encodeURIComponent(pendingAction.actionId)}/confirm`, { method: 'POST' });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        card.innerHTML = `<span class="badge bg-success-subtle text-success"><i class="bi bi-check-circle me-1"></i>${escapeAiHtml(data.message || 'Đã thực thi thành công')}</span>`;
+                        if (data.traLoi) appendMessage('bot', formatAiMarkdown(data.traLoi), renderConciergeCards(data.cards));
+                        showAiAlert(data.message || 'Đã thực thi thành công!');
+                        document.getElementById('aiActionBox').innerHTML = `
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="badge bg-success text-white fs-9">Đã thực thi: ${escapeAiHtml(data.toolName || pendingAction.toolName || 'tool')}</span>
+                            </div>
+                            <div class="fs-8 text-slate-700">${formatAiMarkdown(data.traLoi || data.message || '')}</div>
+                        `;
+                    } else {
+                        card.innerHTML = `<span class="badge bg-danger-subtle text-danger">${escapeAiHtml(data.message || 'Không thể thực thi thao tác.')}</span>`;
+                    }
+                } catch (_) {
+                    card.innerHTML = '<span class="badge bg-danger-subtle text-danger">Lỗi kết nối khi xác nhận thao tác.</span>';
+                }
+            });
+        }
+        container.scrollTop = container.scrollHeight;
+    }
+
+    async function sendUserMessage() {
         const input = document.getElementById('userMsgInput');
         const text = input.value.trim();
         if (!text) return;
@@ -148,138 +250,75 @@
         appendMessage('user', escapeAiHtml(text));
         input.value = '';
 
-        setTimeout(() => {
-            processAiAgentResponse(text);
-        }, 450);
-    }
-
-    function appendMessage(sender, text, actionCard = null) {
-        const container = document.getElementById('chatContainer');
-        const msgDiv = document.createElement('div');
-        msgDiv.className = 'd-flex gap-2 align-items-start ' + (sender === 'user' ? 'justify-content-end' : '');
-
-        if (sender === 'user') {
-            msgDiv.innerHTML = `
-                <div class="p-3 rounded-4 text-white fs-8 shadow-sm" style="background: linear-gradient(135deg, #4F46E5, #3B82F6); max-width: 80%;">
-                    ${text}
-                </div>
-                <div class="rounded-circle text-white p-2" style="background: #4F46E5; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 13px;">
-                    <i class="bi bi-person-fill"></i>
-                </div>
-            `;
-        } else {
-            msgDiv.innerHTML = `
-                <div class="rounded-circle text-white p-2" style="background: #8B5CF6; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 13px;">
-                    <i class="bi bi-robot"></i>
-                </div>
-                <div class="p-3 rounded-4 bg-light text-slate-800 fs-8 shadow-sm" style="max-width: 80%;">
-                    <div>${text}</div>
-                    ${actionCard ? actionCard : ''}
-                </div>
-            `;
-        }
-
-        container.appendChild(msgDiv);
-        container.scrollTop = container.scrollHeight;
-    }
-
-    async function processAiAgentResponse(userQuery) {
-        const q = userQuery.toLowerCase();
         const actionBox = document.getElementById('aiActionBox');
+        actionBox.innerHTML = `
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-primary text-white fs-9">Đang truy vấn Supabase & AI...</span>
+            </div>
+            <div class="fs-8 text-muted">Đang kiểm tra ngữ cảnh phòng của bạn theo quyền RBAC.</div>
+        `;
 
-        if (q.includes('rỉ nước') || q.includes('vòi sen') || q.includes('sửa') || q.includes('hỏng')) {
-            const ticketCode = `SC-2026-${Math.floor(100 + Math.random() * 899)}`;
-            fetch('/api/sync/su-co', {
+        try {
+            const res = await fetch('/api/tro-ly/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    SoPhieuSuCo: ticketCode,
-                    KyHieuPhong: 'P.305',
-                    TieuDe: userQuery.slice(0, 80),
-                    MoTa: `Tạo tự động bởi AI Agent: ${userQuery}`,
-                    UuTien: 'Khẩn cấp',
-                    TrangThai: 'Chờ xử lý'
-                })
-            }).catch(() => {});
+                body: JSON.stringify({ TinNhan: text })
+            });
+            const data = await res.json();
+            const rawReply = data.traLoi || data.TraLoi || 'Không nhận được phản hồi từ AI.';
+            const cardsHtml = renderConciergeCards(data.cards);
+            appendMessage('bot', formatAiMarkdown(rawReply), cardsHtml, data.pendingAction || null);
 
-            // Tự động tạo ticket Kanban
-            actionBox.innerHTML = `
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge bg-danger text-white fs-9">Kích hoạt Tool: create_kanban_ticket()</span>
-                </div>
-                <div class="fs-8">
-                    <div><strong>Phòng:</strong> P.305 (Hồ Ngọc Bảo)</div>
-                    <div><strong>Vấn đề:</strong> ${escapeAiHtml(userQuery)}</div>
-                    <div><strong>Mức độ:</strong> Khẩn cấp (Xử lý trong 2h)</div>
-                    <div><strong>Kỹ thuật phụ trách:</strong> Nguyễn Văn Bình</div>
-                    <div class="text-success fw-bold mt-1"><i class="bi bi-check-circle me-1"></i>Phiếu ${ticketCode} đã đẩy Realtime lên Bảng Kanban!</div>
-                </div>
-            `;
-
-            const card = `
-                <div class="p-2 rounded-3 bg-white border mt-2 border-danger-subtle">
-                    <div class="d-flex justify-content-between">
-                        <span class="badge bg-danger text-white fs-9">${ticketCode} • Khẩn cấp</span>
-                        <span class="fs-9 text-muted">Đã đồng bộ Kanban</span>
+            if (data.pendingAction) {
+                actionBox.innerHTML = `
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-warning text-dark fs-9">Chờ xác nhận: ${escapeAiHtml(data.pendingAction.toolName || '')}</span>
                     </div>
-                    <div class="fw-bold mt-1 text-slate-900 fs-8">${escapeAiHtml(userQuery)} (Phòng P.305)</div>
-                    <div class="fs-9 text-muted">Đã gửi sang Kanban Kỹ thuật viên <strong>Nguyễn Văn Bình</strong> tiếp nhận.</div>
-                </div>
-            `;
-
-            appendMessage('bot', `Tôi đã nhận diện sự cố tại phòng bạn và <strong>đã tự động tạo phiếu ${ticketCode}</strong> đồng bộ lên Bảng Kanban Ban Quản Lý!`, card);
-            showAiAlert(`AI Agent đã tạo và đồng bộ phiếu ${ticketCode} sang Bảng Kanban!`);
-        } else if (q.includes('tiền điện') || q.includes('hóa đơn') || q.includes('cao')) {
-            actionBox.innerHTML = `
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge bg-primary text-white fs-9">Kích hoạt Tool: query_invoice_breakdown()</span>
-                </div>
-                <div class="fs-8">
-                    <div><strong>Phòng:</strong> P.305</div>
-                    <div><strong>Tháng 10:</strong> 120 kWh (254.000 đ)</div>
-                    <div><strong>Tháng 09:</strong> 90 kWh (162.000 đ)</div>
-                    <div><strong>Chênh lệch:</strong> +30 kWh (+92.000 đ)</div>
-                    <div class="text-primary fw-bold mt-1"><i class="bi bi-graph-up-arrow me-1"></i>Đã phân tích biểu đồ lũy tiến Bậc 3</div>
-                </div>
-            `;
-
-            const breakdown = `
-                <div class="p-2 rounded-3 bg-white border mt-2">
-                    <div class="fw-bold fs-8 text-primary mb-1">Phân tích tiền điện tháng 10 phòng P.305:</div>
-                    <ul class="mb-0 ps-3 fs-9 text-slate-700">
-                        <li>50 kWh đầu (Bậc 1): 90.300 đ</li>
-                        <li>50 kWh tiếp theo (Bậc 2): 93.300 đ</li>
-                        <li>20 kWh vượt mức (Bậc 3): 43.340 đ (bị áp giá 2.167đ/kWh)</li>
-                    </ul>
-                </div>
-            `;
-
-            appendMessage('bot', 'Tôi đã kiểm tra dữ liệu công tơ của phòng bạn: Tháng 10 bạn tiêu thụ <strong>120 kWh</strong> (tăng 30 kWh so với tháng 9). Tiền điện tăng do 20 kWh cuối bị tính theo <strong>Bậc 3 giá cao</strong>.', breakdown);
-        } else {
-            try {
-                const res = await fetch('/api/tro-ly/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ TinNhan: userQuery, VaiTro: 'CuDan', SoPhong: '@curRoom' })
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    const rawReply = data.traLoi || data.TraLoi || '';
-                    if (rawReply) {
-                        const safeHtml = escapeAiHtml(rawReply)
-                            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-                            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
-                            .replace(/\r?\n/g, '<br/>');
-                        appendMessage('bot', safeHtml);
-                        return;
-                    }
-                }
-            } catch (e) { }
-            appendMessage('bot', 'Quy định giữ xe qua đêm của SmartStay: Miễn phí gửi xe máy cho cư dân đã đăng ký biển số. Đối với khách vãng lai, phí gửi qua đêm là 10.000đ/đêm (từ 23:00 đến 06:00 sáng hôm sau). Bạn có thể cấp mã khách trên ứng dụng để khách được miễn phí!');
+                    <div class="fs-8 text-slate-700">${escapeAiHtml(data.pendingAction.summary || '')}</div>
+                `;
+            } else {
+                actionBox.innerHTML = `
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-success text-white fs-9">Đã trả lời (${escapeAiHtml(data.roleLabel || 'Cư dân')})</span>
+                    </div>
+                    <div class="fs-8 text-muted">Dữ liệu được tổng hợp trực tiếp từ Supabase theo phiên đăng nhập.</div>
+                `;
+            }
+        } catch (e) {
+            appendMessage('bot', 'Không thể kết nối máy chủ AI lúc này. Vui lòng thử lại sau.');
         }
     }
 
-    function clearChat() {
+    async function bootstrapConcierge() {
+        try {
+            const res = await fetch('/api/tro-ly/bootstrap');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.quickChips) && data.quickChips.length) {
+                const chipsWrap = document.getElementById('conciergeQuickChips');
+                chipsWrap.innerHTML = '';
+                data.quickChips.forEach(chip => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-sm btn-outline-secondary rounded-pill fs-9';
+                    btn.style.minHeight = '36px';
+                    btn.textContent = `⚡ ${chip}`;
+                    btn.addEventListener('click', () => quickSend(chip));
+                    chipsWrap.appendChild(btn);
+                });
+            }
+            if (Array.isArray(data.history) && data.history.length) {
+                const container = document.getElementById('chatContainer');
+                container.innerHTML = '';
+                data.history.forEach(h => {
+                    appendMessage(h.sender === 'user' ? 'user' : 'bot', h.sender === 'user' ? escapeAiHtml(h.content) : formatAiMarkdown(h.content));
+                });
+            }
+        } catch (_) { }
+    }
+
+    async function clearChat() {
+        try { await fetch('/api/tro-ly/history', { method: 'DELETE' }); } catch (_) { }
         document.getElementById('chatContainer').innerHTML = '';
         appendMessage('bot', 'Lịch sử chat đã được làm mới. Tôi sẵn sàng hỗ trợ bạn!');
     }
@@ -294,4 +333,6 @@
             box.classList.add('d-none');
         }, 5000);
     }
+
+    document.addEventListener('DOMContentLoaded', bootstrapConcierge);
 </script>

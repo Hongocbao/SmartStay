@@ -50,6 +50,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IInvoiceCalculationService, InvoiceCalculationService>();
 builder.Services.AddScoped<IDashboardSummaryService, DashboardSummaryService>();
 builder.Services.AddScoped<IIncidentCallSecurityService, IncidentCallSecurityService>();
+builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
 
 // 3. Controllers, Views & SignalR
 builder.Services.AddControllersWithViews();

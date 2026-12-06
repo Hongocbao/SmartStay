@@ -139,7 +139,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isTechnician => isAdmin;
   bool get isResident => currentRole == 'Cư dân';
 
-  /// Khóa cứng chế độ AI theo đúng Role thực tế của tài khoản đang đăng nhập
+  /// Khóa cứng chế độ AI theo đúng Role thực tế của tài khoản đang đăng nhập (4 vai trò)
   String get effectiveAiRoleMode {
     final roleLower = currentRole.toLowerCase();
     final userLower = (_user?.username ?? '').toLowerCase();
@@ -147,6 +147,12 @@ class AuthProvider extends ChangeNotifier {
         roleLower == 'admin' ||
         userLower == 'admin') {
       return 'admin';
+    }
+    if (roleLower == 'kỹ thuật viên' ||
+        roleLower == 'kythuat' ||
+        roleLower.contains('kỹ thuật') && !roleLower.contains('quản lý') ||
+        userLower == 'tech') {
+      return 'technician';
     }
     if (isAdmin) {
       return 'manager';

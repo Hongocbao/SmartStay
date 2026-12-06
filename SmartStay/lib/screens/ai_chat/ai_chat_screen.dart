@@ -3,7 +3,7 @@ import '../../providers/ai_chat_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
-import '../../widgets/ai_floating_bubble.dart';
+import '../../widgets/ai_message_rich_blocks.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key});
@@ -16,28 +16,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
-  String _activeToolBadge = 'Trạng thái: Chờ lệnh';
-  Color _activeToolColor = const Color(0xFF64748B);
+  String _activeToolBadge = 'Trạng thái: Sẵn sàng (RBAC)';
+  Color _activeToolColor = const Color(0xFF4F46E5);
   List<String> _actionLogDetails = [
-    'Khi bạn chat yêu cầu kiểm tra doanh thu, phòng trống, sửa chữa hoặc phát thông báo, AI sẽ tự động kích hoạt API & cập nhật dữ liệu Realtime.',
+    'AI Copilot tự động nhận diện đúng vai trò từ JWT (Admin / Quản lý / Kỹ thuật / Cư dân). Mọi thao tác ghi dữ liệu đều yêu cầu bạn bấm Xác nhận trên thẻ.',
   ];
   String? _actionStatusSummary;
-
-  static const List<String> _adminQuickCommands = [
-    'Báo cáo doanh thu & công nợ tháng này',
-    'Thống kê phòng trống & tỷ lệ lấp đầy',
-    'Kiểm tra sự cố Kanban khẩn cấp',
-    'Phát thông báo nhắc đóng phí toàn tòa nhà',
-    'Mở khóa cửa IoT từ xa P.305',
-  ];
-
-  static const List<String> _residentQuickCommands = [
-    'Phòng tôi bị rỉ nước vòi sen, gọi thợ sửa gấp giùm!',
-    'Tại sao tháng này tiền điện phòng tôi cao vậy?',
-    'Quy định gửi xe qua đêm của tòa nhà thế nào?',
-    'Tạo mã VietQR thanh toán tiền phòng tháng này',
-    'Mở khóa từ xa cửa phòng P.305 cho bạn tôi vào',
-  ];
 
   @override
   void initState() {
@@ -46,12 +30,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
       final roleMode = auth.effectiveAiRoleMode;
-      context.read<AiChatProvider>().syncRoleGreeting(
-            isAdmin: roleMode != 'resident',
-            roleMode: roleMode,
-            userName: auth.user?.fullName,
-            roomCode: auth.user?.effectiveRoomCode,
-          );
+      final aiProv = context.read<AiChatProvider>();
+      aiProv.syncRoleGreeting(
+        isAdmin: roleMode != 'resident',
+        roleMode: roleMode,
+        userName: auth.user?.fullName,
+        roomCode: auth.user?.effectiveRoomCode,
+      );
+      aiProv.bootstrapFromServer(
+        isAdmin: roleMode != 'resident',
+        roleMode: roleMode,
+        userName: auth.user?.fullName,
+        roomCode: auth.user?.effectiveRoomCode,
+      );
     });
   }
 
@@ -85,37 +76,37 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _inputController.clear();
     }
 
-    final toolResult = await executeSmartStayAiTools(
-      context: context,
-      query: text,
-      isAdminMode: auth.effectiveAiRoleMode != 'resident',
-    );
-    if (!mounted) return;
-
-    if (toolResult != null) {
-      setState(() {
-        _activeToolBadge = toolResult.toolBadge;
-        _activeToolColor = toolResult.toolColor;
-        _actionLogDetails = toolResult.details;
-        _actionStatusSummary = toolResult.statusSummary;
-      });
-      if (toolResult.snackbarMessage != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(toolResult.snackbarMessage!),
-            backgroundColor: const Color(0xFF16A34A),
-          ),
-        );
-      }
-    }
-
     await prov.sendMessage(
       text,
       currentUser: auth.user,
       forceAdminMode: auth.effectiveAiRoleMode != 'resident',
       roleMode: auth.effectiveAiRoleMode,
-      adminContextSummary: toolResult?.liveReplySummary,
     );
+    if (!mounted) return;
+
+    final lastMsg = prov.messages.isNotEmpty ? prov.messages.last : null;
+    if (lastMsg != null && !lastMsg.isUser) {
+      setState(() {
+        if (lastMsg.pendingAction != null) {
+          _activeToolBadge = 'Chờ xác nhận: ${lastMsg.pendingAction!.toolName}';
+          _activeToolColor = const Color(0xFFD97706);
+          _actionLogDetails = [
+            lastMsg.pendingAction!.title,
+            lastMsg.pendingAction!.summary,
+          ];
+          _actionStatusSummary = 'Bấm "Xác nhận" trong khung chat để thực thi.';
+        } else {
+          _activeToolBadge = 'Đã phản hồi (${prov.activeRoleLabel})';
+          _activeToolColor = const Color(0xFF16A34A);
+          _actionLogDetails = [
+            'Truy vấn dữ liệu trực tiếp từ Supabase theo đúng quyền ${prov.activeRoleLabel}.',
+            if (lastMsg.cards.isNotEmpty)
+              'Đã render ${lastMsg.cards.length} thẻ số liệu/bảng tóm tắt.',
+          ];
+          _actionStatusSummary = 'Đồng bộ lịch sử hội thoại theo phiên.';
+        }
+      });
+    }
     _scrollToBottom();
   }
 
@@ -130,9 +121,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       appBar: AppBar(
         title: Text(
           switch (effectiveRoleMode) {
-            'admin' => 'Trợ Lý AI Copilot Quản Trị Hệ Thống',
-            'manager' => 'Trợ Lý AI Điều Hành Ban Quản Lý',
-            _ => 'Trợ Lý Ảo AI Hỗ Trợ Cư Dân',
+            'admin' => 'AI Copilot Quản Trị Hệ Thống',
+            'manager' => 'AI Copilot Ban Quản Lý',
+            'technician' => 'AI Copilot Kỹ Thuật Viên',
+            _ => 'AI Concierge Hỗ Trợ Cư Dân',
           },
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
@@ -309,11 +301,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Widget _buildChatPanel(AiChatProvider aiProv, AuthProvider auth) {
-    final quickCommands =
-        auth.isAdmin ? _adminQuickCommands : _residentQuickCommands;
+    final quickCommands = aiProv.quickChips;
+    final roleMode = auth.effectiveAiRoleMode;
 
     return Container(
-      height: 540,
+      height: 560,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -331,7 +323,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [Color(0xFF8B5CF6), Color(0xFF3B82F6)],
+                    colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
                   ),
                 ),
                 child: const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
@@ -342,9 +334,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      auth.isAdmin
-                          ? 'SmartStay AI Copilot (Quản Trị & Vận Hành)'
-                          : 'SmartStay AI Concierge',
+                      'SmartStay AI Copilot (${aiProv.activeRoleLabel})',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
@@ -356,9 +346,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            auth.isAdmin
-                                ? 'Sẵn sàng hỗ trợ Quản lý ${auth.user?.fullName ?? "Quản Trị Viên"}'
-                                : 'Sẵn sàng hỗ trợ cư dân ${auth.user?.fullName ?? "Hồ Ngọc Bảo"} (${auth.user?.effectiveRoomCode ?? "P.305"})',
+                            roleMode == 'resident'
+                                ? 'Phiên bảo mật Cư dân ${auth.user?.fullName ?? ""} (${auth.user?.effectiveRoomCode ?? "P.305"})'
+                                : 'Phiên bảo mật ${aiProv.activeRoleLabel} • ${auth.user?.fullName ?? ""}',
                             style: const TextStyle(fontSize: 11, color: Color(0xFF16A34A)),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -436,6 +426,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             height: 1.45,
                           ),
                         ),
+                        if (!isMe)
+                          AiMessageRichBlocks(
+                            cards: msg.cards,
+                            pendingAction: msg.pendingAction,
+                            onConfirmAction: () =>
+                                aiProv.confirmPendingAction(msg.id),
+                            onCancelAction: () =>
+                                aiProv.cancelPendingAction(msg.id),
+                          ),
                         const SizedBox(height: 4),
                         Align(
                           alignment: Alignment.bottomRight,
@@ -457,25 +456,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
           const Divider(height: 16),
 
-          // Các nút câu lệnh nhanh giống bản Web
+          // Các chip gợi ý theo đúng vai trò đang đăng nhập (touch target >= 44dp)
           SizedBox(
-            height: 32,
+            height: 44,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: quickCommands.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final cmd = quickCommands[index];
                 return OutlinedButton(
                   onPressed: () => _sendMessage(cmd),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
                   ),
                   child: Text(
-                    '⚡ "$cmd"',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF334155)),
+                    '⚡ $cmd',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
                   ),
                 );
               },
