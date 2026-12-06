@@ -118,6 +118,8 @@ public static class CallSignalingEngine
             .Where(p => string.IsNullOrWhiteSpace(excludeClientId) || !string.Equals(p.ClientId, excludeClientId, StringComparison.OrdinalIgnoreCase))
             .Where(p => isStaff || p.Role is "Admin" or "QuanLy" or "KyThuat")
             .OrderByDescending(p => p.LastSeenUtc)
+            .GroupBy(p => p.UserId > 0 ? $"u:{p.UserId}" : $"c:{p.ClientId}")
+            .Select(g => g.First())
             .ToList();
     }
 

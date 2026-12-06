@@ -314,7 +314,10 @@
             conn.on('OnlinePeersUpdated', function (peers) {
                 if (Array.isArray(peers)) {
                     self.onlinePeers = peers.filter(function (p) {
-                        return p && p.clientId !== self.identity.clientId;
+                        if (!p) return false;
+                        if (p.clientId === self.identity.clientId) return false;
+                        if (self.identity.userId > 0 && Number(p.userId) === self.identity.userId) return false;
+                        return true;
                     });
                     if (self.callbacks.onOnlinePeers) self.callbacks.onOnlinePeers(self.onlinePeers);
                 }

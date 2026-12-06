@@ -371,6 +371,11 @@ if (!app.Environment.IsDevelopment())
     {
         errorApp.Run(async context =>
         {
+            var errFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+            if (errFeature?.Error != null)
+            {
+                app.Logger.LogError(errFeature.Error, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+            }
             if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/hub"))
             {
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;

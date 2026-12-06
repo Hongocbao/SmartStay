@@ -192,12 +192,15 @@ public class AuthController : ControllerBase
             ThoiDiemTao = DateTime.UtcNow
         };
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
-        _db.NguoiDungs.Add(newUser);
-        await _db.SaveChangesAsync();
-        _db.CuDans.Add(new CuDan { MaNguoiDung = newUser.MaNguoiDung, SoCanCuoc = req.SoCanCuoc });
-        await _db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            _db.NguoiDungs.Add(newUser);
+            await _db.SaveChangesAsync();
+            _db.CuDans.Add(new CuDan { MaNguoiDung = newUser.MaNguoiDung, SoCanCuoc = req.SoCanCuoc });
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        });
 
         var jwt = _tokenService.GenerateJwtToken(newUser, vaiTroCuDan.TenVaiTro);
 

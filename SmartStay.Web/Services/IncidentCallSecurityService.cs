@@ -853,79 +853,85 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         await EnsureSecurityProfileExistsAsync(phieu, buildingId, ct);
         var profile = await _db.HoSoSuCoBaoMats.FirstAsync(h => h.MaPhieuSuCo == incidentId, ct);
         var oldStatus = profile.TrangThaiChuan;
-        await using var incidentUpdateTransaction = await _db.Database.BeginTransactionAsync(ct);
-
-        phieu.TrangThai = IncidentStatus.ToLegacyStatus(nextStatus);
-        if (req.AssignedTechnicianId.HasValue)
-            phieu.NguoiDuocGiao = req.AssignedTechnicianId.Value;
-        else if (user.Role == "KyThuat" && !phieu.NguoiDuocGiao.HasValue)
-            phieu.NguoiDuocGiao = user.UserId;
-
-        if (req.MaterialCost.HasValue && req.MaterialCost.Value >= 0)
-            phieu.ChiPhiVatTu = req.MaterialCost.Value;
-
-        if (nextStatus == IncidentStatus.Resolved)
-            phieu.ThoiDiemHoanThanh = now;
-        else if (nextStatus is IncidentStatus.Rejected or IncidentStatus.Spam)
-            phieu.LyDoTuChoi = Truncate(req.Reason ?? (req.IsFalseAlarm ? "Báo động giả / Spam" : "Từ chối xử lý"), 300);
-
-        profile.TrangThaiChuan = nextStatus;
-        profile.LaBaoGia = req.IsFalseAlarm || nextStatus == IncidentStatus.Spam;
-        profile.CapNhatLuc = now;
-        if (nextStatus == IncidentStatus.Spam || req.IsFalseAlarm)
-        {
-            profile.DanhDauSpamBoi = user.UserId;
-            profile.LyDoDanhDau = Truncate(req.Reason ?? "Đánh dấu Spam / Báo giả bởi quản lý", 300);
-            profile.ThoiDiemDanhDau = now;
-        }
-
-        _db.LichSuSuCos.Add(new LichSuSuCo
-        {
-            MaPhieuSuCo = phieu.MaPhieuSuCo,
-            TrangThaiCu = IncidentStatus.ToLegacyStatus(oldStatus),
-            TrangThaiMoi = phieu.TrangThai,
-            NguoiThayDoi = user.UserId,
-            ThoiDiemThayDoi = now,
-            GhiChu = Truncate(req.Reason ?? $"Cập nhật trạng thái: {oldStatus} -> {nextStatus}", 300)
-        });
-
-        // Nếu sự cố bị đánh dấu Spam / Báo giả -> đóng mọi phiên gọi đang mở của sự cố & xử lý tài khoản báo cáo
         var closedCallsToNotify = new List<PhienGoiSuCo>();
-        if (nextStatus is IncidentStatus.Spam or IncidentStatus.Rejected or IncidentStatus.Resolved)
-        {
-            var activeCalls = await _db.PhienGoiSuCos
-                .AsNoTracking()
-                .Include(c => c.MaPhongNavigation)
-                .Include(c => c.MaNguoiKhoiTaoNavigation)
-                .Include(c => c.MaNguoiTiepNhanNavigation)
-                .Where(c => c.MaPhieuSuCo == incidentId && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
-                .ToListAsync(ct);
-            foreach (var call in activeCalls)
-            {
-                var closedAt = now;
-                var closedReason = Truncate(req.Reason ?? $"Sự cố chuyển sang trạng thái {nextStatus}", 250);
-                var closedDuration = call.KetNoiLuc.HasValue ? Math.Max(0, (int)(closedAt - call.KetNoiLuc.Value).TotalSeconds) : 0;
-                var changed = await _db.PhienGoiSuCos
-                    .Where(c => c.MaPhienGoi == call.MaPhienGoi
-                        && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(c => c.TrangThai, CallSessionStatus.TerminatedByMod)
-                        .SetProperty(c => c.KetThucLuc, closedAt)
-                        .SetProperty(c => c.ThoiLuongGiay, closedDuration)
-                        .SetProperty(c => c.LyDoKetThuc, closedReason), ct);
-                if (changed == 0) continue;
-                call.TrangThai = CallSessionStatus.TerminatedByMod;
-                call.KetThucLuc = closedAt;
-                call.ThoiLuongGiay = closedDuration;
-                call.LyDoKetThuc = closedReason;
-                await _db.NguoiDungTrongPhienGoiHoatDongs
-                    .Where(x => x.MaPhienGoi == call.MaPhienGoi).ExecuteDeleteAsync(ct);
-                closedCallsToNotify.Add(call);
-            }
-        }
 
-        await _db.SaveChangesAsync(ct);
-        await incidentUpdateTransaction.CommitAsync(ct);
+        var updateStrategy = _db.Database.CreateExecutionStrategy();
+        await updateStrategy.ExecuteAsync(async () =>
+        {
+            closedCallsToNotify.Clear();
+            await using var incidentUpdateTransaction = await _db.Database.BeginTransactionAsync(ct);
+
+            phieu.TrangThai = IncidentStatus.ToLegacyStatus(nextStatus);
+            if (req.AssignedTechnicianId.HasValue)
+                phieu.NguoiDuocGiao = req.AssignedTechnicianId.Value;
+            else if (user.Role == "KyThuat" && !phieu.NguoiDuocGiao.HasValue)
+                phieu.NguoiDuocGiao = user.UserId;
+
+            if (req.MaterialCost.HasValue && req.MaterialCost.Value >= 0)
+                phieu.ChiPhiVatTu = req.MaterialCost.Value;
+
+            if (nextStatus == IncidentStatus.Resolved)
+                phieu.ThoiDiemHoanThanh = now;
+            else if (nextStatus is IncidentStatus.Rejected or IncidentStatus.Spam)
+                phieu.LyDoTuChoi = Truncate(req.Reason ?? (req.IsFalseAlarm ? "Báo động giả / Spam" : "Từ chối xử lý"), 300);
+
+            profile.TrangThaiChuan = nextStatus;
+            profile.LaBaoGia = req.IsFalseAlarm || nextStatus == IncidentStatus.Spam;
+            profile.CapNhatLuc = now;
+            if (nextStatus == IncidentStatus.Spam || req.IsFalseAlarm)
+            {
+                profile.DanhDauSpamBoi = user.UserId;
+                profile.LyDoDanhDau = Truncate(req.Reason ?? "Đánh dấu Spam / Báo giả bởi quản lý", 300);
+                profile.ThoiDiemDanhDau = now;
+            }
+
+            _db.LichSuSuCos.Add(new LichSuSuCo
+            {
+                MaPhieuSuCo = phieu.MaPhieuSuCo,
+                TrangThaiCu = IncidentStatus.ToLegacyStatus(oldStatus),
+                TrangThaiMoi = phieu.TrangThai,
+                NguoiThayDoi = user.UserId,
+                ThoiDiemThayDoi = now,
+                GhiChu = Truncate(req.Reason ?? $"Cập nhật trạng thái: {oldStatus} -> {nextStatus}", 300)
+            });
+
+            // Nếu sự cố bị đánh dấu Spam / Báo giả -> đóng mọi phiên gọi đang mở của sự cố & xử lý tài khoản báo cáo
+            if (nextStatus is IncidentStatus.Spam or IncidentStatus.Rejected or IncidentStatus.Resolved)
+            {
+                var activeCalls = await _db.PhienGoiSuCos
+                    .AsNoTracking()
+                    .Include(c => c.MaPhongNavigation)
+                    .Include(c => c.MaNguoiKhoiTaoNavigation)
+                    .Include(c => c.MaNguoiTiepNhanNavigation)
+                    .Where(c => c.MaPhieuSuCo == incidentId && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
+                    .ToListAsync(ct);
+                foreach (var call in activeCalls)
+                {
+                    var closedAt = now;
+                    var closedReason = Truncate(req.Reason ?? $"Sự cố chuyển sang trạng thái {nextStatus}", 250);
+                    var closedDuration = call.KetNoiLuc.HasValue ? Math.Max(0, (int)(closedAt - call.KetNoiLuc.Value).TotalSeconds) : 0;
+                    var changed = await _db.PhienGoiSuCos
+                        .Where(c => c.MaPhienGoi == call.MaPhienGoi
+                            && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(c => c.TrangThai, CallSessionStatus.TerminatedByMod)
+                            .SetProperty(c => c.KetThucLuc, closedAt)
+                            .SetProperty(c => c.ThoiLuongGiay, closedDuration)
+                            .SetProperty(c => c.LyDoKetThuc, closedReason), ct);
+                    if (changed == 0) continue;
+                    call.TrangThai = CallSessionStatus.TerminatedByMod;
+                    call.KetThucLuc = closedAt;
+                    call.ThoiLuongGiay = closedDuration;
+                    call.LyDoKetThuc = closedReason;
+                    await _db.NguoiDungTrongPhienGoiHoatDongs
+                        .Where(x => x.MaPhienGoi == call.MaPhienGoi).ExecuteDeleteAsync(ct);
+                    closedCallsToNotify.Add(call);
+                }
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await incidentUpdateTransaction.CommitAsync(ct);
+        });
 
         foreach (var closedCall in closedCallsToNotify)
         {
@@ -1153,20 +1159,28 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     .ToListAsync(ct);
                 foreach (var staleId in staleSessionIds)
                 {
-                    await using var staleTransaction = await _db.Database.BeginTransactionAsync(ct);
-                    var changed = await _db.PhienGoiSuCos
-                        .Where(c => c.MaPhienGoi == staleId
-                            && c.TrangThai == CallSessionStatus.Ringing
-                            && c.KhoiTaoLuc <= ringingExpiry)
-                        .ExecuteUpdateAsync(setters => setters
-                            .SetProperty(c => c.TrangThai, CallSessionStatus.Missed)
-                            .SetProperty(c => c.KetThucLuc, now)
-                            .SetProperty(c => c.LyDoKetThuc, "Hết thời gian chờ đổ chuông"), ct);
-                    if (changed > 0)
+                    var expired = await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
                     {
-                        await _db.NguoiDungTrongPhienGoiHoatDongs
-                            .Where(x => x.MaPhienGoi == staleId).ExecuteDeleteAsync(ct);
-                        await staleTransaction.CommitAsync(ct);
+                        await using var staleTransaction = await _db.Database.BeginTransactionAsync(ct);
+                        var changed = await _db.PhienGoiSuCos
+                            .Where(c => c.MaPhienGoi == staleId
+                                && c.TrangThai == CallSessionStatus.Ringing
+                                && c.KhoiTaoLuc <= ringingExpiry)
+                            .ExecuteUpdateAsync(setters => setters
+                                .SetProperty(c => c.TrangThai, CallSessionStatus.Missed)
+                                .SetProperty(c => c.KetThucLuc, now)
+                                .SetProperty(c => c.LyDoKetThuc, "Hết thời gian chờ đổ chuông"), ct);
+                        if (changed > 0)
+                        {
+                            await _db.NguoiDungTrongPhienGoiHoatDongs
+                                .Where(x => x.MaPhienGoi == staleId).ExecuteDeleteAsync(ct);
+                            await staleTransaction.CommitAsync(ct);
+                            return true;
+                        }
+                        return false;
+                    });
+                    if (expired)
+                    {
                         await RecordAuditAsync(null, IncidentCallAuditActions.CallEnded, "PhienGoiSuCo", staleId,
                             new { Status = CallSessionStatus.Ringing },
                             new { Status = CallSessionStatus.Missed, Reason = "RingingTimeout" }, ipAddress, ct);
@@ -1521,34 +1535,45 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             }
 
             var now = DateTime.UtcNow;
-            await using var claimTransaction = await _db.Database.BeginTransactionAsync(ct);
-            var claimed = await _db.PhienGoiSuCos
-                .Where(c => c.MaPhienGoi == sessionId
-                    && c.TrangThai == CallSessionStatus.Ringing
-                    && c.MaNguoiTiepNhan == null)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(c => c.TrangThai, CallSessionStatus.Connected)
-                    .SetProperty(c => c.MaNguoiTiepNhan, user.UserId)
-                    .SetProperty(c => c.KetNoiLuc, now), ct);
-            if (claimed == 0)
-                return ServiceOperationResult<CallSessionDto>.Fail(409, "CALL_ALREADY_CLAIMED", "Cuộc gọi vừa được một người khác nhận hoặc đã kết thúc.");
+            var claimOutcome = await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var claimTransaction = await _db.Database.BeginTransactionAsync(ct);
+                var claimed = await _db.PhienGoiSuCos
+                    .Where(c => c.MaPhienGoi == sessionId
+                        && c.TrangThai == CallSessionStatus.Ringing
+                        && c.MaNguoiTiepNhan == null)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(c => c.TrangThai, CallSessionStatus.Connected)
+                        .SetProperty(c => c.MaNguoiTiepNhan, user.UserId)
+                        .SetProperty(c => c.KetNoiLuc, now), ct);
+                if (claimed == 0)
+                    return "ALREADY_CLAIMED";
 
-            var participantSlot = new NguoiDungTrongPhienGoiHoatDong
+                var participantSlot = new NguoiDungTrongPhienGoiHoatDong
+                {
+                    MaNguoiDung = user.UserId,
+                    MaPhienGoi = sessionId,
+                    TaoLuc = now
+                };
+                _db.NguoiDungTrongPhienGoiHoatDongs.Add(participantSlot);
+                try
+                {
+                    await _db.SaveChangesAsync(ct);
+                    await claimTransaction.CommitAsync(ct);
+                    return "OK";
+                }
+                catch (DbUpdateException)
+                {
+                    await claimTransaction.RollbackAsync(ct);
+                    _db.Entry(participantSlot).State = EntityState.Detached;
+                    return "SLOT_CONFLICT";
+                }
+            });
+
+            if (claimOutcome == "ALREADY_CLAIMED")
+                return ServiceOperationResult<CallSessionDto>.Fail(409, "CALL_ALREADY_CLAIMED", "Cuộc gọi vừa được một người khác nhận hoặc đã kết thúc.");
+            if (claimOutcome == "SLOT_CONFLICT")
             {
-                MaNguoiDung = user.UserId,
-                MaPhienGoi = sessionId,
-                TaoLuc = now
-            };
-            _db.NguoiDungTrongPhienGoiHoatDongs.Add(participantSlot);
-            try
-            {
-                await _db.SaveChangesAsync(ct);
-                await claimTransaction.CommitAsync(ct);
-            }
-            catch (DbUpdateException)
-            {
-                await claimTransaction.RollbackAsync(ct);
-                _db.Entry(participantSlot).State = EntityState.Detached;
                 await RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallDeniedDuplicateSession,
                     "PhienGoiSuCo", sessionId, null,
                     new { reason = "DatabaseActiveCallSlotAlreadyClaimed" }, ipAddress, ct);
@@ -1614,21 +1639,26 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
             var now = DateTime.UtcNow;
             var reason = Truncate(req?.Reason ?? "Từ chối cuộc gọi", 250);
-            await using var rejectTransaction = await _db.Database.BeginTransactionAsync(ct);
-            var changed = await _db.PhienGoiSuCos
-                .Where(c => c.MaPhienGoi == sessionId
-                    && c.TrangThai == CallSessionStatus.Ringing
-                    && c.MaNguoiTiepNhan == null)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(c => c.TrangThai, CallSessionStatus.Rejected)
-                    .SetProperty(c => c.MaNguoiTiepNhan, user.UserId)
-                    .SetProperty(c => c.KetThucLuc, now)
-                    .SetProperty(c => c.LyDoKetThuc, reason), ct);
-            if (changed == 0)
+            var rejected = await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var rejectTransaction = await _db.Database.BeginTransactionAsync(ct);
+                var changed = await _db.PhienGoiSuCos
+                    .Where(c => c.MaPhienGoi == sessionId
+                        && c.TrangThai == CallSessionStatus.Ringing
+                        && c.MaNguoiTiepNhan == null)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(c => c.TrangThai, CallSessionStatus.Rejected)
+                        .SetProperty(c => c.MaNguoiTiepNhan, user.UserId)
+                        .SetProperty(c => c.KetThucLuc, now)
+                        .SetProperty(c => c.LyDoKetThuc, reason), ct);
+                if (changed == 0) return false;
+                await _db.NguoiDungTrongPhienGoiHoatDongs
+                    .Where(x => x.MaPhienGoi == sessionId).ExecuteDeleteAsync(ct);
+                await rejectTransaction.CommitAsync(ct);
+                return true;
+            });
+            if (!rejected)
                 return ServiceOperationResult<CallSessionDto>.Fail(409, "CALL_ALREADY_CLAIMED", "Cuộc gọi vừa được nhận hoặc đã kết thúc.");
-            await _db.NguoiDungTrongPhienGoiHoatDongs
-                .Where(x => x.MaPhienGoi == sessionId).ExecuteDeleteAsync(ct);
-            await rejectTransaction.CommitAsync(ct);
 
             session.TrangThai = CallSessionStatus.Rejected;
             session.MaNguoiTiepNhan = user.UserId;
@@ -1687,21 +1717,26 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 ? Math.Max(0, (int)(now - session.KetNoiLuc.Value).TotalSeconds)
                 : 0;
             var reason = Truncate(req?.Reason ?? $"Kết thúc bởi {user.FullName}", 250);
-            await using var endTransaction = await _db.Database.BeginTransactionAsync(ct);
-            var changed = await _db.PhienGoiSuCos
-                .Where(c => c.MaPhienGoi == sessionId
-                    && c.TrangThai == previousStatus
-                    && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(c => c.TrangThai, nextStatus)
-                    .SetProperty(c => c.KetThucLuc, now)
-                    .SetProperty(c => c.ThoiLuongGiay, duration)
-                    .SetProperty(c => c.LyDoKetThuc, reason), ct);
-            if (changed == 0)
+            var ended = await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var endTransaction = await _db.Database.BeginTransactionAsync(ct);
+                var changed = await _db.PhienGoiSuCos
+                    .Where(c => c.MaPhienGoi == sessionId
+                        && c.TrangThai == previousStatus
+                        && (c.TrangThai == CallSessionStatus.Ringing || c.TrangThai == CallSessionStatus.Connected))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(c => c.TrangThai, nextStatus)
+                        .SetProperty(c => c.KetThucLuc, now)
+                        .SetProperty(c => c.ThoiLuongGiay, duration)
+                        .SetProperty(c => c.LyDoKetThuc, reason), ct);
+                if (changed == 0) return false;
+                await _db.NguoiDungTrongPhienGoiHoatDongs
+                    .Where(x => x.MaPhienGoi == sessionId).ExecuteDeleteAsync(ct);
+                await endTransaction.CommitAsync(ct);
+                return true;
+            });
+            if (!ended)
                 return ServiceOperationResult<CallSessionDto>.Fail(409, "CALL_ALREADY_ENDED", "Phiên gọi vừa được kết thúc ở nơi khác.");
-            await _db.NguoiDungTrongPhienGoiHoatDongs
-                .Where(x => x.MaPhienGoi == sessionId).ExecuteDeleteAsync(ct);
-            await endTransaction.CommitAsync(ct);
 
             session.TrangThai = nextStatus;
             session.KetThucLuc = now;
@@ -1726,6 +1761,17 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
     public async Task<ServiceOperationResult<List<CallSessionDto>>> GetActiveCallsAsync(UserScopeContext user, CancellationToken ct = default)
     {
+        // Cập nhật trạng thái trực tuyến từ cả Flutter (poll REST) và Web để danh sách thiết bị đang mở hiển thị chính xác 2 chiều.
+        CallSignalingEngine.UpsertPresence($"usr-{user.UserId}", user.Role, user.FullName, user.ActiveRoomCode, userId: user.UserId);
+        try
+        {
+            await _hubContext.Clients.Group("duty_global_admin").SendAsync(
+                "OnlinePeersUpdated",
+                CallSignalingEngine.GetOnlinePeers(requesterRole: "Admin"),
+                ct);
+        }
+        catch { }
+
         var ringExpiredBefore = DateTime.UtcNow.AddSeconds(-Math.Max(15, _options.RingingTimeoutSeconds));
         var expiredIds = await _db.PhienGoiSuCos.AsNoTracking()
             .Where(c => c.TrangThai == CallSessionStatus.Ringing && c.KhoiTaoLuc <= ringExpiredBefore)
@@ -1734,24 +1780,32 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         {
             foreach (var expiredId in expiredIds)
             {
-                await using var timeoutTransaction = await _db.Database.BeginTransactionAsync(ct);
-                var expiredAt = DateTime.UtcNow;
-                var changed = await _db.PhienGoiSuCos
-                    .Where(c => c.MaPhienGoi == expiredId
-                        && c.TrangThai == CallSessionStatus.Ringing
-                        && c.KhoiTaoLuc <= ringExpiredBefore)
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(c => c.TrangThai, CallSessionStatus.Missed)
-                        .SetProperty(c => c.KetThucLuc, expiredAt)
-                        .SetProperty(c => c.LyDoKetThuc, "Hết thời gian chờ đổ chuông"), ct);
-                if (changed > 0)
+                var expired = await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
                 {
-                    await _db.NguoiDungTrongPhienGoiHoatDongs
-                        .Where(x => x.MaPhienGoi == expiredId).ExecuteDeleteAsync(ct);
-                    await timeoutTransaction.CommitAsync(ct);
-                await RecordAuditAsync(null, IncidentCallAuditActions.CallEnded, "PhienGoiSuCo", expiredId,
-                    new { Status = CallSessionStatus.Ringing },
-                    new { Status = CallSessionStatus.Missed, Reason = "RingingTimeout" }, null, ct);
+                    await using var timeoutTransaction = await _db.Database.BeginTransactionAsync(ct);
+                    var expiredAt = DateTime.UtcNow;
+                    var changed = await _db.PhienGoiSuCos
+                        .Where(c => c.MaPhienGoi == expiredId
+                            && c.TrangThai == CallSessionStatus.Ringing
+                            && c.KhoiTaoLuc <= ringExpiredBefore)
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(c => c.TrangThai, CallSessionStatus.Missed)
+                            .SetProperty(c => c.KetThucLuc, expiredAt)
+                            .SetProperty(c => c.LyDoKetThuc, "Hết thời gian chờ đổ chuông"), ct);
+                    if (changed > 0)
+                    {
+                        await _db.NguoiDungTrongPhienGoiHoatDongs
+                            .Where(x => x.MaPhienGoi == expiredId).ExecuteDeleteAsync(ct);
+                        await timeoutTransaction.CommitAsync(ct);
+                        return true;
+                    }
+                    return false;
+                });
+                if (expired)
+                {
+                    await RecordAuditAsync(null, IncidentCallAuditActions.CallEnded, "PhienGoiSuCo", expiredId,
+                        new { Status = CallSessionStatus.Ringing },
+                        new { Status = CallSessionStatus.Missed, Reason = "RingingTimeout" }, null, ct);
                 }
             }
         }

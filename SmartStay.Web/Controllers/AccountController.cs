@@ -386,8 +386,6 @@ public class AccountController : Controller
                 return View(model);
             }
 
-            await using var transaction = await _db.Database.BeginTransactionAsync();
-
             var newUser = new NguoiDung
             {
                 TenDangNhap = cleanPhone,
@@ -401,24 +399,28 @@ public class AccountController : Controller
                 ThoiDiemTao = DateTime.UtcNow
             };
 
-            _db.NguoiDungs.Add(newUser);
-            await _db.SaveChangesAsync();
-
-            // Thêm bản ghi Cư dân liên kết
-            var newCuDan = new CuDan
+            await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
-                MaNguoiDung = newUser.MaNguoiDung,
-                SoCanCuoc = cleanCccd,
-                NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : new DateOnly(2000, 1, 1),
-                GioiTinh = model.GioiTinh,
-                DiaChiThuongTru = $"{cleanRoom}, {model.ToaNha}, Chung cư SmartStay",
-                TenNguoiLienHeKhanCap = "Ban Quản Lý Tòa Nhà",
-                SoDienThoaiKhanCap = "1900888999"
-            };
+                await using var transaction = await _db.Database.BeginTransactionAsync();
+                _db.NguoiDungs.Add(newUser);
+                await _db.SaveChangesAsync();
 
-            _db.CuDans.Add(newCuDan);
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
+                // Thêm bản ghi Cư dân liên kết
+                var newCuDan = new CuDan
+                {
+                    MaNguoiDung = newUser.MaNguoiDung,
+                    SoCanCuoc = cleanCccd,
+                    NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : new DateOnly(2000, 1, 1),
+                    GioiTinh = model.GioiTinh,
+                    DiaChiThuongTru = $"{cleanRoom}, {model.ToaNha}, Chung cư SmartStay",
+                    TenNguoiLienHeKhanCap = "Ban Quản Lý Tòa Nhà",
+                    SoDienThoaiKhanCap = "1900888999"
+                };
+
+                _db.CuDans.Add(newCuDan);
+                await _db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
 
             _logger.LogInformation("Đã đăng ký tài khoản cư dân mới thành công: {User} - Phòng: {Room}", cleanPhone, cleanRoom);
 
