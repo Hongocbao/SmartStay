@@ -228,30 +228,47 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Additive compatibility migration for profile avatar persistence & call routing columns.
+// Additive compatibility migrations for profile avatar & call routing columns.
+// Execute each statement independently so PgBouncer / Npgsql never rejects multi-statement batches.
 try
 {
     using var migrationScope = app.Services.CreateScope();
     var profileDb = migrationScope.ServiceProvider.GetRequiredService<SmartStayDbContext>();
     var connection = profileDb.Database.GetDbConnection();
-    await connection.OpenAsync();
-    await using var command = connection.CreateCommand();
-    command.CommandText = profileDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true
-        ? @"ALTER TABLE IF EXISTS ""NguoiDung"" ADD COLUMN IF NOT EXISTS ""AvatarUrl"" VARCHAR(500);
-            DO $$ BEGIN
-                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'PhienGoiSuCo') THEN
-                    ALTER TABLE ""PhienGoiSuCo"" ALTER COLUMN ""MaPhieuSuCo"" DROP NOT NULL;
-                    ALTER TABLE ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""LoaiYeuCau"" VARCHAR(32) NOT NULL DEFAULT 'Maintenance';
-                    ALTER TABLE ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MucDoUuTienGoi"" VARCHAR(32) NOT NULL DEFAULT 'PriorityResident';
-                END IF;
-            END $$;"
-        : @"IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;
-            IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL
-            BEGIN
-                IF COL_LENGTH('dbo.PhienGoiSuCo', 'LoaiYeuCau') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD LoaiYeuCau NVARCHAR(32) NOT NULL DEFAULT 'Maintenance';
-                IF COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';
-            END";
-    await command.ExecuteNonQueryAsync();
+    if (connection.State != System.Data.ConnectionState.Open)
+        await connection.OpenAsync();
+
+    var isNpgsql = profileDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
+    var statements = isNpgsql
+        ? new[]
+        {
+            @"ALTER TABLE IF EXISTS ""NguoiDung"" ADD COLUMN IF NOT EXISTS ""AvatarUrl"" VARCHAR(500);",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ALTER COLUMN ""MaPhieuSuCo"" DROP NOT NULL;",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""LoaiYeuCau"" VARCHAR(32) NOT NULL DEFAULT 'Maintenance';",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MucDoUuTienGoi"" VARCHAR(32) NOT NULL DEFAULT 'PriorityResident';",
+            @"DROP INDEX IF EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"";",
+            @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"" ON ""PhienGoiSuCo"" (""MaPhieuSuCo"") WHERE ""MaPhieuSuCo"" IS NOT NULL AND ""TrangThai"" IN ('Ringing', 'Connected');"
+        }
+        : new[]
+        {
+            @"IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'LoaiYeuCau') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD LoaiYeuCau NVARCHAR(32) NOT NULL DEFAULT 'Maintenance';",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';"
+        };
+
+    foreach (var sql in statements)
+    {
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync();
+        }
+        catch (Exception stmtEx)
+        {
+            app.Logger.LogWarning(stmtEx, "Startup additive migration statement skipped: {Sql}", sql);
+        }
+    }
 }
 catch (Exception ex)
 {
@@ -289,11 +306,18 @@ _ = Task.Run(async () =>
             async Task ExecuteSqlFileSafeAsync(string filePath)
             {
                 if (!File.Exists(filePath)) return;
-                var script = await File.ReadAllTextAsync(filePath);
-                using var cmd = conn.CreateCommand();
-                cmd.CommandTimeout = 120;
-                cmd.CommandText = script;
-                await cmd.ExecuteNonQueryAsync();
+                try
+                {
+                    var script = await File.ReadAllTextAsync(filePath);
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandTimeout = 120;
+                    cmd.CommandText = script;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                catch (Exception sqlEx)
+                {
+                    Console.WriteLine($"[SmartStay] Bỏ qua file SQL {Path.GetFileName(filePath)}: {sqlEx.Message}");
+                }
             }
 
             if (needsSchemaSync)
@@ -343,7 +367,25 @@ app.MapGet("/api/health", () => Results.Ok(new
 // Configure the HTTP request pipeline
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/hub"))
+            {
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                context.Response.ContentType = "application/json; charset=utf-8";
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    success = false,
+                    errorCode = "INTERNAL_SERVER_ERROR",
+                    message = "Hệ thống gặp sự cố tạm thời khi xử lý yêu cầu. Vui lòng thử lại sau."
+                });
+                return;
+            }
+            context.Response.Redirect("/Home/Error");
+        });
+    });
     app.UseHsts();
 }
 

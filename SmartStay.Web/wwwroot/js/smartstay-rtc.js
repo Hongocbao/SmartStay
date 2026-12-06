@@ -681,6 +681,19 @@
         this.activeCall = null;
     };
 
+    async function parseJsonSafe(response) {
+        var text = await response.text();
+        if (!text) return {};
+        try {
+            return JSON.parse(text);
+        } catch (_) {
+            return {
+                success: false,
+                message: 'Máy chủ phản hồi không hợp lệ (HTTP ' + response.status + '). Vui lòng thử lại sau giây lát.'
+            };
+        }
+    }
+
     SmartStayRtcManager.prototype.initiateCall = async function (opts) {
         var callPurpose = (opts && opts.callPurpose) || (opts && opts.incidentId ? 'Maintenance' : 'RentalInquiry');
         if (!opts || (callPurpose !== 'RentalInquiry' && !opts.incidentId)) {
@@ -709,7 +722,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(reqPayload)
         });
-        var result = await response.json();
+        var result = await parseJsonSafe(response);
         if (!response.ok || result.success !== true || !result.data || !result.data.sessionId || !result.data.channelToken)
             throw new Error(result.message || 'Không thể khởi tạo phiên gọi an toàn.');
         var session = result.data;
@@ -748,7 +761,7 @@
                 method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' }, body: '{}'
             });
-            var result = await response.json();
+            var result = await parseJsonSafe(response);
             if (!response.ok || result.success !== true || !result.data || !result.data.channelToken)
                 throw new Error(result.message || 'Không thể nhận phiên gọi.');
             acceptedByServer = true;
