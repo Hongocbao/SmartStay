@@ -153,6 +153,7 @@
         this.apiBase = String((options && options.apiBase) || '').replace(/\/$/, '');
         this.identity = {
             clientId: (options && options.clientId) || generateClientId((options && options.prefix) || 'web'),
+            userId: Number((options && options.userId) || 0),
             role: normalizeRole(options && options.role),
             displayName: (options && options.displayName) || 'Người dùng SmartStay',
             roomCode: (options && options.roomCode) || ''
@@ -160,6 +161,8 @@
         this.callbacks = (options && options.callbacks) || {};
         this.hubConnection = null;
         this.pollTimer = null;
+        this.securePollTimer = null;
+        this.lastSecureSignalId = 0;
         this.lastSeq = 0;
         this.seenSeqs = {};
         this.pc = null;
@@ -294,7 +297,12 @@
             });
             conn.on('ReceiveSecureCallSignal', function (pkt) {
                 if (!pkt) return;
+                if (self.identity.userId > 0 && Number(pkt.fromUserId) === self.identity.userId) return;
+                if (pkt.seq && Number(pkt.seq) > self.lastSecureSignalId) {
+                    self.lastSecureSignalId = Number(pkt.seq);
+                }
                 self.handleIncomingPacket({
+                    seq: pkt.seq || 0,
                     callId: pkt.sessionId,
                     signalType: pkt.signalType,
                     fromClientId: 'usr-' + pkt.fromUserId,
@@ -408,16 +416,84 @@
 
     SmartStayRtcManager.prototype.sendSignal = async function (packet) {
         var call = this.activeCall;
-        if (!call || !call.channelToken || !this.hubConnection || this.hubConnection.state !== 'Connected') return false;
+        if (!call || !call.channelToken) return false;
+        if (this.hubConnection && this.hubConnection.state === 'Connected') {
+            try {
+                await this.hubConnection.invoke('SendSecureCallSignal', {
+                    sessionId: call.callId,
+                    channelToken: call.channelToken,
+                    signalType: packet.signalType,
+                    payload: packet.payload || {}
+                });
+                return true;
+            } catch (_) { }
+        }
         try {
-            await this.hubConnection.invoke('SendSecureCallSignal', {
-                sessionId: call.callId,
-                channelToken: call.channelToken,
-                signalType: packet.signalType,
-                payload: packet.payload || {}
+            var res = await fetch(this.signalUrl('/api/calls/' + encodeURIComponent(call.callId) + '/signals'), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: call.callId,
+                    channelToken: call.channelToken,
+                    signalType: packet.signalType,
+                    payload: packet.payload || {}
+                })
             });
-            return true;
+            return res.ok;
         } catch (_) { return false; }
+    };
+
+    SmartStayRtcManager.prototype._fetchQueuedSecureSignals = async function () {
+        var call = this.activeCall;
+        if (!call || !call.callId || !call.channelToken || this._fetchingSecureSignals) return;
+        this._fetchingSecureSignals = true;
+        try {
+            var url = this.signalUrl('/api/calls/' + encodeURIComponent(call.callId) + '/signals?afterId=' + (this.lastSecureSignalId || 0));
+            var res = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'X-Call-Channel-Token': call.channelToken }
+            });
+            if (!res.ok) return;
+            var body = await res.json();
+            var list = body && Array.isArray(body.data) ? body.data : [];
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i];
+                var seq = Number(item.seq || 0);
+                if (seq > this.lastSecureSignalId) this.lastSecureSignalId = seq;
+                if (this.identity.userId > 0 && Number(item.fromUserId) === this.identity.userId) continue;
+                await this.handleIncomingPacket({
+                    seq: seq,
+                    callId: item.callId || call.callId,
+                    signalType: item.signalType,
+                    fromClientId: 'usr-' + item.fromUserId,
+                    fromName: call.peerName || 'Đối phương',
+                    fromRole: call.peerRole || 'CuDan',
+                    payload: item.payload
+                });
+            }
+        } catch (_) {
+        } finally {
+            this._fetchingSecureSignals = false;
+        }
+    };
+
+    SmartStayRtcManager.prototype._startSecureSignalSync = function () {
+        var self = this;
+        if (self.securePollTimer) {
+            clearInterval(self.securePollTimer);
+            self.securePollTimer = null;
+        }
+        self._fetchQueuedSecureSignals();
+        self.securePollTimer = setInterval(function () {
+            if (!self.activeCall || self.disposed) {
+                clearInterval(self.securePollTimer);
+                self.securePollTimer = null;
+                return;
+            }
+            self._fetchQueuedSecureSignals();
+        }, 1200);
     };
 
     SmartStayRtcManager.prototype.acquireLocalStream = async function (isVideo) {
@@ -570,6 +646,11 @@
 
     SmartStayRtcManager.prototype.stopMediaAndPeer = function () {
         this.ringtone.stop();
+        if (this.securePollTimer) {
+            clearInterval(this.securePollTimer);
+            this.securePollTimer = null;
+        }
+        this.lastSecureSignalId = 0;
         if (this._autoAnswerTimer) {
             clearTimeout(this._autoAnswerTimer);
             this._autoAnswerTimer = null;
@@ -601,19 +682,32 @@
     };
 
     SmartStayRtcManager.prototype.initiateCall = async function (opts) {
-        if (!opts || !opts.incidentId) throw new Error('Cần chọn một sự cố trước khi gọi.');
+        var callPurpose = (opts && opts.callPurpose) || (opts && opts.incidentId ? 'Maintenance' : 'RentalInquiry');
+        if (!opts || (callPurpose !== 'RentalInquiry' && !opts.incidentId)) {
+            throw new Error('Cần chọn một sự cố trước khi gọi bảo trì, hoặc chọn chế độ Tư vấn thuê phòng.');
+        }
         this.stopMediaAndPeer();
         var isVideo = !!opts.isVideo;
         var mediaRes = await this.acquireLocalStream(isVideo);
-        if (!mediaRes.hardware || !mediaRes.stream) {
+        if (!mediaRes || !mediaRes.stream) {
             this.stopMediaAndPeer();
-            throw new Error('Không truy cập được microphone/camera. Chưa tạo cuộc gọi.');
+            throw new Error('Không khởi tạo được luồng âm thanh/hình ảnh. Chưa tạo cuộc gọi.');
         }
+
+        var reqPayload = {
+            callPurpose: callPurpose,
+            callMode: isVideo ? 'Video' : 'Audio',
+            targetRole: normalizeRole(opts.targetRole || 'QuanLy')
+        };
+        if (opts.incidentId) reqPayload.incidentId = Number(opts.incidentId);
+        if (opts.roomId) reqPayload.roomId = Number(opts.roomId);
+        if (opts.buildingId) reqPayload.buildingId = Number(opts.buildingId);
+        if (opts.note) reqPayload.note = String(opts.note).slice(0, 250);
 
         var response = await fetch(this.signalUrl('/api/calls/initiate'), {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ incidentId: Number(opts.incidentId), callMode: isVideo ? 'Video' : 'Audio', targetRole: normalizeRole(opts.targetRole || 'QuanLy') })
+            body: JSON.stringify(reqPayload)
         });
         var result = await response.json();
         if (!response.ok || result.success !== true || !result.data || !result.data.sessionId || !result.data.channelToken)
@@ -627,14 +721,12 @@
             role: 'caller',
             isVideo: isVideo,
             peerClientId: '',
-            peerRole: normalizeRole(opts.targetRole || 'QuanLy'),
+            peerRole: normalizeRole(session.targetRole || opts.targetRole || 'QuanLy'),
             peerName: opts.targetName || 'Ban Quản Lý',
             status: 'ringing'
         };
-        if (!await this.joinSecureCallSession(session.sessionId, session.channelToken)) {
-            this.activeCall = null;
-            throw new Error('Không thể tham gia kênh gọi đã xác thực.');
-        }
+        await this.joinSecureCallSession(session.sessionId, session.channelToken);
+        this._startSecureSignalSync();
 
         return {
             callId: session.sessionId,
@@ -674,9 +766,10 @@
             };
             await this.joinSecureCallSession(sessionId, this.activeCall.channelToken);
             this.ensurePeerConnection(sessionId, this.activeCall.peerClientId, this.activeCall.peerRole);
+            this._startSecureSignalSync();
 
             return {
-                callId: incomingPacket.callId,
+                callId: sessionId,
                 localStream: mediaRes.stream,
                 hardware: mediaRes.hardware,
                 isVideo: isVideo

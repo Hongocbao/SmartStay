@@ -203,43 +203,19 @@ public class IncidentCallApiController : ControllerBase
         var user = await _service.ResolveUserContextAsync(User, ct);
         if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED" });
 
-        var kind = (req.SignalType ?? string.Empty).Trim().ToLowerInvariant();
-        if (!string.Equals(sessionId, req.SessionId, StringComparison.Ordinal)
-            || kind is not ("webrtc_offer" or "webrtc_answer" or "webrtc_ice"))
+        if (!string.Equals(sessionId, req.SessionId, StringComparison.Ordinal))
             return BadRequest(new { success = false, errorCode = "INVALID_SIGNAL" });
 
-        var payloadJson = JsonSerializer.Serialize(req.Payload);
-        if (System.Text.Encoding.UTF8.GetByteCount(payloadJson) > 24 * 1024)
-            return StatusCode(413, new { success = false, errorCode = "SIGNAL_TOO_LARGE" });
-
-        var ip = GetClientIp();
-        if (!await _service.ValidateHubSessionAccessAsync(user.UserId, sessionId, req.ChannelToken, ct))
-        {
-            await _service.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
-                "PhienGoiSuCo", sessionId, null, new { reason = "RestSignalDenied", kind }, ip, ct);
-            return StatusCode(403, new { success = false, errorCode = "CALL_SESSION_FORBIDDEN" });
-        }
-
-        var entity = new SmartStay.Web.Models.PhienGoiTinHieu
-        {
-            MaPhienGoi = sessionId,
-            MaNguoiGui = user.UserId,
-            LoaiTinHieu = kind,
-            PayloadJson = payloadJson,
-            TaoLuc = System.DateTime.UtcNow
-        };
-        // Shared user limiter is DB-backed so concurrent workers cannot bypass this REST fallback guard.
-        var db = HttpContext.RequestServices.GetRequiredService<SmartStay.Web.Data.SmartStayDbContext>();
-        if (!await _service.TryAcquireSignalPermitAsync(user.UserId, ct))
-        {
-            await _service.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
-                "PhienGoiSuCo", sessionId, null, new { reason = "SignalRateLimited", kind }, ip, ct);
-            return StatusCode(429, new { success = false, errorCode = "SIGNAL_RATE_LIMITED", retryAfterSeconds = 10 });
-        }
-
-        db.PhienGoiTinHieus.Add(entity);
-        await db.SaveChangesAsync(ct);
-        return Ok(new { success = true, data = new { signalId = entity.MaTinHieu } });
+        var result = await _service.RelaySecureCallSignalAsync(
+            user,
+            sessionId,
+            req.ChannelToken,
+            req.SignalType,
+            req.Payload,
+            excludeConnectionId: null,
+            ipAddress: GetClientIp(),
+            ct: ct);
+        return ToActionResult(result);
     }
 
     [HttpGet("api/calls/{sessionId}/signals")]

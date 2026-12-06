@@ -1,5 +1,6 @@
 @{
     var isAuth = User.Identity?.IsAuthenticated == true;
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0";
     var role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "CuDan";
     var fullName = User.FindFirst("FullName")?.Value ?? (isAuth ? User.Identity?.Name : "Khách SmartStay");
     var roleName = role switch
@@ -824,7 +825,7 @@
     </script>
 
     <!-- Bong bóng Chat AI Hỗ trợ Admin / Ban Quản lý / Người dùng -->
-    <div id="ssAiBubbleRoot" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "P.305")">
+    <div id="ssAiBubbleRoot" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "P.305")">
         <button type="button" id="ssAiLauncherBtn" class="ss-ai-bubble-launcher" aria-label="Mở Trợ lý AI SmartStay">
             <span class="ss-ai-bubble-dot"></span>
             <i class="bi bi-robot fs-5"></i>
@@ -1036,6 +1037,7 @@
             var headerTitle = document.getElementById('ssAiHeaderTitle');
             var headerSub = document.getElementById('ssAiHeaderSub');
 
+            var serverUserId = Number(root.getAttribute('data-userid') || '0');
             var serverRole = (root.getAttribute('data-role') || 'CuDan');
             var fullName = root.getAttribute('data-fullname') || 'Người dùng SmartStay';
             var roomCode = root.getAttribute('data-room') || 'P.305';
@@ -1327,25 +1329,33 @@
                 try {
                     var response = await fetch('/api/incidents', { credentials: 'same-origin' });
                     var result = await response.json();
-                    if (!response.ok || result.success !== true || !Array.isArray(result.data))
-                        throw new Error(result.message || 'Không tải được danh sách sự cố.');
-                    var eligible = result.data.filter(function (item) {
-                        return item.status === 'Open' || item.status === 'InProgress';
-                    });
-                    callIncidentSelect.replaceChildren(new Option('Chọn sự cố...', ''));
+                    var eligible = (response.ok && result.success === true && Array.isArray(result.data))
+                        ? result.data.filter(function (item) {
+                            return item.status === 'Open' || item.status === 'InProgress';
+                        })
+                        : [];
+                    callIncidentSelect.replaceChildren(new Option('Chọn sự cố hoặc tư vấn thuê phòng...', ''));
                     eligible.forEach(function (item) {
                         callIncidentSelect.add(new Option(
                             '#' + item.ticketCode + ' · ' + item.roomCode + ' · ' + item.title,
                             String(item.incidentId)
                         ));
                     });
-                    if (pendingCallIncidentId != null) {
+                    callIncidentSelect.add(new Option('Tư vấn thuê phòng (Ban Quản Lý)', '__RENTAL_INQUIRY__'));
+                    if (pendingCallIncidentId === '__RENTAL_INQUIRY__') {
+                        callIncidentSelect.value = '__RENTAL_INQUIRY__';
+                        pendingCallIncidentId = null;
+                    } else if (pendingCallIncidentId != null) {
                         callIncidentSelect.value = String(pendingCallIncidentId);
                         pendingCallIncidentId = null;
+                    } else if (eligible.length > 0) {
+                        callIncidentSelect.value = String(eligible[0].incidentId);
+                    } else {
+                        callIncidentSelect.value = '__RENTAL_INQUIRY__';
                     }
-                    if (!eligible.length) callIncidentSelect.replaceChildren(new Option('Không có sự cố đang mở trong phạm vi của bạn', ''));
                 } catch (error) {
-                    callIncidentSelect.replaceChildren(new Option(error.message || 'Không tải được sự cố', ''));
+                    callIncidentSelect.replaceChildren(new Option('Tư vấn thuê phòng (Ban Quản Lý)', '__RENTAL_INQUIRY__'));
+                    callIncidentSelect.value = '__RENTAL_INQUIRY__';
                 }
             }
 
@@ -1510,9 +1520,38 @@
                 } catch (_) { }
             }
 
+            var shownIncomingSessions = {};
+            function showIncomingCallPopup(session) {
+                if (!session) return;
+                var sid = String(session.sessionId || session.SessionId || '');
+                if (!sid || callState.active) return;
+                if (callState.pendingIncomingPacket && String(callState.pendingIncomingPacket.sessionId || '') === sid) return;
+                shownIncomingSessions[sid] = true;
+                rtcManager.ringtone.start();
+                callState.pendingIncomingPacket = session;
+                var isInquiry = String(session.callPurpose || '').toLowerCase() === 'rentalinquiry';
+                var isPriority = String(session.callPriority || '').toLowerCase() === 'priorityresident';
+                if (incomingNameEl) incomingNameEl.innerText = session.initiatorName || (isInquiry ? 'Khách hỏi thuê phòng' : 'Cuộc gọi sự cố mới');
+                if (incomingRoleEl) {
+                    var roomLabel = session.roomCode ? (' · Phòng ' + session.roomCode) : '';
+                    incomingRoleEl.innerText = isInquiry
+                        ? ('Tư vấn thuê phòng (Khách mới)' + roomLabel)
+                        : ((isPriority ? 'ƯU TIÊN CƯ DÂN · ' : '') + 'Sự cố #' + (session.ticketCode || session.incidentId || '') + roomLabel);
+                }
+                if (incomingModeBadge) {
+                    var isVid = String(session.callMode || '').toLowerCase() !== 'audio';
+                    incomingModeBadge.className = isInquiry
+                        ? 'badge bg-info-subtle text-info rounded-pill px-3 py-1 mb-2'
+                        : 'badge bg-success-subtle text-success rounded-pill px-3 py-1 mb-2';
+                    incomingModeBadge.innerText = (isInquiry ? 'Tư vấn thuê phòng · ' : 'Ưu tiên bảo trì · ') + (isVid ? 'Video HD' : 'Gọi thoại');
+                }
+                if (incomingModalEl) bootstrap.Modal.getOrCreateInstance(incomingModalEl).show();
+            }
+
             var rtcManager = new window.SmartStayRtcManager({
                 apiBase: '',
                 prefix: 'mvc',
+                userId: serverUserId,
                 role: serverRole,
                 displayName: fullName,
                 roomCode: roomCode,
@@ -1525,15 +1564,7 @@
                         if (timerText) timerText.innerText = 'Tín hiệu gọi cũ bị từ chối. Hãy gọi từ một sự cố đang mở.';
                     },
                     onIncomingIncidentCall: function (session) {
-                        rtcManager.ringtone.start();
-                        callState.pendingIncomingPacket = session;
-                        if (incomingNameEl) incomingNameEl.innerText = session.initiatorName || 'Cuộc gọi sự cố mới';
-                        if (incomingRoleEl) incomingRoleEl.innerText = 'Sự cố #' + (session.ticketCode || session.incidentId || '');
-                        if (incomingModeBadge) {
-                            var isVid = String(session.callMode || '').toLowerCase() !== 'audio';
-                            incomingModeBadge.innerText = isVid ? 'Cuộc gọi Video HD đến' : 'Cuộc gọi Thoại đến';
-                        }
-                        if (incomingModalEl) bootstrap.Modal.getOrCreateInstance(incomingModalEl).show();
+                        showIncomingCallPopup(session);
                     },
                     onCallSessionAccepted: function (session) {
                         if (!callState.active || !session || session.sessionId !== callState.callId) return;
@@ -1646,6 +1677,40 @@
             });
 
             rtcManager.start();
+            // Kiểm tra định kỳ các cuộc gọi đang đổ chuông (tránh bỏ lỡ cuộc gọi khi admin chuyển trang Kanban hoặc rớt SignalR)
+            var pollingIncomingActive = false;
+            async function pollActiveIncomingCalls() {
+                if (pollingIncomingActive || callState.active || document.hidden || serverUserId <= 0) return;
+                pollingIncomingActive = true;
+                try {
+                    var res = await fetch('/api/calls/active', { credentials: 'same-origin' });
+                    if (!res.ok) return;
+                    var body = await res.json();
+                    var list = body && Array.isArray(body.data) ? body.data : [];
+                    var pending = callState.pendingIncomingPacket;
+                    if (pending) {
+                        var stillRinging = list.some(function (c) {
+                            return String(c.sessionId) === String(pending.sessionId) && c.status === 'Ringing';
+                        });
+                        if (!stillRinging) {
+                            rtcManager.ringtone.stop();
+                            callState.pendingIncomingPacket = null;
+                            var incModal = bootstrap.Modal.getInstance(incomingModalEl);
+                            if (incModal) incModal.hide();
+                        }
+                        return;
+                    }
+                    var incoming = list.find(function (c) {
+                        return c && c.status === 'Ringing' && Number(c.initiatorUserId) !== serverUserId && !shownIncomingSessions[String(c.sessionId)];
+                    });
+                    if (incoming) showIncomingCallPopup(incoming);
+                } catch (_) {
+                } finally {
+                    pollingIncomingActive = false;
+                }
+            }
+            pollActiveIncomingCalls();
+            window.setInterval(pollActiveIncomingCalls, 5000);
             window.addEventListener('smartstay:incident-call-updated', function (event) {
                 var update = event.detail || {};
                 var pending = callState.pendingIncomingPacket;
@@ -1672,9 +1737,11 @@
             });
 
             async function beginCall(isVideo) {
-                var incidentId = callIncidentSelect ? Number(callIncidentSelect.value) : 0;
-                if (!incidentId) {
-                    timerText.innerText = 'Chọn một sự cố đang mở trước khi bắt đầu cuộc gọi.';
+                var selectedVal = callIncidentSelect ? String(callIncidentSelect.value || '') : '';
+                var isRentalInquiry = selectedVal === '__RENTAL_INQUIRY__';
+                var incidentId = (!isRentalInquiry && selectedVal) ? Number(selectedVal) : 0;
+                if (!isRentalInquiry && !incidentId) {
+                    timerText.innerText = 'Chọn một sự cố đang mở hoặc chế độ Tư vấn thuê phòng trước khi bắt đầu cuộc gọi.';
                     return;
                 }
                 callState.active = true;
@@ -1704,11 +1771,13 @@
                 var initRes;
                 try {
                     initRes = await rtcManager.initiateCall({
-                    incidentId: incidentId,
-                    isVideo: callState.isVideo,
-                    targetClientId: callState.targetClientId,
-                    targetRole: callState.targetRole,
-                    targetName: callState.targetName
+                        incidentId: isRentalInquiry ? null : incidentId,
+                        callPurpose: isRentalInquiry ? 'RentalInquiry' : 'Maintenance',
+                        isVideo: callState.isVideo,
+                        targetClientId: callState.targetClientId,
+                        targetRole: callState.targetRole,
+                        targetName: callState.targetName,
+                        note: noteInput ? noteInput.value.trim() : ''
                     });
                 } catch (error) {
                     callState.active = false;
@@ -1773,7 +1842,7 @@
                     callState.micOn = true;
                     callState.camOn = isVid;
                     callState.targetClientId = String(pkt.initiatorUserId || '');
-                    callState.targetRole = 'CuDan';
+                    callState.targetRole = pkt.initiatorRole || 'CuDan';
                     callState.targetName = pkt.initiatorName || 'Người gọi SmartStay';
 
                     customTargetInput.value = callState.targetName;
@@ -1829,25 +1898,41 @@
                 incomingSpamBtn.addEventListener('click', async function () {
                     var pkt = callState.pendingIncomingPacket;
                     if (!pkt || !(serverRole === 'Admin' || serverRole === 'QuanLy')) return;
-                    if (!window.confirm('Đánh dấu sự cố này là Spam và tạm khóa quyền gọi của người báo cáo 30 phút?')) return;
+                    var hasIncident = !!pkt.incidentId;
+                    var confirmMsg = hasIncident
+                        ? 'Đánh dấu sự cố này là Spam và tạm khóa quyền gọi của người báo cáo 30 phút?'
+                        : 'Từ chối cuộc gọi tư vấn này và tạm khóa quyền gọi của tài khoản trong 30 phút do quấy rối/spam?';
+                    if (!window.confirm(confirmMsg)) return;
                     incomingSpamBtn.disabled = true;
                     try {
-                        var spamRes = await fetch('/api/incidents/' + encodeURIComponent(pkt.incidentId) + '/mark-spam', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
-                            },
-                            body: JSON.stringify({ reason: 'Báo Spam từ popup cuộc gọi đến', blockReporterMinutes: 30 })
-                        });
-                        var spamResult = await spamRes.json();
-                        if (!spamRes.ok || spamResult.success !== true) throw new Error(spamResult.message || 'Không thể đánh dấu Spam.');
+                        if (hasIncident) {
+                            var spamRes = await fetch('/api/incidents/' + encodeURIComponent(pkt.incidentId) + '/mark-spam', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
+                                },
+                                body: JSON.stringify({ reason: 'Báo Spam từ popup cuộc gọi đến', blockReporterMinutes: 30 })
+                            });
+                            var spamResult = await spamRes.json();
+                            if (!spamRes.ok || spamResult.success !== true) throw new Error(spamResult.message || 'Không thể đánh dấu Spam.');
+                        } else {
+                            await rtcManager.rejectIncomingCall(pkt);
+                            var blockRes = await fetch('/api/calls/restrictions/' + encodeURIComponent(pkt.initiatorUserId), {
+                                method: 'PUT',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ isCallRestricted: true, blockMinutes: 30, reason: 'Chặn quấy rối từ popup cuộc gọi đến' })
+                            });
+                            var blockResult = await blockRes.json();
+                            if (!blockRes.ok || blockResult.success !== true) throw new Error(blockResult.message || 'Không thể khóa quyền gọi.');
+                        }
                         rtcManager.ringtone.stop();
                         callState.pendingIncomingPacket = null;
                         var modal = bootstrap.Modal.getInstance(incomingModalEl);
                         if (modal) modal.hide();
-                        showSmartStayWebToast('Đã đánh dấu sự cố Spam và tạm khóa quyền gọi 30 phút.');
+                        showSmartStayWebToast('Đã xử lý báo spam và tạm khóa quyền gọi 30 phút.');
                     } catch (error) {
                         showSmartStayWebToast(error.message || 'Không thể báo Spam lúc này.');
                     } finally {
@@ -1897,7 +1982,7 @@
                 }
             });
 
-            window.openSmartStayCallModal = function (targetRole, targetName, autoStartVideo, incidentId) {
+            window.openSmartStayCallModal = async function (targetRole, targetName, autoStartVideo, incidentId) {
                 callState.targetClientId = '';
                 pendingCallIncidentId = incidentId || null;
                 if (targetRole) callState.targetRole = targetRole;
@@ -1909,6 +1994,7 @@
                 refreshCallHistory();
                 var modal = bootstrap.Modal.getOrCreateInstance(callModalEl);
                 modal.show();
+                await loadCallIncidents();
                 if (autoStartVideo === true) {
                     beginCall(true);
                 } else if (autoStartVideo === false) {

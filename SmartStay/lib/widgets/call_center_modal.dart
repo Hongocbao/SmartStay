@@ -16,26 +16,47 @@ const _callTextPrimary = Color(0xFF0F172A);
 const _callTextSecondary = Color(0xFF64748B);
 
 /// Hiển thị hộp thoại Tổng Đài Gọi Thoại & Video Call trực tiếp giữa Người dùng, Ban Quản lý và Admin.
+/// Hỗ trợ cả cuộc gọi bảo trì sự cố (ưu tiên cư dân) và cuộc gọi tư vấn thuê phòng (khách mới).
 Future<void> showSmartStayCallModal(
   BuildContext context, {
   int? incidentId,
+  String callPurpose = 'Maintenance',
+  int? roomId,
+  String? roomCode,
   String? initialTargetRole,
   String? initialTargetName,
   bool initialVideo = true,
   Map<String, dynamic>? incomingCall,
 }) {
-  if (incidentId == null && incomingCall == null) {
+  final isRentalInquiry = callPurpose == 'RentalInquiry';
+  if (incidentId == null && incomingCall == null && !isRentalInquiry) {
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cuộc gọi cần gắn với sự cố'),
+        title: const Text('Chọn mục đích cuộc gọi'),
         content: const Text(
-          'Để kiểm tra phạm vi và chống gọi làm phiền, hãy tạo hoặc mở một sự cố trước, rồi bắt đầu cuộc gọi từ trang chi tiết sự cố.',
+          'Để bảo vệ nhân sự trực và phân tuyến đúng bộ phận:\n• Cư dân cần báo sửa chữa: hãy mở một sự cố đang mở rồi bấm Gọi.\n• Khách tìm phòng / tư vấn hợp đồng: chọn "Gọi tư vấn thuê phòng".',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Đã hiểu'),
+            child: const Text('Đóng'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              showSmartStayCallModal(
+                context,
+                callPurpose: 'RentalInquiry',
+                roomId: roomId,
+                roomCode: roomCode,
+                initialTargetRole: 'QuanLy',
+                initialTargetName: 'Ban Quản Lý (Tư vấn thuê phòng)',
+                initialVideo: initialVideo,
+              );
+            },
+            icon: const Icon(Icons.support_agent_rounded, size: 18),
+            label: const Text('Gọi tư vấn thuê phòng'),
           ),
         ],
       ),
@@ -50,6 +71,9 @@ Future<void> showSmartStayCallModal(
       initialTargetName: initialTargetName,
       initialVideo: initialVideo,
       incidentId: incidentId,
+      callPurpose: isRentalInquiry ? 'RentalInquiry' : 'Maintenance',
+      roomId: roomId,
+      roomCode: roomCode,
       incomingCall: incomingCall,
     ),
   );
@@ -98,6 +122,9 @@ const List<_CallTargetPreset> _callPresets = [
 
 class _SmartStayCallDialog extends StatefulWidget {
   final int? incidentId;
+  final String callPurpose;
+  final int? roomId;
+  final String? roomCode;
   final String? initialTargetRole;
   final String? initialTargetName;
   final bool initialVideo;
@@ -105,6 +132,9 @@ class _SmartStayCallDialog extends StatefulWidget {
 
   const _SmartStayCallDialog({
     this.incidentId,
+    this.callPurpose = 'Maintenance',
+    this.roomId,
+    this.roomCode,
     this.initialTargetRole,
     this.initialTargetName,
     required this.initialVideo,
@@ -171,6 +201,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final call = widget.incomingCall!;
+        final isInquiry =
+            (call['callPurpose'] ?? '').toString().toLowerCase() ==
+            'rentalinquiry';
+        final roomStr = (call['roomCode'] ?? '').toString();
         setState(() {
           _activeCallId = (call['sessionId'] ?? '').toString();
           _targetRole = (call['targetRole'] ?? 'QuanLy').toString();
@@ -179,8 +213,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
           _isVideo =
               (call['callMode'] ?? 'Video').toString().toLowerCase() != 'audio';
           _camOn = _isVideo;
-          _statusNote =
-              'Cuộc gọi sự cố ${call['ticketCode'] ?? ''} đến từ ${_targetController.text}';
+          _statusNote = isInquiry
+              ? 'Tư vấn thuê phòng${roomStr.isNotEmpty ? ' ($roomStr)' : ''} từ ${_targetController.text}'
+              : 'ƯU TIÊN CƯ DÂN · Sự cố ${call['ticketCode'] ?? ''}${roomStr.isNotEmpty ? ' ($roomStr)' : ''} từ ${_targetController.text}';
         });
       });
     }
@@ -198,7 +233,6 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     _rtc.removeListener(_onRtcChanged);
     _callTimer?.cancel();
     _autoConnectTimer?.cancel();
-    _securePollTimer?.cancel();
     _securePollTimer?.cancel();
     if (_inCall || _ringingOutgoing) {
       rtcHangup();
@@ -305,6 +339,36 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     if (sessionId.isNotEmpty) await _api.rejectIncidentCall(sessionId);
     _incomingPending = false;
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _blockIncomingCaller() async {
+    final call = widget.incomingCall;
+    final callerId = (call?['initiatorUserId'] as num?)?.toInt();
+    final sessionId = (call?['sessionId'] ?? '').toString();
+    if (callerId == null || callerId <= 0 || _savingLog) return;
+    setState(() => _savingLog = true);
+    if (sessionId.isNotEmpty) {
+      await _api.rejectIncidentCall(sessionId);
+    }
+    final res = await _api.manageCallRestriction(
+      userId: callerId,
+      restricted: true,
+      blockMinutes: 30,
+      reason: 'Chặn quấy rối / spam từ popup cuộc gọi đến',
+    );
+    _incomingPending = false;
+    if (!mounted) return;
+    setState(() => _savingLog = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res?['success'] == true
+              ? 'Đã từ chối và tạm khóa quyền gọi của tài khoản 30 phút.'
+              : (_api.lastErrorMessage ?? 'Không thể khóa quyền gọi lúc này.'),
+        ),
+      ),
+    );
+    Navigator.of(context).pop();
   }
 
   void _startElapsedTimer() {
@@ -480,21 +544,30 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
 
   Future<void> _startCall({required bool video}) async {
     if (_savingLog || _activeCallId.isNotEmpty) return;
-    if (widget.incidentId == null) {
+    final isRentalInquiry = widget.callPurpose == 'RentalInquiry';
+    if (!isRentalInquiry && widget.incidentId == null) {
       setState(
         () => _statusNote =
-            'Cuộc gọi phải gắn với một sự cố. Mở cuộc gọi từ trang chi tiết sự cố.',
+            'Cuộc gọi bảo trì phải gắn với một sự cố. Mở cuộc gọi từ trang chi tiết sự cố.',
       );
       return;
     }
     setState(() {
       _savingLog = true;
-      _statusNote = 'Đang kiểm tra quyền và khởi tạo phiên gọi...';
+      _statusNote = isRentalInquiry
+          ? 'Đang kết nối bộ phận Tư vấn thuê phòng...'
+          : 'Đang kiểm tra quyền và khởi tạo phiên gọi ưu tiên...';
     });
+    final effectiveTargetRole = isRentalInquiry && _targetRole != 'Admin'
+        ? 'QuanLy'
+        : _targetRole;
     final response = await _api.initiateIncidentCall(
-      incidentId: widget.incidentId!,
-      targetRole: _targetRole,
+      incidentId: isRentalInquiry ? null : widget.incidentId,
+      callPurpose: isRentalInquiry ? 'RentalInquiry' : 'Maintenance',
+      roomId: widget.roomId,
+      targetRole: effectiveTargetRole,
       callMode: video ? 'Video' : 'Audio',
+      note: _noteController.text.trim(),
     );
     final session = response?['data'];
     final sessionId = session is Map
@@ -539,8 +612,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
       _camOn = video;
       _micOn = true;
       _elapsedSeconds = 0;
-      _statusNote =
-          'Đang đổ chuông tới $_targetRole cho sự cố #${widget.incidentId}. Chờ người trực nhận cuộc gọi.';
+      _statusNote = isRentalInquiry
+          ? 'Đang đổ chuông tới Ban Quản Lý (Tư vấn thuê phòng${widget.roomCode != null ? ' ${widget.roomCode}' : ''}).'
+          : 'Đang đổ chuông tới $effectiveTargetRole cho sự cố #${widget.incidentId}. Chờ người trực nhận cuộc gọi.';
     });
     await rtcPrepareLocalMedia(video, '$myName ($myRole)');
     if (mounted) _startSecurePolling();
@@ -740,7 +814,17 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: _callPresets.map((preset) {
+                      children:
+                          (widget.callPurpose == 'RentalInquiry'
+                                  ? _callPresets
+                                        .where(
+                                          (p) =>
+                                              p.role == 'QuanLy' ||
+                                              p.role == 'Admin',
+                                        )
+                                        .toList()
+                                  : _callPresets)
+                              .map((preset) {
                         final selected =
                             _targetRole == preset.role &&
                             _targetController.text == preset.fullName;
@@ -1215,6 +1299,10 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   }
 
   Widget _buildCallControls() {
+    final auth = context.watch<AuthProvider>();
+    final myRole = auth.user?.effectiveBackendRole ?? 'CuDan';
+    final canBlockCaller = myRole == 'Admin' || myRole == 'QuanLy';
+    final isRentalInquiry = widget.callPurpose == 'RentalInquiry';
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -1248,7 +1336,23 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
             icon: const Icon(Icons.call_end_rounded, size: 18),
             label: const Text('Từ chối'),
           ),
-        ] else if (!_inCall && widget.incidentId == null) ...[
+          if (canBlockCaller)
+            OutlinedButton.icon(
+              onPressed: _savingLog ? null : _blockIncomingCaller,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.orange.shade900,
+                side: BorderSide(color: Colors.orange.shade700),
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              icon: const Icon(Icons.block_rounded, size: 18),
+              label: const Text('Chặn 30p'),
+            ),
+        ] else if (!_inCall &&
+            widget.incidentId == null &&
+            !isRentalInquiry) ...[
           const Padding(
             padding: EdgeInsets.all(8),
             child: Text(

@@ -203,6 +203,26 @@ public class SyncApiController : ControllerBase
                 })
                 .ToListAsync();
 
+            var ticketIds = dbSuCos.Select(x => x.MaPhieuSuCo).ToList();
+            if (ticketIds.Count > 0)
+            {
+                var ticketMedia = await _db.HinhAnhSuCos
+                    .AsNoTracking()
+                    .Where(m => ticketIds.Contains(m.MaPhieuSuCo))
+                    .OrderByDescending(m => m.ThoiDiemTaiLen)
+                    .Select(m => new { m.MaPhieuSuCo, m.DuongDanTep, m.LoaiTep })
+                    .ToListAsync();
+                var mediaLookup = ticketMedia.GroupBy(m => m.MaPhieuSuCo).ToDictionary(g => g.Key, g => g.ToList());
+                foreach (var s in dbSuCos)
+                {
+                    if (mediaLookup.TryGetValue(s.MaPhieuSuCo, out var files))
+                    {
+                        s.HinhAnhUrl = files.FirstOrDefault(f => string.Equals(f.LoaiTep, "Image", StringComparison.OrdinalIgnoreCase))?.DuongDanTep;
+                        s.VideoUrl = NormalizePlayableVideoUrl(files.FirstOrDefault(f => string.Equals(f.LoaiTep, "Video", StringComparison.OrdinalIgnoreCase))?.DuongDanTep);
+                    }
+                }
+            }
+
             foreach (var s in dbSuCos)
             {
                 if (_liveTickets.TryGetValue(s.SoPhieuSuCo, out var overrideTicket))
@@ -675,6 +695,7 @@ public class SyncApiController : ControllerBase
         try
         {
             var existing = await _db.PhieuSuCos.FirstOrDefaultAsync(p => p.SoPhieuSuCo == item.SoPhieuSuCo);
+            PhieuSuCo? persistedTicket = existing;
             if (existing != null)
             {
                 if (!string.IsNullOrWhiteSpace(req.TrangThai)) existing.TrangThai = req.TrangThai.Trim();
@@ -691,7 +712,7 @@ public class SyncApiController : ControllerBase
                 var danhMuc = await _db.DanhMucSuCos.FirstOrDefaultAsync();
                 if (room != null && cuDan != null && danhMuc != null)
                 {
-                    _db.PhieuSuCos.Add(new PhieuSuCo
+                    persistedTicket = new PhieuSuCo
                     {
                         SoPhieuSuCo = item.SoPhieuSuCo,
                         MaPhong = room.MaPhong,
@@ -702,8 +723,53 @@ public class SyncApiController : ControllerBase
                         UuTien = item.UuTien,
                         TrangThai = item.TrangThai,
                         ThoiDiemTao = DateTime.UtcNow
-                    });
+                    };
+                    _db.PhieuSuCos.Add(persistedTicket);
                     await _db.SaveChangesAsync();
+                }
+            }
+
+            if (persistedTicket != null)
+            {
+                item.MaPhieuSuCo = persistedTicket.MaPhieuSuCo;
+                int? uploaderId = int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) && uid > 0
+                    ? uid
+                    : null;
+                var imgUrl = req.HinhAnhUrl?.Trim();
+                if (!string.IsNullOrWhiteSpace(imgUrl) && imgUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && imgUrl.Length <= 500)
+                {
+                    var imgExists = await _db.HinhAnhSuCos.AnyAsync(h => h.MaPhieuSuCo == persistedTicket.MaPhieuSuCo && h.DuongDanTep == imgUrl);
+                    if (!imgExists)
+                    {
+                        _db.HinhAnhSuCos.Add(new HinhAnhSuCo
+                        {
+                            MaPhieuSuCo = persistedTicket.MaPhieuSuCo,
+                            DuongDanTep = imgUrl,
+                            LoaiTep = "Image",
+                            LoaiHinhAnh = "TruocSuaChua",
+                            NguoiTaiLen = uploaderId ?? 1,
+                            ThoiDiemTaiLen = DateTime.UtcNow
+                        });
+                        await _db.SaveChangesAsync();
+                    }
+                }
+                var vidUrl = NormalizePlayableVideoUrl(req.VideoUrl);
+                if (!string.IsNullOrWhiteSpace(vidUrl) && vidUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && vidUrl.Length <= 500)
+                {
+                    var vidExists = await _db.HinhAnhSuCos.AnyAsync(h => h.MaPhieuSuCo == persistedTicket.MaPhieuSuCo && h.DuongDanTep == vidUrl);
+                    if (!vidExists)
+                    {
+                        _db.HinhAnhSuCos.Add(new HinhAnhSuCo
+                        {
+                            MaPhieuSuCo = persistedTicket.MaPhieuSuCo,
+                            DuongDanTep = vidUrl,
+                            LoaiTep = "Video",
+                            LoaiHinhAnh = "TruocSuaChua",
+                            NguoiTaiLen = uploaderId ?? 1,
+                            ThoiDiemTaiLen = DateTime.UtcNow
+                        });
+                        await _db.SaveChangesAsync();
+                    }
                 }
             }
         }

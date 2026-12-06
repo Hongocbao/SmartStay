@@ -228,7 +228,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Additive compatibility migration for profile avatar persistence.
+// Additive compatibility migration for profile avatar persistence & call routing columns.
 try
 {
     using var migrationScope = app.Services.CreateScope();
@@ -237,13 +237,25 @@ try
     await connection.OpenAsync();
     await using var command = connection.CreateCommand();
     command.CommandText = profileDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true
-        ? "ALTER TABLE IF EXISTS \"NguoiDung\" ADD COLUMN IF NOT EXISTS \"AvatarUrl\" VARCHAR(500);"
-        : "IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;";
+        ? @"ALTER TABLE IF EXISTS ""NguoiDung"" ADD COLUMN IF NOT EXISTS ""AvatarUrl"" VARCHAR(500);
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'PhienGoiSuCo') THEN
+                    ALTER TABLE ""PhienGoiSuCo"" ALTER COLUMN ""MaPhieuSuCo"" DROP NOT NULL;
+                    ALTER TABLE ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""LoaiYeuCau"" VARCHAR(32) NOT NULL DEFAULT 'Maintenance';
+                    ALTER TABLE ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MucDoUuTienGoi"" VARCHAR(32) NOT NULL DEFAULT 'PriorityResident';
+                END IF;
+            END $$;"
+        : @"IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;
+            IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL
+            BEGIN
+                IF COL_LENGTH('dbo.PhienGoiSuCo', 'LoaiYeuCau') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD LoaiYeuCau NVARCHAR(32) NOT NULL DEFAULT 'Maintenance';
+                IF COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';
+            END";
     await command.ExecuteNonQueryAsync();
 }
 catch (Exception ex)
 {
-    app.Logger.LogWarning(ex, "Could not apply additive profile avatar column migration.");
+    app.Logger.LogWarning(ex, "Could not apply additive startup column migrations.");
 }
 
 // Đồng bộ Schema PostgreSQL (Supabase) & RLS chạy ngầm không chặn cổng Health Check (/api/health) của Render

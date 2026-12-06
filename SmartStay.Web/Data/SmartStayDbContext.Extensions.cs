@@ -303,6 +303,8 @@ public partial class SmartStayDbContext
             entity.Property(e => e.MaPhienGoi).HasMaxLength(64);
             entity.Property(e => e.VaiTroMucTieu).HasMaxLength(32);
             entity.Property(e => e.LoaiCuocGoi).HasMaxLength(20);
+            entity.Property(e => e.LoaiYeuCau).HasMaxLength(32);
+            entity.Property(e => e.MucDoUuTienGoi).HasMaxLength(32);
             entity.Property(e => e.ChannelToken).HasMaxLength(128);
             entity.Property(e => e.ChannelGroupHash).HasMaxLength(64);
             entity.Property(e => e.TrangThai).HasMaxLength(32);
@@ -312,6 +314,7 @@ public partial class SmartStayDbContext
             entity.HasOne(d => d.MaPhieuSuCoNavigation)
                 .WithMany()
                 .HasForeignKey(d => d.MaPhieuSuCo)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade)
                 .HasConstraintName("FK_PhienGoiSuCo_PhieuSuCo");
 

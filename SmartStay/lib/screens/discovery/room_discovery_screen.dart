@@ -8,6 +8,7 @@ import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_ui.dart';
 import '../../widgets/smartstay_video_player_dialog.dart';
+import '../../widgets/call_center_modal.dart';
 
 /// Màn hình "Khám Phá, Xem Video Tour & Đăng Ký Thuê Phòng Trực Tuyến"
 /// Thiết kế hoàn toàn theo SmartStay Design System (Indigo / Slate, hỗ trợ Light & Dark Mode).
@@ -605,6 +606,29 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                 label: Text(
                   'Phiếu đăng ký của tôi ($myRegCount)',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => showSmartStayCallModal(
+                  context,
+                  callPurpose: 'RentalInquiry',
+                  initialTargetRole: 'QuanLy',
+                  initialTargetName: 'Ban Quản Lý (Tư vấn thuê phòng)',
+                  initialVideo: true,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 44),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.support_agent_rounded, size: 18),
+                label: const Text(
+                  'Gọi tư vấn thuê phòng',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
                 ),
               ),
               OutlinedButton.icon(

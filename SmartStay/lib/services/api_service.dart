@@ -579,13 +579,21 @@ class ApiService {
   });
 
   Future<Map<String, dynamic>?> initiateIncidentCall({
-    required int incidentId,
+    int? incidentId,
+    String callPurpose = 'Maintenance',
+    int? roomId,
+    int? buildingId,
     required String targetRole,
     required String callMode,
+    String? note,
   }) => _post('/calls/initiate', {
-    'incidentId': incidentId,
+    if (incidentId != null && incidentId > 0) 'incidentId': incidentId,
+    'callPurpose': callPurpose,
+    if (roomId != null && roomId > 0) 'roomId': roomId,
+    if (buildingId != null && buildingId > 0) 'buildingId': buildingId,
     'targetRole': targetRole,
     'callMode': callMode,
+    if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
   });
 
   Future<Map<String, dynamic>?> acceptIncidentCall(String sessionId) =>

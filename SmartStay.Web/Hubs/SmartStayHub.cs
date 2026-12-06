@@ -238,8 +238,6 @@ public static class CallSignalingEngine
 [Authorize]
 public class SmartStayHub : Hub
 {
-    private const int MaxSecureSignalPayloadBytes = 24 * 1024;
-
     private readonly IIncidentCallSecurityService _securityService;
 
     public SmartStayHub(IIncidentCallSecurityService securityService)
@@ -325,6 +323,7 @@ public class SmartStayHub : Hub
 
     /// <summary>
     /// Gửi tín hiệu WebRTC (offer/answer/ice) trong kênh bảo mật đã cấp token, không lộ room công khai.
+    /// Lưu xuống DB và đồng bộ SignalR cùng lúc để Web Admin và Flutter trao đổi liền mạch.
     /// </summary>
     public async Task SendSecureCallSignal(SecureHubSignalDto req)
     {
@@ -332,45 +331,17 @@ public class SmartStayHub : Hub
         if (user == null)
             throw new HubException("Phiên đăng nhập không hợp lệ.");
 
-        var signalType = (req.SignalType ?? string.Empty).Trim().ToLowerInvariant();
-        if (signalType is not ("webrtc_offer" or "webrtc_answer" or "webrtc_ice"))
-            throw new HubException("Loại tín hiệu cuộc gọi không hợp lệ.");
-        if (JsonSerializer.SerializeToUtf8Bytes(req.Payload).Length > MaxSecureSignalPayloadBytes)
-            throw new HubException("Tín hiệu cuộc gọi vượt quá giới hạn kích thước.");
-        var allowed = await _securityService.ValidateHubSessionAccessAsync(user.UserId, req.SessionId, req.ChannelToken);
-        if (!allowed)
-        {
-            await _securityService.RecordAuditAsync(
-                user.UserId,
-                IncidentCallAuditActions.CallSignalRejected,
-                "PhienGoiSuCo",
-                req.SessionId,
-                null,
-                new { reason = "SendSecureCallSignalDenied", req.SignalType },
-                Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
-            throw new HubException("Không được phép gửi tín hiệu trên phiên gọi này.");
-        }
+        var result = await _securityService.RelaySecureCallSignalAsync(
+            user,
+            req.SessionId,
+            req.ChannelToken,
+            req.SignalType,
+            req.Payload,
+            excludeConnectionId: Context.ConnectionId,
+            ipAddress: Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
 
-        if (!await _securityService.TryAcquireSignalPermitAsync(user.UserId))
-        {
-            await _securityService.RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallSignalRejected,
-                "PhienGoiSuCo", req.SessionId, null,
-                new { reason = "SignalRateLimited", signalType },
-                Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
-            throw new HubException("Bạn đang gửi tín hiệu quá nhanh. Vui lòng thử lại sau.");
-        }
-
-        var groupName = $"call_ch_{ComputeGroupHash(req.SessionId, req.ChannelToken)}";
-        await Clients.OthersInGroup(groupName).SendAsync("ReceiveSecureCallSignal", new
-        {
-            sessionId = req.SessionId,
-            signalType,
-            fromUserId = user.UserId,
-            fromName = user.FullName,
-            fromRole = user.Role,
-            payload = req.Payload,
-            sentAtUtc = DateTime.UtcNow
-        });
+        if (!result.Success)
+            throw new HubException(result.Message);
     }
 
     public async Task RegisterCallClient(string clientId, string role, string displayName, string? roomCode = null)

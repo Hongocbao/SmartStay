@@ -58,14 +58,24 @@ public class UpdateIncidentStatusRequestDto
 
 public class InitiateCallRequestDto
 {
-    [Range(1, int.MaxValue, ErrorMessage = "IncidentId không hợp lệ.")]
-    public int IncidentId { get; set; }
+    /// <summary>Bắt buộc khi CallPurpose = Maintenance; để trống khi CallPurpose = RentalInquiry.</summary>
+    public int? IncidentId { get; set; }
+
+    /// <summary>Maintenance | RentalInquiry</summary>
+    [StringLength(32)]
+    public string CallPurpose { get; set; } = "Maintenance";
+
+    /// <summary>Mã phòng quan tâm (tùy chọn cho cuộc gọi tư vấn thuê phòng).</summary>
+    public int? RoomId { get; set; }
+
+    /// <summary>Mã tòa nhà quan tâm (tùy chọn cho cuộc gọi tư vấn thuê phòng).</summary>
+    public int? BuildingId { get; set; }
 
     /// <summary>Audio | Video</summary>
     [StringLength(20)]
     public string CallMode { get; set; } = "Video";
 
-    /// <summary>QuanLy | KyThuat | Admin</summary>
+    /// <summary>QuanLy | KyThuat | Admin | CuDan</summary>
     [StringLength(32)]
     public string TargetRole { get; set; } = "QuanLy";
 
@@ -159,8 +169,10 @@ public class IncidentMediaDto
 public class CallSessionDto
 {
     public string SessionId { get; set; } = string.Empty;
-    public int IncidentId { get; set; }
+    public int? IncidentId { get; set; }
     public string TicketCode { get; set; } = string.Empty;
+    public string CallPurpose { get; set; } = "Maintenance";
+    public string CallPriority { get; set; } = "PriorityResident";
     public int BuildingId { get; set; }
     public int RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;

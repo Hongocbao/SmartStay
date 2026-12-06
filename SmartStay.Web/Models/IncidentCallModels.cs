@@ -59,6 +59,28 @@ public static class IncidentStatus
         => normalized == Open || normalized == InProgress;
 }
 
+public static class CallPurpose
+{
+    public const string Maintenance = "Maintenance";
+    public const string RentalInquiry = "RentalInquiry";
+
+    public static string Normalize(string? raw, int? incidentId)
+    {
+        var v = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (v is "rentalinquiry" or "rental" or "inquiry" or "tu_van" or "tuvan" or "prospect")
+            return RentalInquiry;
+        if (v is "maintenance" or "incident" or "suco" or "su_co")
+            return Maintenance;
+        return incidentId.HasValue && incidentId.Value > 0 ? Maintenance : RentalInquiry;
+    }
+}
+
+public static class CallPriority
+{
+    public const string PriorityResident = "PriorityResident";
+    public const string StandardInquiry = "StandardInquiry";
+}
+
 public static class CallSessionStatus
 {
     public const string Ringing = "Ringing";
@@ -121,18 +143,21 @@ public class HoSoSuCoBaoMat
 }
 
 /// <summary>
-/// Phiên kết nối gọi thoại / video gắn với một sự cố cụ thể, được server cấp Session ID và Channel Token bí mật.
+/// Phiên kết nối gọi thoại / video gắn với một sự cố bảo trì hoặc yêu cầu tư vấn thuê phòng,
+/// được server cấp Session ID và Channel Token bí mật.
 /// </summary>
 public class PhienGoiSuCo
 {
     public string MaPhienGoi { get; set; } = string.Empty;
-    public int MaPhieuSuCo { get; set; }
+    public int? MaPhieuSuCo { get; set; }
     public int MaToaNha { get; set; }
     public int MaPhong { get; set; }
     public int MaNguoiKhoiTao { get; set; }
     public int? MaNguoiTiepNhan { get; set; }
     public string VaiTroMucTieu { get; set; } = "QuanLy";
     public string LoaiCuocGoi { get; set; } = "Video";
+    public string LoaiYeuCau { get; set; } = CallPurpose.Maintenance;
+    public string MucDoUuTienGoi { get; set; } = CallPriority.PriorityResident;
     public string ChannelToken { get; set; } = string.Empty;
     public string ChannelGroupHash { get; set; } = string.Empty;
     public string TrangThai { get; set; } = CallSessionStatus.Ringing;
@@ -143,7 +168,7 @@ public class PhienGoiSuCo
     public string? LyDoKetThuc { get; set; }
     public string? DiaChiIpKhoiTao { get; set; }
 
-    public virtual PhieuSuCo MaPhieuSuCoNavigation { get; set; } = null!;
+    public virtual PhieuSuCo? MaPhieuSuCoNavigation { get; set; }
     public virtual ToaNha MaToaNhaNavigation { get; set; } = null!;
     public virtual Phong MaPhongNavigation { get; set; } = null!;
     public virtual NguoiDung MaNguoiKhoiTaoNavigation { get; set; } = null!;

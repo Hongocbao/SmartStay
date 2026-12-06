@@ -104,11 +104,18 @@ class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
     try {
       final role = user.effectiveBackendRole;
       final calls = await ApiService().getActiveIncidentCalls();
+      final activeIds = calls
+          .map((c) => (c['sessionId'] ?? '').toString())
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      _shownSessions.removeWhere((id) => !activeIds.contains(id));
       final incoming = calls.where(
         (call) =>
             call['status'] == 'Ringing' &&
             (call['initiatorUserId'] as num?)?.toInt() != user.userId &&
-            (call['targetRole'] == role || role == 'Admin'),
+            (call['targetRole'] == role ||
+                role == 'Admin' ||
+                (role == 'QuanLy' && call['targetRole'] == 'KyThuat')),
       );
       if (!mounted || incoming.isEmpty) return;
       final call = incoming.first;

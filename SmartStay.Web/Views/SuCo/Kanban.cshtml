@@ -209,7 +209,10 @@
             <div class="modal-body" id="incidentDetailBody">
                 <div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="incidentMarkSpamBtn" disabled>
+                    <i class="bi bi-shield-exclamation me-1"></i> Đánh dấu Spam &amp; Khóa gọi 30p
+                </button>
                 <button type="button" class="btn btn-primary" id="incidentCallResidentBtn" disabled>
                     <i class="bi bi-camera-video me-1"></i> Gọi cư dân về sự cố này
                 </button>
@@ -500,7 +503,7 @@
                 </div>
                 <h6 class="fw-bold fs-7 text-slate-900 mb-1">${safeTitle}</h6>
                 <p class="text-muted fs-8 mb-2">${safeDesc}</p>
-                ${incidentId ? `<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-secondary rounded-pill btn-incident-detail" data-incident-id="${incidentId}"><i class="bi bi-paperclip me-1"></i>${mediaCount ? `${mediaCount} tệp đính kèm` : 'Xem chi tiết'}</button></div>` : ''}
+                ${incidentId ? `<div class="d-flex flex-wrap gap-1 mb-2"><button type="button" class="btn btn-sm btn-outline-secondary rounded-pill btn-incident-detail" data-incident-id="${incidentId}"><i class="bi bi-paperclip me-1"></i>${mediaCount ? `${mediaCount} tệp đính kèm` : 'Xem chi tiết & Trao đổi'}</button>${statusKey !== 'completed' ? `<button type="button" class="btn btn-sm btn-outline-primary rounded-pill btn-incident-call" data-incident-id="${incidentId}" data-room="${safeRoom}" data-code="${safeCode}"><i class="bi bi-camera-video me-1"></i>Gọi cư dân</button>` : ''}</div>` : ''}
                 ${middleHtml}
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                     <span class="badge bg-primary-subtle text-primary fs-8">${safeRoom}</span>
@@ -578,6 +581,14 @@
 
         cardEl.querySelectorAll('.btn-incident-detail').forEach(btn => {
             btn.addEventListener('click', () => openIncidentDetail(Number(btn.dataset.incidentId)));
+        });
+
+        cardEl.querySelectorAll('.btn-incident-call').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const incId = Number(btn.dataset.incidentId);
+                const label = `Cư dân ${btn.dataset.room || ''} · ${btn.dataset.code || ''}`;
+                window.openSmartStayCallModal?.('CuDan', label, null, incId);
+            });
         });
 
         const ktvSelect = cardEl.querySelector('.kanban-ktv-select');
@@ -834,30 +845,105 @@
         }
     }
 
+    function renderIncidentCommentsHtml(comments) {
+        if (!Array.isArray(comments) || comments.length === 0) {
+            return '<div class="text-muted small py-2">Chưa có tin nhắn trao đổi nào cho sự cố này.</div>';
+        }
+        return comments.map(c => {
+            const isResident = !!c.isFromResident;
+            const isInternal = !!c.isInternal;
+            const ts = c.createdAt ? new Date(c.createdAt).toLocaleString('vi-VN') : '';
+            const alignClass = isResident ? 'align-items-start' : 'align-items-end';
+            const bubbleClass = isInternal
+                ? 'bg-warning-subtle text-dark border border-warning-subtle'
+                : (isResident ? 'bg-light text-dark border' : 'bg-primary text-white');
+            const badge = isInternal
+                ? '<span class="badge bg-warning text-dark ms-1">Nội bộ</span>'
+                : (isResident ? '<span class="badge bg-secondary-subtle text-secondary ms-1">Cư dân</span>' : '<span class="badge bg-white text-primary ms-1">Quản lý/KTV</span>');
+            return `<div class="d-flex flex-column ${alignClass} mb-2">
+                <div class="rounded-3 px-3 py-2 ${bubbleClass}" style="max-width:85%;">
+                    <div class="small fw-semibold mb-1">${escapeHtml(c.authorName || 'Người dùng')} ${badge}</div>
+                    <div class="small" style="white-space:pre-wrap;">${escapeHtml(c.content || '')}</div>
+                    <div class="mt-1 ${isResident || isInternal ? 'text-muted' : 'text-white-50'}" style="font-size:10.5px;">${escapeHtml(ts)}</div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    async function loadIncidentCommentsIntoModal(incidentId) {
+        const listEl = document.getElementById('incidentCommentsList');
+        if (!listEl) return;
+        try {
+            const res = await fetch(`/api/incidents/${incidentId}/comments`, { credentials: 'same-origin' });
+            const payload = await res.json();
+            if (!res.ok || !payload.success) {
+                listEl.innerHTML = `<div class="text-danger small">${escapeHtml(payload.message || 'Không tải được lịch sử trao đổi.')}</div>`;
+                return;
+            }
+            listEl.innerHTML = renderIncidentCommentsHtml(payload.data || []);
+            listEl.scrollTop = listEl.scrollHeight;
+        } catch (_) {
+            listEl.innerHTML = '<div class="text-danger small">Không thể kết nối tải tin nhắn trao đổi.</div>';
+        }
+    }
+
     async function openIncidentDetail(incidentId) {
         const modalEl = document.getElementById('modalChiTietSuCo');
         const body = document.getElementById('incidentDetailBody');
         document.getElementById('incidentDetailTitle').innerText = 'Chi tiết sự cố';
         document.getElementById('incidentDetailMeta').innerText = '';
         const callResidentBtn = document.getElementById('incidentCallResidentBtn');
+        const markSpamBtn = document.getElementById('incidentMarkSpamBtn');
         callResidentBtn.disabled = true;
         callResidentBtn.onclick = null;
+        if (markSpamBtn) {
+            markSpamBtn.disabled = true;
+            markSpamBtn.onclick = null;
+        }
         body.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Đang tải...</div>';
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
         try {
-            const response = await fetch(`/api/incidents/${incidentId}`);
+            const response = await fetch(`/api/incidents/${incidentId}`, { credentials: 'same-origin' });
             const payload = await response.json();
             if (!response.ok || !payload.success || !payload.data) throw new Error(payload.message || 'Không tải được chi tiết sự cố.');
             const data = payload.data;
             const incident = data.incident || {};
+            const resolvedId = Number(incident.incidentId || incidentId);
+            const isOpen = ['Open', 'InProgress'].includes(String(incident.status || ''));
             document.getElementById('incidentDetailTitle').innerText = `${incident.ticketCode || 'Sự cố'} — ${incident.title || ''}`;
             document.getElementById('incidentDetailMeta').innerText = `${incident.buildingName || ''} • ${incident.roomCode || ''} • ${incident.reporterName || ''} • ${incident.createdAtUtc ? new Date(incident.createdAtUtc).toLocaleString('vi-VN') : ''}`;
-            callResidentBtn.disabled = !['Open', 'InProgress'].includes(String(incident.status || ''));
+            callResidentBtn.disabled = !isOpen;
             callResidentBtn.onclick = () => {
                 const name = `Cư dân ${incident.roomCode || ''} · ${incident.ticketCode || ''}`;
-                window.openSmartStayCallModal?.('CuDan', name, null, Number(incident.incidentId || incidentId));
+                window.openSmartStayCallModal?.('CuDan', name, null, resolvedId);
             };
+            if (markSpamBtn) {
+                markSpamBtn.disabled = !isOpen;
+                markSpamBtn.onclick = async () => {
+                    if (!window.confirm('Đánh dấu phiếu sự cố này là Spam/Báo giả và khóa quyền gọi của cư dân 30 phút?')) return;
+                    markSpamBtn.disabled = true;
+                    try {
+                        const spamRes = await fetch(`/api/incidents/${resolvedId}/mark-spam`, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'RequestVerificationToken': document.querySelector('#ssGlobalAntiForgery input[name="__RequestVerificationToken"]')?.value || ''
+                            },
+                            body: JSON.stringify({ reason: 'Đánh dấu Spam từ Kanban chi tiết sự cố', blockReporterMinutes: 30 })
+                        });
+                        const spamJson = await spamRes.json();
+                        if (!spamRes.ok || !spamJson.success) throw new Error(spamJson.message || 'Không thể đánh dấu Spam.');
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
+                        showKanbanAlert(`Đã đánh dấu ${incident.ticketCode || 'sự cố'} là Spam và tạm khóa quyền gọi 30 phút.`);
+                        await refreshKanbanFromApi(false);
+                    } catch (err) {
+                        showKanbanAlert(err.message || 'Không thể xử lý báo Spam.');
+                        markSpamBtn.disabled = false;
+                    }
+                };
+            }
             const media = Array.isArray(data.mediaItems) ? data.mediaItems : Array.isArray(incident.mediaItems) ? incident.mediaItems : [];
             const mediaHtml = media.map(item => {
                 const url = safeMediaUrl(item.url);
@@ -868,7 +954,58 @@
                 if (type.includes('image')) return `<div class="col-6 col-md-4"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(url)}" alt="${label}" class="img-fluid rounded border" loading="lazy"></a><div class="small text-muted mt-1">${label}</div></div>`;
                 return `<div class="col-12"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a></div>`;
             }).join('');
-            body.innerHTML = `<div class="mb-3"><div class="fw-semibold">${escapeHtml(incident.categoryName || 'Sự cố')} • ${escapeHtml(incident.severity || '')}</div><p class="mb-0 mt-2" style="white-space:pre-wrap">${escapeHtml(incident.description || 'Không có mô tả.')}</p></div><div class="row g-3">${mediaHtml || '<div class="col-12 text-muted">Không có ảnh hoặc video đính kèm.</div>'}</div>`;
+            body.innerHTML = `
+                <div class="mb-3">
+                    <div class="fw-semibold">${escapeHtml(incident.categoryName || 'Sự cố')} • ${escapeHtml(incident.severity || '')}</div>
+                    <p class="mb-0 mt-2" style="white-space:pre-wrap">${escapeHtml(incident.description || 'Không có mô tả.')}</p>
+                </div>
+                <div class="row g-3 mb-4">${mediaHtml || '<div class="col-12 text-muted small">Không có ảnh hoặc video đính kèm.</div>'}</div>
+                <div class="border-top pt-3">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-chat-dots text-primary me-1"></i>Trao đổi sự cố (Lưu bền vững)</h6>
+                    <div id="incidentCommentsList" class="p-2 rounded-3 bg-white border mb-2" style="max-height:240px; overflow-y:auto;">
+                        <div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Đang tải lịch sử trao đổi...</div>
+                    </div>
+                    <form id="incidentCommentForm" class="d-flex flex-column gap-2">
+                        <div class="input-group">
+                            <input type="text" id="incidentCommentInput" class="form-control form-control-sm" maxlength="1000" placeholder="Nhập phản hồi cho cư dân hoặc ghi chú xử lý..." required />
+                            <button type="submit" id="incidentCommentSubmit" class="btn btn-sm btn-primary px-3"><i class="bi bi-send-fill me-1"></i>Gửi</button>
+                        </div>
+                        <div class="form-check form-check-inline small">
+                            <input class="form-check-input" type="checkbox" id="incidentCommentInternal">
+                            <label class="form-check-label text-muted" for="incidentCommentInternal">Ghi chú nội bộ (chỉ nhân sự thấy)</label>
+                        </div>
+                    </form>
+                </div>
+            `;
+            await loadIncidentCommentsIntoModal(resolvedId);
+            const form = document.getElementById('incidentCommentForm');
+            if (form) {
+                form.addEventListener('submit', async (ev) => {
+                    ev.preventDefault();
+                    const inp = document.getElementById('incidentCommentInput');
+                    const btn = document.getElementById('incidentCommentSubmit');
+                    const internalChk = document.getElementById('incidentCommentInternal');
+                    const content = (inp?.value || '').trim();
+                    if (!content) return;
+                    if (btn) btn.disabled = true;
+                    try {
+                        const postRes = await fetch(`/api/incidents/${resolvedId}/comments`, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ content, isInternal: !!internalChk?.checked })
+                        });
+                        const postJson = await postRes.json();
+                        if (!postRes.ok || !postJson.success) throw new Error(postJson.message || 'Không gửi được tin nhắn.');
+                        if (inp) inp.value = '';
+                        await loadIncidentCommentsIntoModal(resolvedId);
+                    } catch (err) {
+                        showKanbanAlert(err.message || 'Không thể gửi tin nhắn trao đổi.');
+                    } finally {
+                        if (btn) btn.disabled = false;
+                    }
+                });
+            }
         } catch (error) {
             body.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || 'Không tải được chi tiết sự cố.')}</div>`;
         }
