@@ -52,6 +52,7 @@ builder.Services.AddScoped<IDashboardSummaryService, DashboardSummaryService>();
 builder.Services.AddScoped<IIncidentCallSecurityService, IncidentCallSecurityService>();
 builder.Services.AddScoped<ISpamPenaltyService, SpamPenaltyService>();
 builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
+builder.Services.AddScoped<IMeterOcrService, MeterOcrService>();
 
 // 3. Controllers, Views & SignalR
 builder.Services.AddControllersWithViews();

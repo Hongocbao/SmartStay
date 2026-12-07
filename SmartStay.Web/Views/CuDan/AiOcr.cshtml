@@ -15,7 +15,7 @@
         <div class="flex-grow-1">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <span class="badge bg-danger text-white px-2 py-1 fs-9 rounded-pill">TỰ KIỂM TRA & DỰ TOÁN CÁ NHÂN</span>
-                <span class="badge bg-primary-subtle text-primary border px-2 py-1 fs-9 rounded-pill">Gemini Vision OCR • Dự phòng Tesseract</span>
+                <span class="badge bg-primary-subtle text-primary border px-2 py-1 fs-9 rounded-pill">Gemini Vision AI OCR (Backend)</span>
                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-9 rounded-pill">
                     <i class="bi bi-shield-lock-fill me-1"></i>Riêng tư 100% • KHÔNG gửi về Admin
                 </span>
@@ -211,15 +211,15 @@
                 </div>
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="fs-8 fw-bold text-muted">ĐỘ TIN CẬY AI (CONFIDENCE):</span>
-                    <span class="badge bg-secondary-subtle text-secondary fs-8" id="resConfidence">Chưa quét ảnh (AI Vision OCR)</span>
+                    <span class="badge bg-secondary-subtle text-secondary fs-8" id="resConfidence">Chưa quét ảnh (Gemini Vision AI)</span>
                 </div>
                 <div id="ocrAnalysisNoteBox" class="alert alert-light border fs-9 text-slate-700 py-2 px-3 mb-2 d-none">
                     <div id="ocrAnalysisNoteText"></div>
-                    <div id="ocrWaterRedToggleBox" class="mt-2 d-none">
-                        <button type="button" class="btn btn-xs btn-outline-info py-1 px-2 fs-9 fw-semibold" id="btnUseWaterAlt" onclick="toggleWaterAltReading()">
-                            Chuyển giữa phần nguyên ô đen &amp; cả ô số đỏ
-                        </button>
-                    </div>
+                    <div id="ocrDigitBreakdown" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
+                </div>
+                <div id="ocrValidationErrorBox" class="alert alert-danger border-danger-subtle fs-9 py-2 px-3 mb-2 d-none">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    <span id="ocrValidationErrorText"></span>
                 </div>
 
                 <div id="summaryElectricBlock" class="pt-2 mt-2 border-top">
@@ -487,11 +487,27 @@
 
         const elecOld = parseFloat(document.getElementById('inputElecOld').value) || 0;
         const elecNew = parseFloat(document.getElementById('inputElecNew').value) || 0;
-        const elecUsed = incElec && elecNew >= elecOld ? (elecNew - elecOld) : 0;
+        const elecInvalid = incElec && elecNew < elecOld;
+        const elecUsed = incElec && !elecInvalid ? (elecNew - elecOld) : 0;
 
         const waterOld = parseFloat(document.getElementById('inputWaterOld').value) || 0;
         const waterNew = parseFloat(document.getElementById('inputWaterNew').value) || 0;
-        const waterUsed = incWater && waterNew >= waterOld ? (waterNew - waterOld) : 0;
+        const waterInvalid = incWater && waterNew < waterOld;
+        const waterUsed = incWater && !waterInvalid ? (waterNew - waterOld) : 0;
+
+        const valBox = document.getElementById('ocrValidationErrorBox');
+        const valText = document.getElementById('ocrValidationErrorText');
+        if (valBox && valText) {
+            if (elecInvalid || waterInvalid) {
+                const errs = [];
+                if (elecInvalid) errs.push(`Chỉ số Điện mới (${elecNew} kWh) nhỏ hơn kỳ trước (${elecOld} kWh)`);
+                if (waterInvalid) errs.push(`Chỉ số Nước mới (${waterNew} m³) nhỏ hơn kỳ trước (${waterOld} m³)`);
+                valText.innerText = `Lỗi chỉ số: ${errs.join('; ')}. Đồng hồ chạy lũy kế một chiều, không thể tính số âm — vui lòng kiểm tra lại!`;
+                valBox.classList.remove('d-none');
+            } else {
+                valBox.classList.add('d-none');
+            }
+        }
 
         const elecCalc = calculateTieredElectricity(elecUsed);
         const waterCalc = calculateTieredWater(waterUsed);
@@ -515,28 +531,30 @@
             : (currentOcrMode === 'water' ? '💧 Chỉ tính Nước' : '⚡+💧 Tính cả Điện & Nước');
 
         // Cập nhật Banner thông báo
-        if (currentOcrMode === 'electric') {
+        if (elecInvalid || waterInvalid) {
+            document.getElementById('bannerHeadline').innerText = '⚠️ Lỗi chỉ số: Chỉ số mới nhỏ hơn kỳ trước — không thể tính số âm!';
+        } else if (currentOcrMode === 'electric') {
             document.getElementById('bannerHeadline').innerText = `Tháng này phòng bạn đã dùng ${elecUsed} ký điện (kWh)`;
         } else if (currentOcrMode === 'water') {
             document.getElementById('bannerHeadline').innerText = `Tháng này phòng bạn đã dùng ${waterUsed} khối nước (m³)`;
         } else {
             document.getElementById('bannerHeadline').innerText = `Tháng này phòng bạn đã dùng ${elecUsed} ký điện (kWh) & ${waterUsed} khối nước (m³)`;
         }
-        document.getElementById('bannerTotalCost').innerText = formatVnd(totalCost);
+        document.getElementById('bannerTotalCost').innerText = (elecInvalid || waterInvalid) ? 'Chờ sửa chỉ số' : formatVnd(totalCost);
         document.getElementById('chipElecRange').innerText = `${elecOld} → ${elecNew}`;
-        document.getElementById('chipElecValue').innerText = `${elecUsed} kWh (ký điện) • ${formatVnd(elecCalc.total)}`;
+        document.getElementById('chipElecValue').innerText = elecInvalid ? 'Lỗi: Chỉ số mới < cũ' : `${elecUsed} kWh (ký điện) • ${formatVnd(elecCalc.total)}`;
         document.getElementById('chipWaterRange').innerText = `${waterOld} → ${waterNew}`;
-        document.getElementById('chipWaterValue').innerText = `${waterUsed} m³ (khối nước) • ${formatVnd(waterCalc.total)}`;
-        document.getElementById('chipPerMember').innerText = `~${formatVnd(totalCost / 3)} / người`;
+        document.getElementById('chipWaterValue').innerText = waterInvalid ? 'Lỗi: Chỉ số mới < cũ' : `${waterUsed} m³ (khối nước) • ${formatVnd(waterCalc.total)}`;
+        document.getElementById('chipPerMember').innerText = (elecInvalid || waterInvalid) ? '--' : `~${formatVnd(totalCost / 3)} / người`;
 
         // Cập nhật cột phải
         document.getElementById('badgeAiElec').innerText = `AI đọc: ${elecNew} kWh`;
         document.getElementById('badgeAiWater').innerText = `AI đọc: ${waterNew} m³`;
         document.getElementById('resElecCompare').innerText = `${elecOld.toLocaleString('vi-VN')} → ${elecNew.toLocaleString('vi-VN')} kWh`;
-        document.getElementById('resElecAmount').innerText = `${elecUsed} ký điện (${formatVnd(elecCalc.total)})`;
+        document.getElementById('resElecAmount').innerText = elecInvalid ? '⚠️ Không hợp lệ (số mới < số cũ)' : `${elecUsed} ký điện (${formatVnd(elecCalc.total)})`;
         document.getElementById('resWaterCompare').innerText = `${waterOld.toLocaleString('vi-VN')} → ${waterNew.toLocaleString('vi-VN')} m³`;
-        document.getElementById('resWaterAmount').innerText = `${waterUsed} khối nước (${formatVnd(waterCalc.total)})`;
-        document.getElementById('resTotalMoney').innerText = formatVnd(totalCost);
+        document.getElementById('resWaterAmount').innerText = waterInvalid ? '⚠️ Không hợp lệ (số mới < số cũ)' : `${waterUsed} khối nước (${formatVnd(waterCalc.total)})`;
+        document.getElementById('resTotalMoney').innerText = (elecInvalid || waterInvalid) ? 'Không hợp lệ' : formatVnd(totalCost);
 
         // Cập nhật bảng chi tiết bậc thang
         document.getElementById('detailElecTitle').innerText = `⚡ Chi Tiết Cách Tính Tiền Điện (${elecNew} − ${elecOld} = ${elecUsed} kWh / ký điện)`;
@@ -577,38 +595,64 @@
         const confEl = document.getElementById('resConfidence');
         const noteBox = document.getElementById('ocrAnalysisNoteBox');
         const noteText = document.getElementById('ocrAnalysisNoteText');
-        const redBox = document.getElementById('ocrWaterRedToggleBox');
-        const btnAlt = document.getElementById('btnUseWaterAlt');
+        const breakdownEl = document.getElementById('ocrDigitBreakdown');
+        const valBox = document.getElementById('ocrValidationErrorBox');
+        const valText = document.getElementById('ocrValidationErrorText');
+        const unit = meterType === 'water' ? 'm³' : 'kWh';
+        const pct = typeof res.confidence === 'number' ? Math.round(res.confidence * 1000) / 10 : 0;
+        const prov = res.provider || 'Gemini Vision';
+
         if (confEl) {
-            confEl.className = 'badge bg-success-subtle text-success fs-8';
-            const pct = typeof res.confidence === 'number' ? `${res.confidence.toFixed(1)}%` : 'OCR thực tế';
-            const prov = res.provider || 'AI Vision OCR';
-            confEl.innerText = `${pct} (${prov})`;
-        }
-        if (noteBox && noteText) {
-            noteBox.classList.remove('d-none');
-            noteText.innerText = res.note || `Đã đọc thực tế chỉ số ${res.reading} (Raw: ${res.rawText || res.reading})`;
-        }
-        if (meterType === 'water' && redBox && btnAlt) {
-            if (typeof res.alternativeReading === 'number' && res.alternativeReading !== res.reading) {
-                lastWaterOcrPrimary = res.reading;
-                lastWaterOcrAlt = res.alternativeReading;
-                redBox.classList.remove('d-none');
-                btnAlt.innerText = `Đổi nhanh: Dùng cả ô đỏ (${lastWaterOcrAlt} m³) / Chỉ ô đen (${lastWaterOcrPrimary} m³)`;
+            if (res.canAutoFill) {
+                confEl.className = 'badge bg-success-subtle text-success fs-8';
+                confEl.innerText = `${pct}% (${prov})`;
+            } else if (res.isReadable && res.confidence < 0.75) {
+                confEl.className = 'badge bg-warning-subtle text-warning-emphasis fs-8';
+                confEl.innerText = `Thấp: ${pct}% (< 75% • cần kiểm tra tay)`;
             } else {
-                lastWaterOcrPrimary = null;
-                lastWaterOcrAlt = null;
-                redBox.classList.add('d-none');
+                confEl.className = 'badge bg-danger-subtle text-danger fs-8';
+                confEl.innerText = res.isLessThanPrevious
+                    ? `Sai chỉ số (${pct}%)`
+                    : 'Không đọc được — vui lòng chụp lại hoặc nhập tay';
             }
         }
-    }
 
-    function toggleWaterAltReading() {
-        if (lastWaterOcrPrimary == null || lastWaterOcrAlt == null) return;
-        const inp = document.getElementById('inputWaterNew');
-        const cur = parseInt(inp.value, 10);
-        inp.value = (cur === lastWaterOcrAlt) ? lastWaterOcrPrimary : lastWaterOcrAlt;
-        recalculateAll(true);
+        if (noteBox && noteText) {
+            noteBox.classList.remove('d-none');
+            noteBox.className = res.canAutoFill
+                ? 'alert alert-success border border-success-subtle fs-9 py-2 px-3 mb-2'
+                : 'alert alert-warning border border-warning-subtle fs-9 py-2 px-3 mb-2';
+            const rotNote = res.rotationDegrees ? ` • Tự xoay ${res.rotationDegrees}°` : '';
+            noteText.innerText = res.canAutoFill
+                ? `AI đã đọc phần nguyên màu đen: ${res.integerValue} ${unit} (Raw: ${res.rawText || res.integerValue}${rotNote}).`
+                : (res.warning || res.validationError || 'Không thể tự động điền chỉ số. Vui lòng chụp lại rõ nét hoặc tự nhập ở ô "Tùy chỉnh chỉ số".');
+        }
+
+        if (breakdownEl) {
+            if (typeof res.integerValue === 'number') {
+                breakdownEl.classList.remove('d-none');
+                let html = `<span class="badge bg-dark text-white fs-9">Phần nguyên (Đen - tính tiền): ${res.integerValue} ${unit}</span>`;
+                if (typeof res.decimalDigit === 'number') {
+                    html += `<span class="badge bg-danger text-white fs-9">Số đỏ thập phân: ,${res.decimalDigit} (không gộp tính tiền)</span>`;
+                }
+                if (res.rawText) {
+                    html += `<span class="badge bg-secondary-subtle text-dark border fs-9">Raw: ${res.rawText}</span>`;
+                }
+                breakdownEl.innerHTML = html;
+            } else {
+                breakdownEl.classList.add('d-none');
+                breakdownEl.innerHTML = '';
+            }
+        }
+
+        if (valBox && valText) {
+            if (!res.canAutoFill && (res.validationError || res.warning)) {
+                valText.innerText = res.validationError || res.warning;
+                valBox.classList.remove('d-none');
+            } else {
+                valBox.classList.add('d-none');
+            }
+        }
     }
 
     async function handleMeterFileSelect(input, meterType) {
@@ -633,36 +677,40 @@
             if (btn) btn.disabled = true;
             if (confEl) {
                 confEl.className = 'badge bg-warning-subtle text-warning-emphasis fs-8';
-                confEl.innerText = 'Đang phân tích ảnh thực tế bằng AI Vision OCR...';
+                confEl.innerText = 'Đang phân tích ảnh thực tế bằng Gemini Vision AI...';
             }
 
             try {
                 const oldVal = parseInt(document.getElementById(isElec ? 'inputElecOld' : 'inputWaterOld').value, 10) || (isElec ? 1420 : 84);
                 const ocrRes = await window.SmartStayMeterOcr.analyzeMeterImage(dataUrl, meterType, oldVal, '/api');
-                const reading = parseInt(ocrRes.reading, 10);
-                if (!Number.isFinite(reading)) {
-                    throw new Error('Không phân tích được số hợp lệ từ ảnh.');
+                updateOcrNoteUi(ocrRes, meterType);
+
+                if (!ocrRes.canAutoFill || typeof ocrRes.integerValue !== 'number') {
+                    showOcrAlert(`⚠️ ${ocrRes.validationError || ocrRes.warning || 'Không thể đọc rõ chỉ số trên ảnh. Vui lòng chụp lại rõ mặt số hoặc tự nhập tại ô "Tùy chỉnh chỉ số".'}`);
+                    return;
                 }
 
+                const reading = ocrRes.integerValue;
                 if (isElec) {
                     document.getElementById('inputElecNew').value = reading;
                 } else {
                     document.getElementById('inputWaterNew').value = reading;
                 }
-                updateOcrNoteUi(ocrRes, meterType);
                 if (!showDetail) toggleDetailCalculation();
                 recalculateAll(true);
 
                 const headline = document.getElementById('bannerHeadline').innerText;
                 const total = document.getElementById('bannerTotalCost').innerText;
                 const unitLabel = isElec ? 'kWh' : 'm³';
-                showOcrAlert(`✅ AI Vision OCR (${ocrRes.confidence || ''}%): đọc ảnh "${file.name}" = ${reading} ${unitLabel} (Raw: ${ocrRes.rawText || reading}). ${headline} • Tổng tiền: ${total}`);
+                const pct = Math.round((ocrRes.confidence || 0) * 1000) / 10;
+                const decPart = typeof ocrRes.decimalDigit === 'number' ? ` (số đỏ thập phân: ,${ocrRes.decimalDigit} — không tính tiền)` : '';
+                showOcrAlert(`✅ Gemini Vision (${pct}%): đọc ảnh "${file.name}" = ${reading} ${unitLabel}${decPart}. ${headline} • Tổng tiền: ${total}`);
             } catch (err) {
                 if (confEl) {
                     confEl.className = 'badge bg-danger-subtle text-danger fs-8';
-                    confEl.innerText = 'Không đọc rõ — vui lòng chụp gần mặt số hơn hoặc nhập tay';
+                    confEl.innerText = 'Lỗi kết nối AI — vui lòng chụp lại hoặc nhập tay';
                 }
-                showOcrAlert(`⚠️ ${err && err.message ? err.message : 'Chưa nhận diện được rõ mặt đồng hồ. Vui lòng chụp sát khung số.'}`);
+                showOcrAlert(`⚠️ ${err && err.message ? err.message : 'Không kết nối được AI Vision OCR. Vui lòng thử lại hoặc nhập tay tại ô "Tùy chỉnh chỉ số".'}`);
             } finally {
                 if (indicator) indicator.classList.add('d-none');
                 if (btn) btn.disabled = false;
@@ -672,31 +720,56 @@
     }
 
     async function startAiOcrScan() {
+        const needElec = (currentOcrMode === 'electric' || currentOcrMode === 'both') && uploadedElectricDataUrl;
+        const needWater = (currentOcrMode === 'water' || currentOcrMode === 'both') && uploadedWaterDataUrl;
+        if (!needElec && !needWater) {
+            showOcrAlert('⚠️ Vui lòng chụp hoặc tải lên ảnh công tơ thật trước khi bấm Quét AI OCR (hệ thống không sử dụng số giả lập).');
+            return;
+        }
+
         const indicator = document.getElementById('aiScanningIndicator');
         const btn = document.getElementById('btnScanAi');
         indicator.classList.remove('d-none');
         btn.disabled = true;
 
         try {
-            if ((currentOcrMode === 'electric' || currentOcrMode === 'both') && uploadedElectricDataUrl) {
+            let anyUpdated = false;
+            const warnings = [];
+            if (needElec) {
                 const elecOld = parseInt(document.getElementById('inputElecOld').value, 10) || 1420;
                 const eRes = await window.SmartStayMeterOcr.analyzeMeterImage(uploadedElectricDataUrl, 'electric', elecOld, '/api');
-                document.getElementById('inputElecNew').value = eRes.reading;
                 updateOcrNoteUi(eRes, 'electric');
+                if (eRes.canAutoFill && typeof eRes.integerValue === 'number') {
+                    document.getElementById('inputElecNew').value = eRes.integerValue;
+                    anyUpdated = true;
+                } else {
+                    warnings.push(`Điện: ${eRes.validationError || eRes.warning || 'Không đọc rõ'}`);
+                }
             }
-            if ((currentOcrMode === 'water' || currentOcrMode === 'both') && uploadedWaterDataUrl) {
+            if (needWater) {
                 const waterOld = parseInt(document.getElementById('inputWaterOld').value, 10) || 84;
                 const wRes = await window.SmartStayMeterOcr.analyzeMeterImage(uploadedWaterDataUrl, 'water', waterOld, '/api');
-                document.getElementById('inputWaterNew').value = wRes.reading;
                 updateOcrNoteUi(wRes, 'water');
+                if (wRes.canAutoFill && typeof wRes.integerValue === 'number') {
+                    document.getElementById('inputWaterNew').value = wRes.integerValue;
+                    anyUpdated = true;
+                } else {
+                    warnings.push(`Nước: ${wRes.validationError || wRes.warning || 'Không đọc rõ'}`);
+                }
             }
-            if (!showDetail) toggleDetailCalculation();
-            recalculateAll();
-            const headline = document.getElementById('bannerHeadline').innerText;
-            const total = document.getElementById('bannerTotalCost').innerText;
-            showOcrAlert(`🔔 ${headline} • Tổng tiền: ${total} (Chỉ hiển thị cho bạn biết trước, không gửi về Admin).`);
+            if (anyUpdated) {
+                if (!showDetail) toggleDetailCalculation();
+                recalculateAll(true);
+            }
+            if (warnings.length > 0) {
+                showOcrAlert(`⚠️ ${warnings.join(' | ')}`);
+            } else {
+                const headline = document.getElementById('bannerHeadline').innerText;
+                const total = document.getElementById('bannerTotalCost').innerText;
+                showOcrAlert(`🔔 ${headline} • Tổng tiền: ${total} (Chỉ hiển thị cho bạn biết trước, không gửi về Admin).`);
+            }
         } catch (err) {
-            showOcrAlert(`⚠️ ${err && err.message ? err.message : 'Lỗi quét AI OCR. Vui lòng kiểm tra lại ảnh.'}`);
+            showOcrAlert(`⚠️ ${err && err.message ? err.message : 'Lỗi quét AI OCR. Vui lòng chụp lại ảnh hoặc nhập tay.'}`);
         } finally {
             indicator.classList.add('d-none');
             btn.disabled = false;

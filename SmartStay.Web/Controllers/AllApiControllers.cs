@@ -1074,205 +1074,57 @@ public class TroLyAiController : ControllerBase
     }
 }
 
-public class OcrReadMeterRequestDto
-{
-    public string? ImageBase64 { get; set; }
-    public string? MeterType { get; set; } // "electric" | "water"
-    public int? PreviousReading { get; set; }
-}
-
 [Authorize]
 [ApiController]
 [Route("api/ocr")]
 public class OcrApiController : ControllerBase
 {
-    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
-    private readonly IConfiguration _config;
-    private readonly ILogger<OcrApiController> _logger;
+    private readonly IMeterOcrService _meterOcr;
 
-    public OcrApiController(IConfiguration config, ILogger<OcrApiController> logger)
+    public OcrApiController(IMeterOcrService meterOcr)
     {
-        _config = config;
-        _logger = logger;
+        _meterOcr = meterOcr;
     }
 
+    /// <summary>
+    /// Nhận ảnh công tơ dạng Base64 JSON -> gọi Gemini Vision trực tiếp ở Backend.
+    /// KHÔNG BAO GIỜ fallback về số giả lập/random hoặc Tesseract cục bộ.
+    /// </summary>
     [HttpPost("read-meter")]
     [HttpPost("/api/tro-ly/ocr-cong-to")]
-    public async Task<IActionResult> ReadMeter([FromBody] OcrReadMeterRequestDto req)
+    public async Task<IActionResult> ReadMeter([FromBody] OcrReadMeterRequestDto req, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(req.ImageBase64))
+        var (status, result) = await _meterOcr.AnalyzeBase64Async(
+            req?.ImageBase64,
+            req?.MeterType,
+            req?.PreviousReading,
+            ct);
+        return StatusCode(status, result);
+    }
+
+    /// <summary>Nhận file ảnh công tơ trực tiếp qua multipart/form-data -> Gemini Vision Backend.</summary>
+    [HttpPost("read-meter-file")]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    public async Task<IActionResult> ReadMeterFile(
+        [FromForm] IFormFile? file,
+        [FromForm] string? meterType,
+        [FromForm] int? previousReading,
+        CancellationToken ct)
+    {
+        if (file == null || file.Length == 0)
         {
-            return BadRequest(new { success = false, message = "Thiếu dữ liệu ảnh Base64 để nhận diện." });
+            var (_, err) = await _meterOcr.AnalyzeBase64Async(null, meterType, previousReading, ct);
+            return BadRequest(err);
         }
 
-        var rawDataUrl = req.ImageBase64.Trim();
-        var mimeType = "image/jpeg";
-        var pureBase64 = rawDataUrl;
-
-        var dataUrlMatch = Regex.Match(rawDataUrl, @"^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$", RegexOptions.Singleline);
-        if (dataUrlMatch.Success)
-        {
-            mimeType = dataUrlMatch.Groups[1].Value;
-            pureBase64 = dataUrlMatch.Groups[2].Value;
-        }
-
-        try
-        {
-            var bytes = Convert.FromBase64String(pureBase64);
-            if (bytes.Length < 64)
-            {
-                return BadRequest(new { success = false, message = "Dữ liệu ảnh không hợp lệ hoặc quá nhỏ." });
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Invalid Base64 image received at OCR endpoint.");
-            return BadRequest(new { success = false, message = "Chuỗi ảnh Base64 không đúng định dạng." });
-        }
-
-        var meterType = (req.MeterType ?? "electric").Trim().ToLowerInvariant() == "water" ? "water" : "electric";
-        var apiKey = _config["GEMINI_API_KEY"]
-                     ?? _config["Gemini:ApiKey"]
-                     ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
-                     ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
-
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            return Ok(new
-            {
-                success = true,
-                needsClientOcr = true,
-                meterType,
-                message = "Chuyển sang trình nhận diện ảnh AI Vision OCR cục bộ (Tesseract WASM + Canvas CV)."
-            });
-        }
-
-        var prompt = meterType == "electric"
-            ? "Bạn là chuyên gia AI Vision đọc công tơ điện Việt Nam (EVN điện tử 1 pha/3 pha màn hình LCD 7 đoạn hoặc công tơ cơ). " +
-              "Hãy đọc CHÍNH XÁC con số chỉ số tiêu thụ kWh chính trên màn hình đồng hồ trong ảnh (VD: '01548.5'). " +
-              "TUYỆT ĐỐI bỏ qua điện áp '220V', tần số '50Hz', mã số serial, mã vạch. " +
-              "Quy tắc trả về JSON: {\"rawText\": chuỗi số đọc được nguyên bản có dấu chấm nếu có, \"reading\": số nguyên kWh làm tròn phần nguyên trước dấu chấm (VD 01548.5 -> 1548), \"alternativeReading\": null, \"hasRedDecimalDigit\": false, \"meterStyle\": \"Công tơ điện tử LCD EVN\" hoặc \"Công tơ điện cơ\", \"confidence\": độ tin cậy thực tế từ 0 đến 99.9, \"note\": mô tả ngắn cách đọc}. Chỉ xuất JSON."
-            : "Bạn là chuyên gia AI Vision đọc đồng hồ nước tại Việt Nam. " +
-              "Hãy đọc CHÍNH XÁC dãy số trong ô chỉ số m3 (VD: '01284' gồm 4 ô đen 0128 và 1 ô đỏ 4). " +
-              "Bỏ qua chữ 'm3', x0.1, x0.01, tên hãng. " +
-              "Quy tắc trả về JSON: {\"rawText\": toàn bộ chữ số trong ô đếm (VD '01284'), \"reading\": phần nguyên m3 màu đen bỏ qua số thập phân màu đỏ ở cuối nếu có (VD '01284' có số 4 màu đỏ -> 128), \"alternativeReading\": toàn bộ phần số nguyên cả 5 ô không dấu phẩy (VD 1284) nếu có chữ số đỏ, \"hasRedDecimalDigit\": true/false, \"meterStyle\": \"Đồng hồ nước cơ học m3\", \"confidence\": độ tin cậy thực tế từ 0 đến 99.9, \"note\": giải thích số đen vs số đỏ}. Chỉ xuất JSON.";
-
-        try
-        {
-            var payload = new
-            {
-                contents = new[]
-                {
-                    new
-                    {
-                        parts = new object[]
-                        {
-                            new { text = prompt },
-                            new { inline_data = new { mime_type = mimeType, data = pureBase64 } }
-                        }
-                    }
-                },
-                generationConfig = new
-                {
-                    temperature = 0.0,
-                    responseMimeType = "application/json"
-                }
-            };
-
-            var trimmedKey = apiKey.Trim();
-            var endpoints = trimmedKey.StartsWith("AQ.", StringComparison.OrdinalIgnoreCase)
-                ? new[]
-                {
-                    $"https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}",
-                    $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}"
-                }
-                : new[]
-                {
-                    $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}",
-                    $"https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(trimmedKey)}"
-                };
-
-            string? jsonStr = null;
-            bool okResp = false;
-            foreach (var ep in endpoints)
-            {
-                using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                using var response = await _http.PostAsync(ep, content);
-                if (response.IsSuccessStatusCode)
-                {
-                    jsonStr = await response.Content.ReadAsStringAsync();
-                    okResp = true;
-                    break;
-                }
-            }
-
-            if (!okResp || string.IsNullOrWhiteSpace(jsonStr))
-            {
-                return Ok(new
-                {
-                    success = true,
-                    needsClientOcr = true,
-                    meterType,
-                    message = "Gemini Vision tạm thời không phản hồi, chuyển sang OCR cục bộ."
-                });
-            }
-
-            using var doc = JsonDocument.Parse(jsonStr);
-            var textOut = doc.RootElement
-                .GetProperty("candidates")[0]
-                .GetProperty("content")
-                .GetProperty("parts")[0]
-                .GetProperty("text")
-                .GetString() ?? string.Empty;
-
-            textOut = Regex.Replace(textOut, @"^```json\s*|\s*```$", "", RegexOptions.IgnoreCase).Trim();
-            using var parsed = JsonDocument.Parse(textOut);
-            var rootEl = parsed.RootElement;
-
-            var rawText = rootEl.TryGetProperty("rawText", out var rt) ? (rt.GetString() ?? "") : "";
-            var reading = rootEl.TryGetProperty("reading", out var rd) && rd.ValueKind == JsonValueKind.Number
-                ? (int)Math.Round(rd.GetDouble())
-                : (int?)null;
-            int? altReading = rootEl.TryGetProperty("alternativeReading", out var ar) && ar.ValueKind == JsonValueKind.Number
-                ? (int)Math.Round(ar.GetDouble())
-                : null;
-            var hasRed = rootEl.TryGetProperty("hasRedDecimalDigit", out var hr) && hr.ValueKind == JsonValueKind.True;
-            var style = rootEl.TryGetProperty("meterStyle", out var ms) ? (ms.GetString() ?? "") : "";
-            var confidence = rootEl.TryGetProperty("confidence", out var cf) && cf.ValueKind == JsonValueKind.Number
-                ? Math.Round(cf.GetDouble(), 1)
-                : 95.0;
-            var note = rootEl.TryGetProperty("note", out var nt) ? (nt.GetString() ?? "") : "";
-
-            if (reading == null)
-            {
-                return Ok(new { success = true, needsClientOcr = true, meterType });
-            }
-
-            return Ok(new
-            {
-                success = true,
-                needsClientOcr = false,
-                provider = "Gemini Vision 2.0 Flash",
-                meterType,
-                rawText,
-                reading,
-                alternativeReading = altReading,
-                hasRedDecimalDigit = hasRed,
-                meterStyle = style,
-                confidence,
-                note
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "OcrApiController Gemini Vision parsing failed; signaling client-side OCR fallback.");
-            return Ok(new
-            {
-                success = true,
-                needsClientOcr = true,
-                meterType,
-                message = "Chuyển sang OCR cục bộ (Tesseract WASM + Canvas CV)."
-            });
-        }
+        await using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var (status, result) = await _meterOcr.AnalyzeBytesAsync(
+            ms.ToArray(),
+            file.ContentType ?? "image/jpeg",
+            meterType,
+            previousReading,
+            ct);
+        return StatusCode(status, result);
     }
 }

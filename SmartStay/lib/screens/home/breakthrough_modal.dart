@@ -98,7 +98,7 @@ class _BreakthroughBottomSheet extends StatelessWidget {
               color: const Color(0xFFEF4444),
               tag: 'AI COMPUTER VISION',
               title: 'AI Camera Quét Công Tơ Điện Nước (OCR)',
-              desc: 'Ưu tiên AI Gemini Vision trên server, tự động dự phòng Tesseract OCR cục bộ để tính tiền điện nước bậc thang.',
+              desc: 'Nhận diện trực tiếp bằng Gemini Vision API trên Backend (tự xoay 90°/180°/270°, tách số đen/số đỏ & kiểm tra độ tin cậy ≥ 75%).',
               onTap: () => _openTab(context, 1),
             ),
             _buildItem(

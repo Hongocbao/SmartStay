@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../models/meter_ocr_result.dart';
 import '../../providers/admin_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
@@ -159,9 +160,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   // State cho AI Camera OCR Tự Kiểm Tra Điện Nước Cá Nhân (/CuDan/AiOcr)
   // 'electric' = Chỉ tính Điện | 'water' = Chỉ tính Nước | 'both' = Tính cả Điện & Nước
   String _ocrMode = 'both';
-  String _ocrConfidence = 'Sẵn sàng quét AI Vision OCR';
+  String _ocrConfidence = 'Chưa quét ảnh (Gemini Vision AI)';
   String? _uploadedElectricDataUrl;
   String? _uploadedWaterDataUrl;
+  MeterOcrResult? _lastElectricOcrResult;
+  MeterOcrResult? _lastWaterOcrResult;
   String _electricPhotoLabel = 'Mặt đồng hồ công tơ điện tử P.305';
   String _waterPhotoLabel = 'Mặt đồng hồ nước sinh hoạt P.305';
   bool _isScanningOcr = false;
@@ -1656,20 +1659,24 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
 
     final elecOld = double.tryParse(_meterOldController.text) ?? 1420;
     final elecNew = double.tryParse(_meterNewController.text) ?? 1540;
+    final elecInvalid = includeElectric && elecNew < elecOld;
     final elecConsumption =
-        includeElectric && elecNew >= elecOld ? elecNew - elecOld : 0.0;
+        includeElectric && !elecInvalid ? elecNew - elecOld : 0.0;
 
     final waterOld = double.tryParse(_waterOldController.text) ?? 84;
     final waterNew = double.tryParse(_waterNewController.text) ?? 92;
+    final waterInvalid = includeWater && waterNew < waterOld;
     final waterConsumption =
-        includeWater && waterNew >= waterOld ? waterNew - waterOld : 0.0;
+        includeWater && !waterInvalid ? waterNew - waterOld : 0.0;
+    final hasReadingError = elecInvalid || waterInvalid;
 
     final elecResult = TieredUtilityService.calculateElectricity(elecConsumption);
     final waterResult = TieredUtilityService.calculateWater(waterConsumption);
 
-    final totalEstimatedCost =
-        (includeElectric ? elecResult.totalAmount : 0.0) +
-        (includeWater ? waterResult.totalAmount : 0.0);
+    final totalEstimatedCost = hasReadingError
+        ? 0.0
+        : (includeElectric ? elecResult.totalAmount : 0.0) +
+            (includeWater ? waterResult.totalAmount : 0.0);
 
     final days = _daysSinceLastPayment.clamp(1, 31);
     final dailyElec = elecConsumption / days;
@@ -1696,11 +1703,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         _ocrMode = mode;
         _showRoiOverlay = true;
         if (mode == 'electric') {
-          _ocrConfidence = 'Chế độ: Chỉ quét Công Tơ Điện (AI Vision)';
+          _ocrConfidence = 'Chế độ: Chỉ quét Công Tơ Điện (Gemini Vision)';
         } else if (mode == 'water') {
-          _ocrConfidence = 'Chế độ: Chỉ quét Đồng Hồ Nước (AI Vision)';
+          _ocrConfidence = 'Chế độ: Chỉ quét Đồng Hồ Nước (Gemini Vision)';
         } else {
-          _ocrConfidence = 'Chế độ: Quét cả Điện & Nước (AI Vision)';
+          _ocrConfidence = 'Chế độ: Quét cả Điện & Nước (Gemini Vision)';
         }
       });
       _pushResidentMeterToCloud(totalEstimatedCost: totalEstimatedCost);
@@ -1710,98 +1717,134 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ? 'Chỉ tính tiền Nước'
               : 'Tính gộp cả Điện & Nước';
       _showMessage(
-        'Đã chuyển sang chế độ [$modeText]. Hệ thống tự động tính từ kỳ thanh toán trước (05/10) đến chỉ số ảnh mới chụp!',
+        'Đã chuyển sang chế độ [$modeText]. Vui lòng chụp hoặc tải ảnh công tơ thật để AI Vision đọc chỉ số!',
       );
     }
 
-    void triggerAiScanSimulation() async {
+    Future<void> runRealAiOcrScan() async {
+      final hasElecPhoto = includeElectric && _uploadedElectricDataUrl != null;
+      final hasWaterPhoto = includeWater && _uploadedWaterDataUrl != null;
+      if (!hasElecPhoto && !hasWaterPhoto) {
+        _showMessage(
+          '⚠️ Vui lòng chụp hoặc tải lên ảnh công tơ thật trước khi bấm Quét AI OCR (hệ thống không tạo số mô phỏng).',
+        );
+        return;
+      }
+
       setState(() {
         _isScanningOcr = true;
         _showRoiOverlay = true;
-        _ocrConfidence = 'Đang phân tích ảnh thực tế bằng AI Vision OCR...';
+        _ocrConfidence = 'Đang gửi ảnh lên Gemini Vision AI (Backend)...';
       });
 
       final api = ApiService();
-      final notes = <String>[];
+      final warnings = <String>[];
+      var updatedAny = false;
       var scannedConfidence = '';
 
-      if (includeElectric && _uploadedElectricDataUrl != null) {
+      if (hasElecPhoto) {
         final elecOldVal = int.tryParse(_meterOldController.text.trim()) ?? 1420;
         final eRes = await api.analyzeMeterOcr(
           dataUrl: _uploadedElectricDataUrl!,
           meterType: 'electric',
           previousReading: elecOldVal,
         );
-        if (eRes != null && eRes['reading'] is num) {
-          final r = (eRes['reading'] as num).toInt();
-          _meterNewController.text = '$r';
-          final conf = (eRes['confidence'] as num?)?.toStringAsFixed(1);
-          if (conf != null) scannedConfidence = '$conf% (${eRes['provider'] ?? 'AI Vision OCR'})';
-          if ((eRes['note'] ?? '').toString().isNotEmpty) notes.add(eRes['note'].toString());
+        _lastElectricOcrResult = eRes;
+        if (eRes.canAutoFill && eRes.integerValue != null) {
+          _meterNewController.text = '${eRes.integerValue}';
+          _lastLocalMeterEdit = DateTime.now();
+          updatedAny = true;
+          scannedConfidence =
+              '${eRes.confidencePercent.toStringAsFixed(1)}% (${eRes.provider})';
+        } else {
+          warnings.add('Điện: ${eRes.displayMessage}');
+          if (scannedConfidence.isEmpty) {
+            scannedConfidence = eRes.isLowConfidence
+                ? 'Độ tin cậy thấp: ${eRes.confidencePercent.toStringAsFixed(1)}% (< 75%)'
+                : 'Không đọc được ảnh Điện — vui lòng chụp lại hoặc nhập tay';
+          }
         }
       }
 
-      if (includeWater && _uploadedWaterDataUrl != null) {
+      if (hasWaterPhoto) {
         final waterOldVal = int.tryParse(_waterOldController.text.trim()) ?? 84;
         final wRes = await api.analyzeMeterOcr(
           dataUrl: _uploadedWaterDataUrl!,
           meterType: 'water',
           previousReading: waterOldVal,
         );
-        if (wRes != null && wRes['reading'] is num) {
-          final r = (wRes['reading'] as num).toInt();
-          _waterNewController.text = '$r';
-          final conf = (wRes['confidence'] as num?)?.toStringAsFixed(1);
-          if (conf != null && scannedConfidence.isEmpty) {
-            scannedConfidence = '$conf% (${wRes['provider'] ?? 'AI Vision OCR'})';
+        _lastWaterOcrResult = wRes;
+        if (wRes.canAutoFill && wRes.integerValue != null) {
+          _waterNewController.text = '${wRes.integerValue}';
+          _lastLocalMeterEdit = DateTime.now();
+          updatedAny = true;
+          if (scannedConfidence.isEmpty || !scannedConfidence.contains('%')) {
+            scannedConfidence =
+                '${wRes.confidencePercent.toStringAsFixed(1)}% (${wRes.provider})';
           }
-          if ((wRes['note'] ?? '').toString().isNotEmpty) notes.add(wRes['note'].toString());
+        } else {
+          warnings.add('Nước: ${wRes.displayMessage}');
+          if (scannedConfidence.isEmpty) {
+            scannedConfidence = wRes.isLowConfidence
+                ? 'Độ tin cậy thấp: ${wRes.confidencePercent.toStringAsFixed(1)}% (< 75%)'
+                : 'Không đọc được ảnh Nước — vui lòng chụp lại hoặc nhập tay';
+          }
         }
       }
 
       if (!mounted) return;
       setState(() {
         _isScanningOcr = false;
-        _showCalculationDetail = true;
+        if (updatedAny) _showCalculationDetail = true;
         _ocrConfidence = scannedConfidence.isNotEmpty
             ? scannedConfidence
-            : 'Tính trực tiếp từ chỉ số đồng hồ hiện tại';
+            : 'Chưa đọc được ảnh — vui lòng chụp lại hoặc nhập tay';
       });
 
-      final updatedElecOld = double.tryParse(_meterOldController.text) ?? 1420;
-      final updatedElecNew = double.tryParse(_meterNewController.text) ?? 1540;
-      final updatedElecUsed = includeElectric && updatedElecNew >= updatedElecOld
-          ? updatedElecNew - updatedElecOld
-          : 0.0;
-      final updatedElecRes =
-          TieredUtilityService.calculateElectricity(updatedElecUsed);
+      if (updatedAny) {
+        final updatedElecOld = double.tryParse(_meterOldController.text) ?? 1420;
+        final updatedElecNew = double.tryParse(_meterNewController.text) ?? 1540;
+        final updatedElecUsed = includeElectric && updatedElecNew >= updatedElecOld
+            ? updatedElecNew - updatedElecOld
+            : 0.0;
+        final updatedElecRes =
+            TieredUtilityService.calculateElectricity(updatedElecUsed);
 
-      final updatedWaterOld = double.tryParse(_waterOldController.text) ?? 84;
-      final updatedWaterNew = double.tryParse(_waterNewController.text) ?? 92;
-      final updatedWaterUsed =
-          includeWater && updatedWaterNew >= updatedWaterOld
-              ? updatedWaterNew - updatedWaterOld
-              : 0.0;
-      final updatedWaterRes = TieredUtilityService.calculateWater(updatedWaterUsed);
-      final updatedTotal = (includeElectric ? updatedElecRes.totalAmount : 0.0) +
-          (includeWater ? updatedWaterRes.totalAmount : 0.0);
+        final updatedWaterOld = double.tryParse(_waterOldController.text) ?? 84;
+        final updatedWaterNew = double.tryParse(_waterNewController.text) ?? 92;
+        final updatedWaterUsed =
+            includeWater && updatedWaterNew >= updatedWaterOld
+                ? updatedWaterNew - updatedWaterOld
+                : 0.0;
+        final updatedWaterRes =
+            TieredUtilityService.calculateWater(updatedWaterUsed);
+        final updatedTotal = (includeElectric ? updatedElecRes.totalAmount : 0.0) +
+            (includeWater ? updatedWaterRes.totalAmount : 0.0);
 
-      _pushResidentMeterToCloud(totalEstimatedCost: updatedTotal);
+        _pushResidentMeterToCloud(totalEstimatedCost: updatedTotal);
 
-      final summaryParts = <String>[];
-      if (includeElectric) {
-        summaryParts.add(
-          '${updatedElecUsed.toStringAsFixed(0)} kWh (ký điện) = ${AppFormatters.currency(updatedElecRes.totalAmount)}',
-        );
+        if (warnings.isEmpty) {
+          final summaryParts = <String>[];
+          if (includeElectric) {
+            summaryParts.add(
+              '${updatedElecUsed.toStringAsFixed(0)} kWh = ${AppFormatters.currency(updatedElecRes.totalAmount)}',
+            );
+          }
+          if (includeWater) {
+            summaryParts.add(
+              '${updatedWaterUsed.toStringAsFixed(0)} m³ = ${AppFormatters.currency(updatedWaterRes.totalAmount)}',
+            );
+          }
+          _showMessage(
+            '✅ Gemini Vision đã đọc chính xác: ${summaryParts.join(' & ')} • Tổng tạm tính: ${AppFormatters.currency(updatedTotal)}.',
+          );
+          return;
+        }
       }
-      if (includeWater) {
-        summaryParts.add(
-          '${updatedWaterUsed.toStringAsFixed(0)} m³ (khối nước) = ${AppFormatters.currency(updatedWaterRes.totalAmount)}',
-        );
+
+      if (warnings.isNotEmpty) {
+        _showMessage('⚠️ ${warnings.join(' | ')}');
       }
-      _showMessage(
-        '🔔 Thông báo tạm tính tháng này: Đã tiêu thụ ${summaryParts.join(' & ')} • Tổng: ${AppFormatters.currency(updatedTotal)} (Chỉ báo trước cho bạn, không gửi Admin).',
-      );
     }
 
     return _page([
@@ -1827,7 +1870,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Colors.white,
                 ),
                 _buildPillBadge(
-                  'Gemini Vision OCR • Dự phòng Tesseract',
+                  'Gemini Vision AI OCR (Backend)',
                   const Color(0xFFEFF6FF),
                   const Color(0xFF2563EB),
                   borderColor: const Color(0xFFBFDBFE),
@@ -1957,11 +2000,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _ocrMode == 'electric'
-                            ? 'Tháng này phòng bạn đã dùng ${elecConsumption.toStringAsFixed(0)} ký điện (kWh)'
-                            : _ocrMode == 'water'
-                                ? 'Tháng này phòng bạn đã dùng ${waterConsumption.toStringAsFixed(0)} khối nước (m³)'
-                                : 'Tháng này phòng bạn đã dùng ${elecConsumption.toStringAsFixed(0)} ký điện (kWh) & ${waterConsumption.toStringAsFixed(0)} khối nước (m³)',
+                        hasReadingError
+                            ? '⚠️ Lỗi chỉ số: Chỉ số mới nhỏ hơn kỳ trước — vui lòng kiểm tra lại!'
+                            : _ocrMode == 'electric'
+                                ? 'Tháng này phòng bạn đã dùng ${elecConsumption.toStringAsFixed(0)} ký điện (kWh)'
+                                : _ocrMode == 'water'
+                                    ? 'Tháng này phòng bạn đã dùng ${waterConsumption.toStringAsFixed(0)} khối nước (m³)'
+                                    : 'Tháng này phòng bạn đã dùng ${elecConsumption.toStringAsFixed(0)} ký điện (kWh) & ${waterConsumption.toStringAsFixed(0)} khối nước (m³)',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -1990,11 +2035,15 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         ),
                       ),
                       Text(
-                        AppFormatters.currency(totalEstimatedCost),
-                        style: const TextStyle(
-                          fontSize: 20,
+                        hasReadingError
+                            ? 'Chờ sửa chỉ số'
+                            : AppFormatters.currency(totalEstimatedCost),
+                        style: TextStyle(
+                          fontSize: hasReadingError ? 15 : 20,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF38BDF8),
+                          color: hasReadingError
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFF38BDF8),
                         ),
                       ),
                     ],
@@ -2304,7 +2353,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    onPressed: _isScanningOcr ? null : triggerAiScanSimulation,
+                    onPressed: _isScanningOcr ? null : runRealAiOcrScan,
                   ),
                 ),
               ],
@@ -2379,6 +2428,20 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           const Color(0xFF059669),
                         ),
                       ),
+                      if (includeElectric && _lastElectricOcrResult != null) ...[
+                        const SizedBox(height: 10),
+                        _buildOcrStructuredResultBanner(
+                          label: '⚡ Kết quả AI đọc Công tơ Điện',
+                          result: _lastElectricOcrResult!,
+                        ),
+                      ],
+                      if (includeWater && _lastWaterOcrResult != null) ...[
+                        const SizedBox(height: 10),
+                        _buildOcrStructuredResultBanner(
+                          label: '💧 Kết quả AI đọc Đồng hồ Nước',
+                          result: _lastWaterOcrResult!,
+                        ),
+                      ],
                       if (includeElectric) ...[
                         const Divider(height: 18),
                         _buildComparisonRow(
@@ -2403,12 +2466,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           label: '   → Đã tiêu thụ Điện tháng này:',
                           labelStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                           trailing: Text(
-                            '${elecConsumption.toStringAsFixed(0)} ký điện (${AppFormatters.currency(elecResult.totalAmount)})',
+                            elecInvalid
+                                ? '⚠️ Lỗi: Chỉ số mới < cũ'
+                                : '${elecConsumption.toStringAsFixed(0)} ký điện (${AppFormatters.currency(elecResult.totalAmount)})',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF2563EB),
+                              color: elecInvalid
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFF2563EB),
                             ),
                           ),
                         ),
@@ -2437,12 +2504,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           label: '   → Đã tiêu thụ Nước tháng này:',
                           labelStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                           trailing: Text(
-                            '${waterConsumption.toStringAsFixed(0)} khối nước (${AppFormatters.currency(waterResult.totalAmount)})',
+                            waterInvalid
+                                ? '⚠️ Lỗi: Chỉ số mới < cũ'
+                                : '${waterConsumption.toStringAsFixed(0)} khối nước (${AppFormatters.currency(waterResult.totalAmount)})',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0284C7),
+                              color: waterInvalid
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFF0284C7),
                             ),
                           ),
                         ),
@@ -2456,7 +2527,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           color: Color(0xFFDC2626),
                         ),
                         trailing: Text(
-                          AppFormatters.currency(totalEstimatedCost),
+                          hasReadingError
+                              ? 'Không hợp lệ'
+                              : AppFormatters.currency(totalEstimatedCost),
                           textAlign: TextAlign.right,
                           style: const TextStyle(
                             fontSize: 20,
@@ -2469,7 +2542,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
-                          onPressed: totalEstimatedCost <= 0
+                          onPressed: (hasReadingError || totalEstimatedCost <= 0)
                               ? null
                               : () => _showDynamicOcrVietQrModal(
                                     amount: totalEstimatedCost,
@@ -2991,14 +3064,153 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     }
   }
 
+  Widget _buildOcrStructuredResultBanner({
+    required String label,
+    required MeterOcrResult result,
+  }) {
+    final isOk = result.canAutoFill;
+    final isWarn = !isOk && result.isReadable && !result.isLessThanPrevious;
+    final bgColor = isOk
+        ? const Color(0xFFECFDF5)
+        : isWarn
+            ? const Color(0xFFFFFBEB)
+            : const Color(0xFFFEF2F2);
+    final borderColor = isOk
+        ? const Color(0xFFA7F3D0)
+        : isWarn
+            ? const Color(0xFFFDE68A)
+            : const Color(0xFFFECACA);
+    final titleColor = isOk
+        ? const Color(0xFF065F46)
+        : isWarn
+            ? const Color(0xFF92400E)
+            : const Color(0xFF991B1B);
+    final unit = result.unitLabel;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isOk
+                    ? Icons.verified_rounded
+                    : Icons.warning_amber_rounded,
+                size: 16,
+                color: titleColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: titleColor,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Text(
+                  'Độ tin cậy: ${result.confidencePercent.toStringAsFixed(1)}%',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: titleColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (result.integerValue != null)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'Số đen (phần nguyên): ${result.integerValue} $unit',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                if (result.decimalDigit != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDC2626),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Số đỏ thập phân: ,${result.decimalDigit} (không tính tiền)',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                if (result.rawText.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Text(
+                      'Raw: ${result.rawText}${result.rotationDegrees != null && result.rotationDegrees != 0 ? ' • Xoay ${result.rotationDegrees}°' : ''}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (!isOk || result.warning != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              result.displayMessage,
+              style: TextStyle(
+                fontSize: 11,
+                color: titleColor,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _handlePickMeterPhoto(String meterType) async {
     final picked = await pickImageFile();
-    if (!mounted) return;
-
-    if (picked == null) {
-      await _showManualOrSampleOcrDialog(meterType);
-      return;
-    }
+    if (!mounted || picked == null) return;
 
     final isElec = meterType == 'electric';
     final bytes = _decodeDataUrlBytes(picked.dataUrl);
@@ -3017,7 +3229,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       }
       _isScanningOcr = true;
       _showRoiOverlay = true;
-      _ocrConfidence = 'Đang phân tích ảnh "${picked.fileName}" bằng AI Vision OCR...';
+      _ocrConfidence = 'Đang gửi "${picked.fileName}" tới Gemini Vision AI...';
     });
 
     final nav = Navigator.of(context, rootNavigator: true);
@@ -3035,7 +3247,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 const SizedBox(width: 16),
                 Expanded(
                   child: Text(
-                    'AI Vision OCR đang đọc chỉ số thực tế trên ảnh "${picked.fileName}"...',
+                    'Gemini Vision AI đang phân tích ảnh "${picked.fileName}" (tự xử lý góc xoay & tách số đen/đỏ)...',
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
@@ -3048,7 +3260,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       }),
     );
 
-    Map<String, dynamic>? ocrRes;
+    MeterOcrResult ocrRes;
     try {
       ocrRes = await ApiService().analyzeMeterOcr(
         dataUrl: picked.dataUrl,
@@ -3062,118 +3274,75 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     }
 
     if (!mounted) return;
-    setState(() => _isScanningOcr = false);
-
-    final suggestedReading =
-        ocrRes != null && ocrRes['reading'] is num
-            ? (ocrRes['reading'] as num).toInt()
-            : null;
-    final altReading =
-        ocrRes != null && ocrRes['alternativeReading'] is num
-            ? (ocrRes['alternativeReading'] as num).toInt()
-            : null;
-    final confNum =
-        ocrRes != null && ocrRes['confidence'] is num
-            ? (ocrRes['confidence'] as num).toDouble()
-            : null;
-    final providerName = (ocrRes?['provider'] ?? 'AI Vision OCR').toString();
-    final confText = confNum != null
-        ? '${confNum.toStringAsFixed(1)}% ($providerName)'
-        : providerName;
-    final ocrNote = (ocrRes?['note'] ?? '').toString();
-    final ocrRawText = (ocrRes?['rawText'] ?? '').toString();
+    setState(() {
+      _isScanningOcr = false;
+      if (isElec) {
+        _lastElectricOcrResult = ocrRes;
+      } else {
+        _lastWaterOcrResult = ocrRes;
+      }
+      _ocrConfidence = ocrRes.canAutoFill
+          ? '${ocrRes.confidencePercent.toStringAsFixed(1)}% (${ocrRes.provider})'
+          : ocrRes.isLowConfidence
+              ? 'Độ tin cậy thấp: ${ocrRes.confidencePercent.toStringAsFixed(1)}% (< 75%)'
+              : (ocrRes.isLessThanPrevious
+                  ? 'Lỗi: Chỉ số mới < kỳ trước (${ocrRes.confidencePercent.toStringAsFixed(1)}%)'
+                  : 'Không đọc được ảnh — vui lòng chụp lại hoặc nhập tay');
+    });
 
     await _showMeterOcrConfirmDialog(
       meterType: meterType,
-      suggestedReading: suggestedReading,
-      alternativeReading: altReading,
-      ocrConfidenceLabel: confText,
-      confidenceScore: confNum,
-      ocrNote: ocrNote,
-      ocrRawText: ocrRawText,
+      ocrResult: ocrRes,
       photoName: picked.fileName,
       imageBytes: bytes,
-      isUnreadableImage: suggestedReading == null,
-    );
-  }
-
-  Future<void> _showManualOrSampleOcrDialog(String meterType) async {
-    final isElec = meterType == 'electric';
-    final oldVal = int.tryParse(
-          isElec ? _meterOldController.text : _waterOldController.text,
-        ) ??
-        (isElec ? 1420 : 84);
-    final curVal = int.tryParse(
-          isElec ? _meterNewController.text : _waterNewController.text,
-        ) ??
-        (oldVal + (isElec ? 120 : 8));
-
-    await _showMeterOcrConfirmDialog(
-      meterType: meterType,
-      suggestedReading: curVal > oldVal ? curVal : oldVal + (isElec ? 120 : 8),
-      photoName: isElec
-          ? 'Mặt công tơ điện P.305'
-          : 'Mặt đồng hồ nước P.305',
-      imageBytes: _decodeDataUrlBytes(
-        isElec ? _uploadedElectricDataUrl : _uploadedWaterDataUrl,
-      ),
-      isDirectEntry: true,
     );
   }
 
   Future<void> _showMeterOcrConfirmDialog({
     required String meterType,
-    required int? suggestedReading,
+    required MeterOcrResult ocrResult,
     required String photoName,
     required Uint8List? imageBytes,
-    int? alternativeReading,
-    String? ocrConfidenceLabel,
-    double? confidenceScore,
-    String? ocrNote,
-    String? ocrRawText,
-    bool isDirectEntry = false,
-    bool isUnreadableImage = false,
   }) async {
     final isElec = meterType == 'electric';
     final unit = isElec ? 'kWh' : 'm³';
     final accentColor =
-        isElec ? const Color(0xFF2563EB) : const Color(0xFF0284C7);
+        isElec ? const Color(0xFF4F46E5) : const Color(0xFF0284C7);
     final oldVal = double.tryParse(
           isElec ? _meterOldController.text : _waterOldController.text,
         ) ??
         (isElec ? 1420 : 84);
+
+    // CHỈ tự điền khi isReadable == true && confidence >= 0.75 && !isLessThanPrevious.
+    // Tuyệt đối KHÔNG điền số không tin cậy hay số mô phỏng!
     final confirmController = TextEditingController(
-      text: suggestedReading?.toString() ?? '',
+      text: (ocrResult.canAutoFill && ocrResult.integerValue != null)
+          ? '${ocrResult.integerValue}'
+          : '',
     );
 
     await showDialog<void>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final parsedNew = double.tryParse(confirmController.text.trim()) ??
-              (suggestedReading?.toDouble() ?? oldVal);
-          final used = parsedNew >= oldVal ? parsedNew - oldVal : 0.0;
-          final cost = isElec
-              ? TieredUtilityService.calculateElectricity(used).totalAmount
-              : TieredUtilityService.calculateWater(used).totalAmount;
+          final typedInt = int.tryParse(confirmController.text.trim());
+          final isBelowPrevious = typedInt != null && typedInt < oldVal.toInt();
+          final isInputValid = typedInt != null && !isBelowPrevious;
+          final used = isInputValid ? (typedInt - oldVal.toInt()).toDouble() : 0.0;
+          final cost = isInputValid
+              ? (isElec
+                  ? TieredUtilityService.calculateElectricity(used).totalAmount
+                  : TieredUtilityService.calculateWater(used).totalAmount)
+              : 0.0;
 
-          final isLowConfidence =
-              confidenceScore != null && confidenceScore < 80.0;
-          final statusMessage = isDirectEntry
-              ? 'Chưa chọn tệp ảnh từ thiết bị — bạn có thể kiểm tra hoặc nhập trực tiếp chỉ số trên mặt đồng hồ để tính tiền ngay.'
-              : isUnreadableImage
-                  ? 'Ảnh "$photoName" hơi mờ hoặc chưa lộ rõ dãy số đồng hồ. Vui lòng chụp sát khung số hơn hoặc nhập trực tiếp chỉ số bên dưới:'
-                  : isLowConfidence
-                      ? 'Cảnh báo: Độ tin cậy OCR thấp (${confidenceScore.toStringAsFixed(1)}%). Vui lòng kiểm tra kỹ và chỉnh sửa lại chữ số bên dưới nếu bị mờ/lệch!'
-                      : (ocrNote != null && ocrNote.isNotEmpty
-                          ? '$ocrNote (${ocrConfidenceLabel ?? 'AI Vision OCR'})'
-                          : 'AI Vision OCR đã phân tích ảnh "$photoName"${ocrRawText != null && ocrRawText.isNotEmpty ? ' → Raw: "$ocrRawText"' : ''} (${ocrConfidenceLabel ?? 'AI Vision OCR'}). Vui lòng kiểm tra trước khi xác nhận:');
+          final isOk = ocrResult.canAutoFill;
+          final isWarnOnly = !isOk && ocrResult.isReadable && !ocrResult.isLessThanPrevious;
 
           return AlertDialog(
             title: Text(
               isElec
-                  ? '⚡ Xác nhận chỉ số Công Tơ Điện'
-                  : '💧 Xác nhận chỉ số Đồng Hồ Nước',
+                  ? '⚡ Kết quả AI đọc Công Tơ Điện'
+                  : '💧 Kết quả AI đọc Đồng Hồ Nước',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -3181,26 +3350,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: imageBytes != null
-                        ? Image.memory(
-                            imageBytes,
-                            height: 120,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          )
-                        : _buildDigitalMeterMockDisplay(
-                            meterType: meterType,
-                            readingValueText: confirmController.text.trim().isEmpty
-                                ? (suggestedReading?.toString() ?? '${oldVal.toInt()}')
-                                : confirmController.text.trim(),
-                            unitLabel: unit,
-                            photoLabel: photoName,
-                            accentColor: accentColor,
-                            height: 120,
-                          ),
-                  ),
+                  if (imageBytes != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(
+                        imageBytes,
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -3208,86 +3367,124 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: isUnreadableImage
-                          ? const Color(0xFFFEF2F2)
-                          : const Color(0xFFF0FDF4),
+                      color: isOk
+                          ? const Color(0xFFF0FDF4)
+                          : isWarnOnly
+                              ? const Color(0xFFFFFBEB)
+                              : const Color(0xFFFEF2F2),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isUnreadableImage
-                            ? const Color(0xFFFECACA)
-                            : const Color(0xFFBBF7D0),
+                        color: isOk
+                            ? const Color(0xFFBBF7D0)
+                            : isWarnOnly
+                                ? const Color(0xFFFDE68A)
+                                : const Color(0xFFFECACA),
                       ),
                     ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
-                          isUnreadableImage
-                              ? Icons.warning_amber_rounded
-                              : Icons.auto_awesome_rounded,
-                          size: 16,
-                          color: isUnreadableImage
-                              ? const Color(0xFFB91C1C)
-                              : const Color(0xFF15803D),
+                          isOk
+                              ? Icons.verified_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 18,
+                          color: isOk
+                              ? const Color(0xFF15803D)
+                              : isWarnOnly
+                                  ? const Color(0xFFB45309)
+                                  : const Color(0xFFB91C1C),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            statusMessage,
+                            isOk
+                                ? 'Gemini Vision đọc ảnh "$photoName" thành công (Độ tin cậy thực tế: ${ocrResult.confidencePercent.toStringAsFixed(1)}%).'
+                                : ocrResult.displayMessage,
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: isUnreadableImage
-                                  ? const Color(0xFF991B1B)
-                                  : const Color(0xFF166534),
+                              color: isOk
+                                  ? const Color(0xFF166534)
+                                  : isWarnOnly
+                                      ? const Color(0xFF92400E)
+                                      : const Color(0xFF991B1B),
+                              height: 1.35,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (alternativeReading != null &&
-                      suggestedReading != null &&
-                      alternativeReading != suggestedReading) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        ActionChip(
-                          avatar: const Icon(Icons.looks_4_rounded, size: 15),
-                          label: Text(
-                            'Phần nguyên: $suggestedReading $unit',
-                            style: const TextStyle(fontSize: 11),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (ocrResult.integerValue != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                          onPressed: () {
-                            setDialogState(() {
-                              confirmController.text = '$suggestedReading';
-                            });
-                          },
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.palette_rounded, size: 15, color: Color(0xFFDC2626)),
-                          label: Text(
-                            'Gồm cả ô đỏ: $alternativeReading',
-                            style: const TextStyle(fontSize: 11),
+                          child: Text(
+                            'Phần nguyên (Đen): ${ocrResult.integerValue} $unit',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
-                          onPressed: () {
-                            setDialogState(() {
-                              confirmController.text = '$alternativeReading';
-                            });
-                          },
                         ),
-                      ],
-                    ),
-                  ],
+                      if (ocrResult.decimalDigit != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDC2626),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Số đỏ thập phân: ,${ocrResult.decimalDigit} (không tính tiền)',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFC7D2FE)),
+                        ),
+                        child: Text(
+                          'Độ tin cậy: ${ocrResult.confidencePercent.toStringAsFixed(1)}%',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF3730A3),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: confirmController,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setDialogState(() {}),
                     decoration: InputDecoration(
-                      labelText: 'Chỉ số mới đọc được ($unit)',
+                      labelText: 'Chỉ số phần nguyên tính tiền ($unit)',
+                      hintText: ocrResult.canAutoFill
+                          ? null
+                          : 'Nhập tay phần số màu đen trên đồng hồ',
                       helperText:
-                          'Chỉ số kỳ trước (05/10): ${oldVal.toInt()} $unit',
+                          'Chỉ số kỳ trước: ${oldVal.toInt()} $unit (chỉ nhập phần nguyên, bỏ số đỏ)',
+                      errorText: isBelowPrevious
+                          ? 'Chỉ số mới ($typedInt $unit) nhỏ hơn kỳ trước (${oldVal.toInt()} $unit)!'
+                          : null,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -3298,32 +3495,51 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: isBelowPrevious
+                          ? const Color(0xFFFEF2F2)
+                          : const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(
+                        color: isBelowPrevious
+                            ? const Color(0xFFFECACA)
+                            : const Color(0xFFE2E8F0),
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Tiêu thụ tạm tính: ${used.toStringAsFixed(0)} $unit',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF334155),
+                    child: isInputValid
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Tiêu thụ tạm tính: ${used.toStringAsFixed(0)} $unit',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Tiền ${isElec ? 'điện' : 'nước'} bậc thang tạm tính: ${AppFormatters.currency(cost)}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            isBelowPrevious
+                                ? '⚠️ Không thể tính tiền: chỉ số mới đang nhỏ hơn chỉ số kỳ trước (${oldVal.toInt()} $unit).'
+                                : 'Chưa có chỉ số hợp lệ để tính tiền. Vui lòng chụp lại ảnh rõ nét hoặc nhập tay phần số màu đen ở trên.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isBelowPrevious
+                                  ? const Color(0xFF991B1B)
+                                  : const Color(0xFF64748B),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Tiền ${isElec ? 'điện' : 'nước'} tạm tính: ${AppFormatters.currency(cost)}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: accentColor,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
@@ -3331,69 +3547,79 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Hủy'),
+                child: const Text('Đóng / Chụp lại'),
               ),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: accentColor),
-                icon: const Icon(Icons.check_circle_outline,
-                    size: 16, color: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accentColor,
+                  minimumSize: const Size(44, 44),
+                ),
+                icon: const Icon(
+                  Icons.check_circle_outline,
+                  size: 16,
+                  color: Colors.white,
+                ),
                 label: const Text(
                   'Xác nhận & Tính tiền',
                   style: TextStyle(color: Colors.white),
                 ),
-                onPressed: () {
-                  final rawText = confirmController.text.trim();
-                  final finalVal = int.tryParse(rawText) ?? suggestedReading ?? oldVal.toInt();
-                  setState(() {
-                    _lastLocalMeterEdit = DateTime.now();
-                    if (isElec) {
-                      _meterNewController.text = '$finalVal';
-                    } else {
-                      _waterNewController.text = '$finalVal';
-                    }
-                    _showCalculationDetail = true;
-                    _showRoiOverlay = true;
-                    _ocrConfidence = (ocrConfidenceLabel != null && ocrConfidenceLabel.isNotEmpty)
-                        ? ocrConfidenceLabel
-                        : (isDirectEntry
-                            ? 'Chỉ số đồng hồ đã xác nhận thủ công'
-                            : 'Đã xác nhận chỉ số từ ảnh');
-                  });
+                onPressed: !isInputValid
+                    ? null
+                    : () {
+                        final finalVal = typedInt;
+                        setState(() {
+                          _lastLocalMeterEdit = DateTime.now();
+                          if (isElec) {
+                            _meterNewController.text = '$finalVal';
+                          } else {
+                            _waterNewController.text = '$finalVal';
+                          }
+                          _showCalculationDetail = true;
+                          _showRoiOverlay = true;
+                          _ocrConfidence = ocrResult.canAutoFill &&
+                                  ocrResult.integerValue == finalVal
+                              ? '${ocrResult.confidencePercent.toStringAsFixed(1)}% (${ocrResult.provider})'
+                              : 'Đã xác nhận thủ công từ ảnh ($finalVal $unit)';
+                        });
 
-                  final includeElectric =
-                      _ocrMode == 'electric' || _ocrMode == 'both';
-                  final includeWater =
-                      _ocrMode == 'water' || _ocrMode == 'both';
-                  final elecOld =
-                      double.tryParse(_meterOldController.text) ?? 1420;
-                  final elecNew =
-                      double.tryParse(_meterNewController.text) ?? 1540;
-                  final waterOld =
-                      double.tryParse(_waterOldController.text) ?? 84;
-                  final waterNew =
-                      double.tryParse(_waterNewController.text) ?? 92;
-                  final elecUsed =
-                      includeElectric && elecNew >= elecOld ? elecNew - elecOld : 0.0;
-                  final waterUsed = includeWater && waterNew >= waterOld
-                      ? waterNew - waterOld
-                      : 0.0;
-                  final totalEstimatedCost = (includeElectric
-                          ? TieredUtilityService.calculateElectricity(elecUsed)
-                              .totalAmount
-                          : 0.0) +
-                      (includeWater
-                          ? TieredUtilityService.calculateWater(waterUsed)
-                              .totalAmount
-                          : 0.0);
+                        final includeElectric =
+                            _ocrMode == 'electric' || _ocrMode == 'both';
+                        final includeWater =
+                            _ocrMode == 'water' || _ocrMode == 'both';
+                        final elecOld =
+                            double.tryParse(_meterOldController.text) ?? 1420;
+                        final elecNew =
+                            double.tryParse(_meterNewController.text) ?? 1540;
+                        final waterOld =
+                            double.tryParse(_waterOldController.text) ?? 84;
+                        final waterNew =
+                            double.tryParse(_waterNewController.text) ?? 92;
+                        final elecUsed =
+                            includeElectric && elecNew >= elecOld
+                                ? elecNew - elecOld
+                                : 0.0;
+                        final waterUsed =
+                            includeWater && waterNew >= waterOld
+                                ? waterNew - waterOld
+                                : 0.0;
+                        final totalEstimatedCost = (includeElectric
+                                ? TieredUtilityService.calculateElectricity(
+                                        elecUsed)
+                                    .totalAmount
+                                : 0.0) +
+                            (includeWater
+                                ? TieredUtilityService.calculateWater(waterUsed)
+                                    .totalAmount
+                                : 0.0);
 
-                  _pushResidentMeterToCloud(
-                    totalEstimatedCost: totalEstimatedCost,
-                  );
-                  Navigator.pop(dialogCtx);
-                  _showMessage(
-                    'Đã cập nhật chỉ số ${isElec ? "Công Tơ Điện" : "Đồng Hồ Nước"}: $finalVal $unit • Tổng tiền tạm tính hiện tại: ${AppFormatters.currency(totalEstimatedCost)}.',
-                  );
-                },
+                        _pushResidentMeterToCloud(
+                          totalEstimatedCost: totalEstimatedCost,
+                        );
+                        Navigator.pop(dialogCtx);
+                        _showMessage(
+                          'Đã cập nhật chỉ số ${isElec ? "Công Tơ Điện" : "Đồng Hồ Nước"}: $finalVal $unit • Tổng tiền tạm tính hiện tại: ${AppFormatters.currency(totalEstimatedCost)}.',
+                        );
+                      },
               ),
             ],
           );

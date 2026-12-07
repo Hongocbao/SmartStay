@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import '../models/meter_ocr_result.dart';
 import 'api_transport.dart';
 
 class ApiService {
@@ -910,36 +911,91 @@ class ApiService {
         : const [];
   }
 
-  /// Phân tích ảnh công tơ điện / đồng hồ nước thực tế:
-  /// Ưu tiên Gemini Vision trên Backend trước, tự động dự phòng Tesseract.js cục bộ khi cần
-  Future<Map<String, dynamic>?> analyzeMeterOcr({
+  /// Phân tích ảnh công tơ điện / đồng hồ nước trực tiếp bằng Gemini Vision ở Backend.
+  /// TUYỆT ĐỐI KHÔNG fallback về Tesseract hay số giả lập/random.
+  Future<MeterOcrResult> analyzeMeterOcr({
     required String dataUrl,
     required String meterType,
     required int previousReading,
   }) async {
-    final res = await _post('/ocr/read-meter', {
-      'ImageBase64': dataUrl,
-      'MeterType': meterType,
-      'PreviousReading': previousReading,
-    }, timeout: const Duration(seconds: 25));
-    if (res != null &&
-        res['success'] == true &&
-        res['needsClientOcr'] != true &&
-        res['reading'] is num) {
-      return res;
-    }
+    final cleanType = meterType.toLowerCase() == 'water' ? 'water' : 'electric';
+    try {
+      lastErrorMessage = null;
+      final headers = <String, String>{'content-type': 'application/json'};
+      if (authToken != null && authToken!.isNotEmpty) {
+        headers['authorization'] = 'Bearer $authToken';
+      }
 
-    final fallback = await analyzeMeterImageOcr(
-      dataUrl: dataUrl,
-      meterType: meterType,
-      previousReading: previousReading,
-      apiBaseUrl: baseUrl,
-      authToken: authToken,
-      clientOnly: true,
-    );
-    if (fallback != null && fallback['reading'] is num) {
-      return fallback;
+      final response = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('$baseUrl/ocr/read-meter'),
+        headers: headers,
+        body: jsonEncode({
+          'ImageBase64': dataUrl,
+          'MeterType': cleanType,
+          'PreviousReading': previousReading,
+        }),
+        timeout: const Duration(seconds: 32),
+      );
+
+      if (response.statusCode == 401) {
+        isConnectedToBackend = true;
+        _handleUnauthorized('/ocr/read-meter');
+        return MeterOcrResult.failure(
+          meterType: cleanType,
+          previousReading: previousReading,
+          errorCode: 'UNAUTHORIZED',
+          warning:
+              'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại để quét ảnh bằng AI Vision OCR.',
+        );
+      }
+
+      Map<String, dynamic>? decoded;
+      try {
+        final obj = jsonDecode(response.body);
+        if (obj is Map) {
+          decoded = Map<String, dynamic>.from(obj);
+        }
+      } catch (_) {}
+
+      isConnectedToBackend = true;
+      if (decoded != null &&
+          (decoded.containsKey('isReadable') || decoded.containsKey('warning'))) {
+        return MeterOcrResult.fromJson(
+          decoded,
+          fallbackMeterType: cleanType,
+          previousReading: previousReading,
+        );
+      }
+
+      final serverMsg = decoded?['message']?.toString().trim();
+      return MeterOcrResult.failure(
+        meterType: cleanType,
+        previousReading: previousReading,
+        errorCode: 'HTTP_${response.statusCode}',
+        warning: (serverMsg != null && serverMsg.isNotEmpty)
+            ? serverMsg
+            : 'Máy chủ AI Vision không đọc được ảnh (HTTP ${response.statusCode}). Vui lòng chụp lại hoặc nhập tay ở ô "Tùy chỉnh chỉ số".',
+      );
+    } on TimeoutException {
+      isConnectedToBackend = false;
+      return MeterOcrResult.failure(
+        meterType: cleanType,
+        previousReading: previousReading,
+        errorCode: 'TIMEOUT',
+        warning:
+            'Kết nối tới dịch vụ AI Vision bị quá thời gian chờ. Vui lòng thử chụp lại hoặc nhập tay ở ô "Tùy chỉnh chỉ số".',
+      );
+    } catch (e) {
+      isConnectedToBackend = false;
+      debugPrint('ApiService.analyzeMeterOcr error: $e');
+      return MeterOcrResult.failure(
+        meterType: cleanType,
+        previousReading: previousReading,
+        errorCode: 'NETWORK_ERROR',
+        warning:
+            'Mất kết nối tới máy chủ AI Vision OCR. Không thể nhận diện tự động — vui lòng thử lại hoặc nhập tay ở ô "Tùy chỉnh chỉ số".',
+      );
     }
-    return null;
   }
 }
