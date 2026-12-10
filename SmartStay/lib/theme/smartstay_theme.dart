@@ -432,7 +432,7 @@ class SmartStayTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: SmartStayColors.surface,
+          backgroundColor: Colors.transparent,
           foregroundColor: SmartStayColors.ink,
           side: const BorderSide(color: SmartStayColors.border, width: 1),
           minimumSize: const Size(0, 44),
@@ -624,7 +624,7 @@ class SmartStayTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: SmartStayColors.surfaceDark,
+          backgroundColor: Colors.transparent,
           foregroundColor: SmartStayColors.textPrimaryDark,
           side: const BorderSide(
             color: SmartStayColors.borderStrongDark,

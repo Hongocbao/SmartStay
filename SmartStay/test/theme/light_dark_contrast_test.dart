@@ -84,18 +84,21 @@ void main() {
       expect(_contrastRatio(Colors.white, SmartStayColors.accentFillDark), greaterThanOrEqualTo(4.5));
     });
 
-    test('SmartStayTheme.dark() defines dark InputDecorationTheme & high-contrast OutlinedButtonTheme', () {
+    test('SmartStayTheme.dark() defines dark InputDecorationTheme & transparent high-contrast OutlinedButtonTheme', () {
+      final light = SmartStayTheme.light();
       final dark = SmartStayTheme.dark();
       expect(dark.scaffoldBackgroundColor, const Color(0xFF0B1120));
       expect(dark.inputDecorationTheme.filled, isTrue);
       expect(dark.inputDecorationTheme.fillColor, const Color(0xFF0F172A));
       expect(dark.cardTheme.color, const Color(0xFF1E293B));
 
+      // OutlinedButton must default to transparent so white-foreground outlined buttons on dark/colored banners never turn white-on-white
+      expect(light.outlinedButtonTheme.style?.backgroundColor?.resolve({}), Colors.transparent);
+      expect(dark.outlinedButtonTheme.style?.backgroundColor?.resolve({}), Colors.transparent);
+
       final outlinedFg = dark.outlinedButtonTheme.style?.foregroundColor?.resolve({});
-      final outlinedBg = dark.outlinedButtonTheme.style?.backgroundColor?.resolve({});
       expect(outlinedFg, isNotNull);
-      expect(outlinedBg, isNotNull);
-      expect(_contrastRatio(outlinedFg!, outlinedBg!), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(outlinedFg!, SmartStayColors.surfaceDark), greaterThanOrEqualTo(4.5));
     });
   });
 

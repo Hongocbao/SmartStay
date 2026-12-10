@@ -118,4 +118,63 @@ public sealed class FriendSearchPrivacyTests : IDisposable
         Assert.Equal("accepted", friendPeer.GetProperty("relationStatus").GetString());
         Assert.Equal("B.101", friendPeer.GetProperty("roomCode").GetString());
     }
+
+    [Fact]
+    public async Task FriendRequestLifecycle_IncomingOutgoingAcceptDeclineAndCancel_WorksEndToEnd()
+    {
+        using var db = _env.NewDb();
+
+        var ctrlA = WithUser(
+            new SocialChatApiController(db, new SpamPenaltyService(db), new ConfigurationBuilder().Build(), NullLogger<SocialChatApiController>.Instance),
+            _env.ResidentA,
+            "CuDan");
+        var ctrlB = WithUser(
+            new SocialChatApiController(db, new SpamPenaltyService(db), new ConfigurationBuilder().Build(), NullLogger<SocialChatApiController>.Instance),
+            _env.ResidentB,
+            "CuDan");
+
+        // 1. ResidentA gửi lời mời -> A thấy trong outgoing, B thấy trong incoming
+        var send1 = Assert.IsType<OkObjectResult>(await ctrlA.SendFriendRequest(new FriendTargetRequest { TargetUserId = _env.ResidentB }, default));
+        var fid1 = JsonSerializer.SerializeToElement(send1.Value).GetProperty("friendshipId").GetInt64();
+
+        var listA1 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlA.GetFriendships(default)).Value).GetProperty("data");
+        Assert.Equal(1, listA1.GetProperty("outgoingCount").GetInt32());
+        Assert.Equal(0, listA1.GetProperty("incomingCount").GetInt32());
+        Assert.Equal(_env.ResidentB, listA1.GetProperty("outgoing")[0].GetProperty("userId").GetInt32());
+
+        var listB1 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlB.GetFriendships(default)).Value).GetProperty("data");
+        Assert.Equal(1, listB1.GetProperty("incomingCount").GetInt32());
+        Assert.Equal(0, listB1.GetProperty("outgoingCount").GetInt32());
+        Assert.Equal(_env.ResidentA, listB1.GetProperty("incoming")[0].GetProperty("userId").GetInt32());
+
+        // 2. ResidentB từ chối -> biến mất ở cả incoming lẫn outgoing
+        Assert.IsType<OkObjectResult>(await ctrlB.RejectFriendRequest(fid1, default));
+        var listB2 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlB.GetFriendships(default)).Value).GetProperty("data");
+        Assert.Equal(0, listB2.GetProperty("incomingCount").GetInt32());
+
+        // 3. ResidentA gửi lại rồi tự hủy lời mời
+        Assert.IsType<OkObjectResult>(await ctrlA.SendFriendRequest(new FriendTargetRequest { TargetUserId = _env.ResidentB }, default));
+        Assert.IsType<OkObjectResult>(await ctrlA.UnfriendOrCancel(_env.ResidentB, default));
+        var listA3 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlA.GetFriendships(default)).Value).GetProperty("data");
+        Assert.Equal(0, listA3.GetProperty("outgoingCount").GetInt32());
+
+        // 4. ResidentA gửi lại -> ResidentB chấp nhận -> cả 2 thành bạn bè + tự tạo phòng chat 1-1 ngay
+        var send3 = Assert.IsType<OkObjectResult>(await ctrlA.SendFriendRequest(new FriendTargetRequest { TargetUserId = _env.ResidentB }, default));
+        var fid3 = JsonSerializer.SerializeToElement(send3.Value).GetProperty("friendshipId").GetInt64();
+        var acceptRes = Assert.IsType<OkObjectResult>(await ctrlB.AcceptFriendRequest(fid3, default));
+        var acceptJson = JsonSerializer.SerializeToElement(acceptRes.Value);
+        Assert.Equal("accepted", acceptJson.GetProperty("status").GetString());
+        Assert.True(acceptJson.GetProperty("roomId").GetInt64() > 0);
+
+        var listA4 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlA.GetFriendships(default)).Value).GetProperty("data");
+        var listB4 = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlB.GetFriendships(default)).Value).GetProperty("data");
+        Assert.Equal(1, listA4.GetProperty("friends").GetArrayLength());
+        Assert.Equal(1, listB4.GetProperty("friends").GetArrayLength());
+        Assert.Equal(0, listB4.GetProperty("incomingCount").GetInt32());
+
+        var roomsA = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlA.GetMyChatRooms(default)).Value).GetProperty("data");
+        var roomsB = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await ctrlB.GetMyChatRooms(default)).Value).GetProperty("data");
+        Assert.Equal(1, roomsA.GetArrayLength());
+        Assert.Equal(1, roomsB.GetArrayLength());
+    }
 }

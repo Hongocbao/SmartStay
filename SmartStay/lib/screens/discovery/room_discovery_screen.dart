@@ -634,8 +634,9 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
               OutlinedButton.icon(
                 onPressed: onManualSync,
                 style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.14),
                   foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white38),
+                  side: const BorderSide(color: Colors.white54),
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),

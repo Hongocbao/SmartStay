@@ -36,6 +36,56 @@ class SocialChatProvider extends ChangeNotifier {
   String get lastSearchQuery => _lastSearchQuery;
   String? get lastError => _lastError;
 
+  int get incomingRequestCount => _incomingRequests.length;
+  int get outgoingRequestCount => _outgoingRequests.length;
+
+  void clear() {
+    _searchResults = [];
+    _friends = [];
+    _incomingRequests = [];
+    _outgoingRequests = [];
+    _blockedUsers = [];
+    _rooms = [];
+    _messagesByRoom.clear();
+    _activePenalties = [];
+    _isLoading = false;
+    _isSearching = false;
+    _hasSearched = false;
+    _lastSearchQuery = '';
+    _lastError = null;
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setSocialStateForTest({
+    List<FriendshipItem>? friends,
+    List<FriendshipItem>? incomingRequests,
+    List<FriendshipItem>? outgoingRequests,
+    List<FriendshipItem>? blockedUsers,
+    List<ChatRoomModel>? rooms,
+    List<ResidentPeer>? searchResults,
+    bool? hasSearched,
+    String? lastSearchQuery,
+  }) {
+    if (friends != null) _friends = List<FriendshipItem>.from(friends);
+    if (incomingRequests != null) {
+      _incomingRequests = List<FriendshipItem>.from(incomingRequests);
+    }
+    if (outgoingRequests != null) {
+      _outgoingRequests = List<FriendshipItem>.from(outgoingRequests);
+    }
+    if (blockedUsers != null) {
+      _blockedUsers = List<FriendshipItem>.from(blockedUsers);
+    }
+    if (rooms != null) _rooms = List<ChatRoomModel>.from(rooms);
+    if (searchResults != null) {
+      _searchResults = List<ResidentPeer>.from(searchResults);
+    }
+    if (hasSearched != null) _hasSearched = hasSearched;
+    if (lastSearchQuery != null) _lastSearchQuery = lastSearchQuery;
+    notifyListeners();
+  }
+
   void clearSearch() {
     _searchResults = [];
     _hasSearched = false;
@@ -211,24 +261,38 @@ class SocialChatProvider extends ChangeNotifier {
     }
   }
 
-  Future<({bool ok, String message})> acceptFriendRequest(int friendshipId) async {
+  Future<({bool ok, String message, int? roomId})> acceptFriendRequest(
+    int friendshipId,
+  ) async {
     try {
       final res = await sendApiRequest(
         method: 'POST',
-        uri: Uri.parse('${ApiService.baseUrl}/social/friends/$friendshipId/accept'),
+        uri: Uri.parse(
+          '${ApiService.baseUrl}/social/friends/$friendshipId/accept',
+        ),
         headers: _headers(json: true),
         body: '{}',
       );
       final msg = _extractError(res.body, res.statusCode);
       if (res.statusCode >= 200 && res.statusCode < 300) {
+        int? roomId;
+        try {
+          final decoded = jsonDecode(res.body);
+          if (decoded is Map && decoded['roomId'] is num) {
+            roomId = (decoded['roomId'] as num).toInt();
+          }
+        } catch (_) {}
         await Future.wait([loadFriendships(), loadRooms()]);
-        return (ok: true, message: msg);
+        return (ok: true, message: msg, roomId: roomId);
       }
-      return (ok: false, message: msg);
+      return (ok: false, message: msg, roomId: null);
     } catch (_) {
-      return (ok: false, message: 'Không thể chấp nhận lời mời.');
+      return (ok: false, message: 'Không thể chấp nhận lời mời.', roomId: null);
     }
   }
+
+  Future<({bool ok, String message})> declineFriendRequest(int friendshipId) =>
+      rejectFriendRequest(friendshipId);
 
   Future<({bool ok, String message})> rejectFriendRequest(int friendshipId) async {
     try {

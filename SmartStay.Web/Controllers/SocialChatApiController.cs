@@ -296,8 +296,43 @@ public sealed class SocialChatApiController : ControllerBase
         return Ok(new
         {
             success = true,
-            data = new { friends, incoming, outgoing, blocked }
+            data = new
+            {
+                friends,
+                incoming,
+                outgoing,
+                blocked,
+                incomingCount = incoming.Count,
+                outgoingCount = outgoing.Count
+            }
         });
+    }
+
+    private async Task BroadcastFriendStatusAsync(
+        int requesterId,
+        int addresseeId,
+        string action,
+        long? friendshipId = null,
+        long? roomId = null,
+        CancellationToken ct = default)
+    {
+        if (_hubContext == null) return;
+        try
+        {
+            await _hubContext.Clients.All.SendAsync("FriendStatusChanged", new
+            {
+                requesterId,
+                addresseeId,
+                action,
+                friendshipId,
+                roomId,
+                updatedAtUtc = DateTime.UtcNow
+            }, ct);
+        }
+        catch
+        {
+            // Không làm lỗi HTTP response nếu SignalR tạm gián đoạn
+        }
     }
 
     [HttpPost("api/social/friends/requests")]
@@ -334,6 +369,7 @@ public sealed class SocialChatApiController : ControllerBase
                 existing.UpdatedAt = now;
                 await _db.SaveChangesAsync(ct);
                 var directRoom = await EnsureDirectRoomAsync(uid.Value, req.TargetUserId, uid.Value, ct);
+                await BroadcastFriendStatusAsync(existing.RequesterId, existing.AddresseeId, "accepted", existing.Id, directRoom.Id, ct);
                 return Ok(new { success = true, message = "Đã tự động chấp nhận lời mời kết bạn!", friendshipId = existing.Id, status = "accepted", roomId = directRoom.Id });
             }
             existing.RequesterId = uid.Value;
@@ -342,6 +378,7 @@ public sealed class SocialChatApiController : ControllerBase
             existing.BlockedById = null;
             existing.UpdatedAt = now;
             await _db.SaveChangesAsync(ct);
+            await BroadcastFriendStatusAsync(existing.RequesterId, existing.AddresseeId, "request_sent", existing.Id, null, ct);
             return Ok(new { success = true, message = "Đã gửi lời mời kết bạn.", friendshipId = existing.Id, status = "pending" });
         }
 
@@ -355,6 +392,7 @@ public sealed class SocialChatApiController : ControllerBase
         };
         _db.Friendships.Add(entity);
         await _db.SaveChangesAsync(ct);
+        await BroadcastFriendStatusAsync(entity.RequesterId, entity.AddresseeId, "request_sent", entity.Id, null, ct);
 
         return Ok(new { success = true, message = "Đã gửi lời mời kết bạn.", friendshipId = entity.Id, status = "pending" });
     }
@@ -365,6 +403,9 @@ public sealed class SocialChatApiController : ControllerBase
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
 
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
+
         var entity = await _db.Friendships.FirstOrDefaultAsync(f => f.Id == friendshipId, ct);
         if (entity == null || entity.AddresseeId != uid.Value || entity.Status != "pending")
             return NotFound(new { success = false, message = "Không tìm thấy lời mời kết bạn hợp lệ." });
@@ -374,14 +415,26 @@ public sealed class SocialChatApiController : ControllerBase
         await _db.SaveChangesAsync(ct);
 
         var room = await EnsureDirectRoomAsync(entity.RequesterId, entity.AddresseeId, uid.Value, ct);
-        return Ok(new { success = true, message = "Đã chấp nhận lời mời kết bạn!", roomId = room.Id });
+        await BroadcastFriendStatusAsync(entity.RequesterId, entity.AddresseeId, "accepted", entity.Id, room.Id, ct);
+        return Ok(new
+        {
+            success = true,
+            message = "Đã chấp nhận lời mời kết bạn!",
+            friendshipId = entity.Id,
+            status = "accepted",
+            roomId = room.Id
+        });
     }
 
     [HttpPost("api/social/friends/{friendshipId:long}/reject")]
+    [HttpPost("api/social/friends/{friendshipId:long}/decline")]
     public async Task<IActionResult> RejectFriendRequest(long friendshipId, CancellationToken ct)
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
 
         var entity = await _db.Friendships.FirstOrDefaultAsync(f => f.Id == friendshipId, ct);
         if (entity == null || entity.AddresseeId != uid.Value || entity.Status != "pending")
@@ -390,7 +443,8 @@ public sealed class SocialChatApiController : ControllerBase
         entity.Status = "rejected";
         entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        return Ok(new { success = true, message = "Đã từ chối lời mời kết bạn." });
+        await BroadcastFriendStatusAsync(entity.RequesterId, entity.AddresseeId, "declined", entity.Id, null, ct);
+        return Ok(new { success = true, message = "Đã từ chối lời mời kết bạn.", status = "rejected" });
     }
 
     [HttpDelete("api/social/friends/{targetUserId:int}")]
@@ -399,15 +453,26 @@ public sealed class SocialChatApiController : ControllerBase
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
 
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
+
         var entity = await FindPairAsync(uid.Value, targetUserId, ct);
         if (entity == null)
             return NotFound(new { success = false, message = "Không có quan hệ bạn bè với tài khoản này." });
         if (entity.Status == "blocked" && entity.BlockedById != uid.Value)
             return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Không thể thay đổi trạng thái chặn của đối phương." });
 
+        var reqId = entity.RequesterId;
+        var addrId = entity.AddresseeId;
+        var wasPending = entity.Status == "pending";
         _db.Friendships.Remove(entity);
         await _db.SaveChangesAsync(ct);
-        return Ok(new { success = true, message = "Đã hủy kết bạn / thu hồi lời mời." });
+        await BroadcastFriendStatusAsync(reqId, addrId, wasPending ? "cancelled" : "unfriended", null, null, ct);
+        return Ok(new
+        {
+            success = true,
+            message = wasPending ? "Đã hủy lời mời kết bạn." : "Đã hủy kết bạn."
+        });
     }
 
     [HttpPost("api/social/friends/{targetUserId:int}/block")]

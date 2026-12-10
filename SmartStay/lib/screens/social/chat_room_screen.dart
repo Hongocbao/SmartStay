@@ -6,13 +6,17 @@ import '../../providers/social_chat_provider.dart';
 import '../../services/api_transport.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
-import '../../widgets/call_center_modal.dart';
 import '../../theme/smartstay_theme.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final ChatRoomModel room;
+  final bool autoStartVideoCall;
 
-  const ChatRoomScreen({super.key, required this.room});
+  const ChatRoomScreen({
+    super.key,
+    required this.room,
+    this.autoStartVideoCall = false,
+  });
 
   @override
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
@@ -33,6 +37,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       if (!mounted) return;
       _refreshMessages();
       context.read<SocialChatProvider>().loadMyActivePenalties();
+      if (widget.autoStartVideoCall) {
+        _startCall(isVideo: true);
+      }
       _pollTimer = Timer.periodic(const Duration(milliseconds: 3500), (_) {
         if (mounted) _refreshMessages();
       });
@@ -153,13 +160,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         );
       return;
     }
+    await _refreshMessages();
+    if (!mounted) return;
     _scrollToBottom();
-    showSmartStayCallModal(
-      context,
-      initialTargetRole: 'CuDan',
-      initialTargetName: widget.room.name,
-      initialVideo: isVideo,
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            isVideo
+                ? 'Đã gửi lời mời Gọi Video tới ${widget.room.name}.'
+                : 'Đã gửi lời mời Gọi Thoại tới ${widget.room.name}.',
+          ),
+          backgroundColor: SmartStayColors.success,
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   void _showImagePreview(String url) {

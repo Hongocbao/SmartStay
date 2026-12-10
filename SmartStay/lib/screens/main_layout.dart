@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/admin_provider.dart';
 import '../providers/invoice_provider.dart';
 import '../providers/room_discovery_provider.dart';
+import '../providers/social_chat_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../providers/community_provider.dart';
 import 'home/home_screen.dart';
@@ -93,6 +94,7 @@ class _MainLayoutState extends State<MainLayout> {
       final adminProv = context.read<AdminProvider>();
       final invoiceProv = context.read<InvoiceProvider>();
       final discoveryProv = context.read<RoomDiscoveryProvider>();
+      final socialProv = context.read<SocialChatProvider>();
       final ticketProv = context.read<TicketProvider>();
       final commProv = context.read<CommunityProvider>();
 
@@ -111,6 +113,10 @@ class _MainLayoutState extends State<MainLayout> {
         adminProv.syncWithCloudSupabase(includeAdminEndpoints: authProv.isAdmin),
         SystemConfig().loadFromBackend(),
         discoveryProv.syncAll(silent: true, emitToasts: true),
+        if (canAccessResidentRoomFeatures)
+          socialProv.refreshAll(silent: true)
+        else
+          Future<void>.sync(socialProv.clear),
         if (canAccessResidentRoomFeatures)
           ticketProv.syncTicketsFromCloud()
         else
@@ -339,6 +345,9 @@ class _MainLayoutState extends State<MainLayout> {
     final pendingRegCount = auth.isAdmin
         ? context.watch<RoomDiscoveryProvider>().pendingRegistrationsCount
         : 0;
+    final incomingSocialCount = (!auth.isAdmin && auth.hasAssignedRoom)
+        ? context.watch<SocialChatProvider>().incomingRequestCount
+        : 0;
     final sectionTitle = auth.isAdmin
         ? 'Ban quản lý'
         : (auth.hasAssignedRoom
@@ -525,6 +534,33 @@ class _MainLayoutState extends State<MainLayout> {
                                       color: SmartStayColors.dangerDark,
                                       fontFeatures:
                                           SmartStayTypography.tabularFeatures,
+                                    ),
+                                  ),
+                                ),
+                              if (!auth.isAdmin &&
+                                  item.screenIndex == 8 &&
+                                  incomingSocialCount > 0)
+                                Semantics(
+                                  label: '$incomingSocialCount lời mời kết bạn đang chờ',
+                                  child: Container(
+                                    key: const Key('sidebar_social_request_badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SmartStayColors.danger,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '$incomingSocialCount',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                        fontFeatures:
+                                            SmartStayTypography.tabularFeatures,
+                                      ),
                                     ),
                                   ),
                                 ),
