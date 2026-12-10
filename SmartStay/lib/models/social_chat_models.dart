@@ -42,6 +42,7 @@ class FriendshipItem {
   final String roomCode;
   final String status; // accepted | pending | blocked
   final bool blockedByMe;
+  final bool isOnline;
 
   const FriendshipItem({
     required this.friendshipId,
@@ -52,6 +53,7 @@ class FriendshipItem {
     required this.roomCode,
     required this.status,
     this.blockedByMe = false,
+    this.isOnline = false,
   });
 
   factory FriendshipItem.fromJson(Map<String, dynamic> json) {
@@ -64,6 +66,7 @@ class FriendshipItem {
       roomCode: (json['roomCode'] ?? '').toString(),
       status: (json['status'] ?? 'pending').toString(),
       blockedByMe: json['blockedByMe'] == true,
+      isOnline: json['isOnline'] == true,
     );
   }
 }
@@ -74,6 +77,7 @@ class ChatRoomMemberItem {
   final String? avatarUrl;
   final String roomCode;
   final String role;
+  final bool isOnline;
 
   const ChatRoomMemberItem({
     required this.userId,
@@ -81,6 +85,7 @@ class ChatRoomMemberItem {
     this.avatarUrl,
     required this.roomCode,
     required this.role,
+    this.isOnline = false,
   });
 
   factory ChatRoomMemberItem.fromJson(Map<String, dynamic> json) {
@@ -90,6 +95,7 @@ class ChatRoomMemberItem {
       avatarUrl: json['avatarUrl']?.toString(),
       roomCode: (json['roomCode'] ?? '').toString(),
       role: (json['role'] ?? 'member').toString(),
+      isOnline: json['isOnline'] == true,
     );
   }
 }
@@ -106,6 +112,8 @@ class ChatRoomModel {
   final String? lastMessageSender;
   final DateTime? lastMessageAt;
   final int unreadCount;
+  final bool isOnline;
+  final String myRole;
 
   const ChatRoomModel({
     required this.roomId,
@@ -119,6 +127,8 @@ class ChatRoomModel {
     this.lastMessageSender,
     this.lastMessageAt,
     this.unreadCount = 0,
+    this.isOnline = false,
+    this.myRole = 'member',
   });
 
   bool get isGroup => roomType == 'group';
@@ -150,6 +160,8 @@ class ChatRoomModel {
           ? (parsedAt.isUtc ? parsedAt.toLocal() : parsedAt)
           : null,
       unreadCount: ((json['unreadCount'] ?? 0) as num).toInt(),
+      isOnline: json['isOnline'] == true,
+      myRole: (json['myRole'] ?? 'member').toString(),
     );
   }
 }
@@ -161,10 +173,12 @@ class ChatMessageItem {
   final String senderName;
   final String? senderAvatarUrl;
   final bool isMine;
-  final String messageType; // text | image | call | system
+  final String messageType; // text | image | call | system | recalled
   final String content;
   final String? mediaUrl;
   final DateTime createdAt;
+
+  bool get isRecalled => messageType == 'recalled';
 
   const ChatMessageItem({
     required this.messageId,

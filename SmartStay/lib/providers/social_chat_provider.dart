@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/social_chat_models.dart';
@@ -461,6 +462,80 @@ class SocialChatProvider extends ChangeNotifier {
     } catch (_) {
       return (ok: false, message: 'Không thể thêm thành viên.');
     }
+  }
+
+  /// Thu hồi tin nhắn của chính mình (cập nhật lạc quan ngay trên UI rồi đồng bộ lại từ server).
+  Future<({bool ok, String message})> recallMessage(
+    int roomId,
+    int messageId,
+  ) async {
+    try {
+      final res = await sendApiRequest(
+        method: 'DELETE',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/messages/$messageId'),
+        headers: _headers(),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final list = _messagesByRoom[roomId];
+        if (list != null) {
+          _messagesByRoom[roomId] = list
+              .map(
+                (m) => m.messageId == messageId
+                    ? ChatMessageItem(
+                        messageId: m.messageId,
+                        roomId: m.roomId,
+                        senderId: m.senderId,
+                        senderName: m.senderName,
+                        senderAvatarUrl: m.senderAvatarUrl,
+                        isMine: m.isMine,
+                        messageType: 'recalled',
+                        content: '',
+                        mediaUrl: null,
+                        createdAt: m.createdAt,
+                      )
+                    : m,
+              )
+              .toList();
+          notifyListeners();
+        }
+        unawaited(loadRooms());
+        return (ok: true, message: msg);
+      }
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể thu hồi tin nhắn lúc này.');
+    }
+  }
+
+  /// Rời nhóm chat (xóa chính mình khỏi danh sách thành viên).
+  Future<({bool ok, String message})> leaveGroup(int roomId, int myUserId) async {
+    try {
+      final res = await sendApiRequest(
+        method: 'DELETE',
+        uri: Uri.parse(
+          '${ApiService.baseUrl}/chat/rooms/$roomId/members/$myUserId',
+        ),
+        headers: _headers(),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _rooms = _rooms.where((r) => r.roomId != roomId).toList();
+        _messagesByRoom.remove(roomId);
+        notifyListeners();
+        unawaited(loadRooms());
+        return (ok: true, message: msg);
+      }
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể rời nhóm lúc này.');
+    }
+  }
+
+  @visibleForTesting
+  void setRoomMessagesForTest(int roomId, List<ChatMessageItem> messages) {
+    _messagesByRoom[roomId] = List<ChatMessageItem>.from(messages);
+    notifyListeners();
   }
 
   Future<bool> loadRoomMessages(int roomId) async {

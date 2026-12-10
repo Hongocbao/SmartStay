@@ -1,13 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../models/social_chat_models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/social_chat_provider.dart';
-import '../../utils/formatters.dart';
+import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_ui.dart';
+import 'chat_conversation_pane.dart';
 import 'chat_room_screen.dart';
-import '../../theme/smartstay_theme.dart';
 
 class ResidentSocialScreen extends StatefulWidget {
   const ResidentSocialScreen({super.key});
@@ -18,14 +20,25 @@ class ResidentSocialScreen extends StatefulWidget {
 
 class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     with SingleTickerProviderStateMixin {
+  static const double _desktopBreakpoint = 840;
+  static const double _leftPaneWidth = 328;
+
   late final TabController _tabController;
+  final _quickFilterCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   Timer? _syncTimer;
+
+  int? _selectedRoomId;
+  bool _autoStartVideo = false;
+  int _paneNonce = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
@@ -48,6 +61,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
   void dispose() {
     _syncTimer?.cancel();
     _tabController.dispose();
+    _quickFilterCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -59,15 +73,39 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
       ..showSnackBar(
         SnackBar(
           content: Text(msg),
-          backgroundColor: isError
-              ? const Color(0xFFDC2626)
-              : const Color(0xFF16A34A),
+          backgroundColor:
+              isError ? SmartStayColors.danger : SmartStayColors.success,
         ),
       );
   }
 
+  void _openRoom(
+    ChatRoomModel room, {
+    required bool isDesktop,
+    bool autoStartVideoCall = false,
+  }) {
+    if (isDesktop) {
+      setState(() {
+        _selectedRoomId = room.roomId;
+        _autoStartVideo = autoStartVideoCall;
+        _paneNonce++;
+      });
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          room: room,
+          autoStartVideoCall: autoStartVideoCall,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDirectChat(
     int targetUserId, {
+    required bool isDesktop,
     bool autoStartVideoCall = false,
   }) async {
     final res = await context.read<SocialChatProvider>().openDirectRoom(
@@ -78,14 +116,10 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
       _showSnack(res.error ?? 'Không thể mở phòng chat.', isError: true);
       return;
     }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChatRoomScreen(
-          room: res.room!,
-          autoStartVideoCall: autoStartVideoCall,
-        ),
-      ),
+    _openRoom(
+      res.room!,
+      isDesktop: isDesktop,
+      autoStartVideoCall: autoStartVideoCall,
     );
   }
 
@@ -101,87 +135,11 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
       if (refreshSearch && _searchCtrl.text.trim().isNotEmpty) {
         unawaited(prov.searchResidents(_searchCtrl.text));
       }
-      // Tự động chuyển sang tab "Bạn bè" để có thể nhắn tin / gọi video ngay
       _tabController.animateTo(1);
     }
   }
 
-  Widget _buildUserAvatar(String fullName, String? avatarUrl, {double radius = 21}) {
-    final hasHttpAvatar = avatarUrl != null && avatarUrl.trim().startsWith('http');
-    final trimmed = fullName.trim();
-    final parts = trimmed.isEmpty ? <String>[] : trimmed.split(RegExp(r'\s+'));
-    final initials = parts.isEmpty
-        ? 'CD'
-        : (parts.length == 1
-              ? parts.first.substring(0, parts.first.length >= 2 ? 2 : 1)
-              : '${parts.first[0]}${parts.last[0]}')
-            .toUpperCase();
-
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: SmartStayColors.accentSoftOf(context),
-      backgroundImage: hasHttpAvatar ? NetworkImage(avatarUrl.trim()) : null,
-      child: hasHttpAvatar
-          ? null
-          : Text(
-              initials,
-              style: TextStyle(
-                fontSize: radius * 0.62,
-                fontWeight: FontWeight.w700,
-                color: SmartStayColors.accentOf(context),
-              ),
-            ),
-    );
-  }
-
-  Widget _buildSectionHeader({
-    required IconData icon,
-    required String title,
-    required int count,
-    bool highlightCount = false,
-  }) {
-    final badgeBg = highlightCount && count > 0
-        ? SmartStayColors.danger
-        : SmartStayColors.surfaceSubtleOf(context);
-    final badgeFg = highlightCount && count > 0
-        ? Colors.white
-        : SmartStayColors.secondaryInkOf(context);
-
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: SmartStayColors.accentOf(context)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 14.5,
-              color: SmartStayColors.inkOf(context),
-            ),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: badgeBg,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: badgeFg,
-              fontFeatures: SmartStayTypography.tabularFeatures,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _showCreateGroupDialog() async {
+  Future<void> _showCreateGroupDialog({required bool isDesktop}) async {
     final prov = context.read<SocialChatProvider>();
     final candidates = prov.friends;
     if (candidates.isEmpty) {
@@ -197,7 +155,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('Tạo Nhóm Chat Cư Dân'),
+          title: const Text('Tạo nhóm chat cư dân'),
           content: SizedBox(
             width: 380,
             child: SingleChildScrollView(
@@ -267,12 +225,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
                 if (res.room != null && mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ChatRoomScreen(room: res.room!),
-                    ),
-                  );
+                  _openRoom(res.room!, isDesktop: isDesktop);
                 } else {
                   _showSnack(
                     res.error ?? 'Không thể tạo nhóm chat.',
@@ -289,13 +242,60 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     nameCtrl.dispose();
   }
 
+  Widget _buildSectionHeader({
+    required IconData icon,
+    required String title,
+    required int count,
+    bool highlightCount = false,
+  }) {
+    final badgeBg = highlightCount && count > 0
+        ? SmartStayColors.danger
+        : SmartStayColors.surfaceSubtleOf(context);
+    final badgeFg = highlightCount && count > 0
+        ? Colors.white
+        : SmartStayColors.secondaryInkOf(context);
+
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: SmartStayColors.accentOf(context)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              color: SmartStayColors.inkOf(context),
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: badgeBg,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: badgeFg,
+              fontFeatures: SmartStayTypography.tabularFeatures,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (!auth.isAdmin && !auth.hasAssignedRoom) {
       return Scaffold(
         backgroundColor: SmartStayColors.canvasOf(context),
-        body: Center(
+        body: const Center(
           child: Padding(
             padding: EdgeInsets.all(24),
             child: SmartStayEmptyState(
@@ -310,30 +310,148 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     }
 
     final prov = context.watch<SocialChatProvider>();
-    final incomingCount = prov.incomingRequests.length;
 
     return Scaffold(
       backgroundColor: SmartStayColors.canvasOf(context),
-      body: Column(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= _desktopBreakpoint;
+
+          ChatRoomModel? activeRoom;
+          if (isDesktop && prov.rooms.isNotEmpty) {
+            if (_selectedRoomId != null) {
+              activeRoom = prov.rooms
+                  .where((r) => r.roomId == _selectedRoomId)
+                  .firstOrNull;
+            }
+            activeRoom ??= prov.rooms.first;
+          }
+
+          if (!isDesktop) {
+            return _buildLeftPanel(
+              prov,
+              isDesktop: false,
+              activeRoomId: null,
+            );
+          }
+
+          return Row(
+            children: [
+              SizedBox(
+                width: _leftPaneWidth,
+                child: _buildLeftPanel(
+                  prov,
+                  isDesktop: true,
+                  activeRoomId: activeRoom?.roomId,
+                ),
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: SmartStayColors.borderOf(context),
+              ),
+              Expanded(
+                child: activeRoom != null
+                    ? ChatConversationPane(
+                        key: ValueKey(
+                          'desktop-chat-${activeRoom.roomId}-$_paneNonce',
+                        ),
+                        room: activeRoom,
+                        autoStartVideoCall: _autoStartVideo,
+                        onLeftRoom: () {
+                          setState(() {
+                            _selectedRoomId = null;
+                            _autoStartVideo = false;
+                          });
+                        },
+                      )
+                    : _buildDesktopEmptyPane(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDesktopEmptyPane() {
+    return Container(
+      color: SmartStayColors.canvasOf(context),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(32),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: SmartStayColors.accentSoftOf(context),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.chat_bubble_outline_rounded,
+                size: 30,
+                color: SmartStayColors.accentOf(context),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Chọn một cuộc trò chuyện',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: SmartStayColors.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Chọn hội thoại bên trái để nhắn tin hoặc chuyển sang tab Tìm & Lời mời để kết nối với cư dân cùng tòa nhà.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: SmartStayColors.mutedInkOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeftPanel(
+    SocialChatProvider prov, {
+    required bool isDesktop,
+    required int? activeRoomId,
+  }) {
+    final incomingCount = prov.incomingRequests.length;
+    final showQuickFilter = _tabController.index != 2;
+
+    return Container(
+      color: SmartStayColors.surfaceOf(context),
+      child: Column(
         children: [
           if (prov.activePenalties.isNotEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               color: SmartStayColors.dangerSoftOf(context),
               child: Row(
                 children: [
                   Icon(
                     Icons.shield_outlined,
                     color: SmartStayColors.dangerOf(context),
-                    size: 18,
+                    size: 17,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       prov.activePenalties.first.formattedMessage,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: SmartStayColors.dangerOf(context),
                         fontWeight: FontWeight.w600,
                       ),
@@ -342,71 +460,136 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 ],
               ),
             ),
-          Container(
-            color: SmartStayColors.surfaceOf(context),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 6),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Bạn Bè & Nhắn Tin Cư Dân',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: SmartStayColors.inkOf(context),
+                Expanded(
+                  child: Text(
+                    'Bạn bè & Nhắn tin',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: SmartStayColors.inkOf(context),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tạo nhóm chat',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  style: IconButton.styleFrom(
+                    backgroundColor: SmartStayColors.surfaceSubtleOf(context),
+                  ),
+                  onPressed: () => _showCreateGroupDialog(isDesktop: isDesktop),
+                  icon: Icon(
+                    Icons.group_add_outlined,
+                    size: 20,
+                    color: SmartStayColors.inkOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (showQuickFilter)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+              child: TextField(
+                controller: _quickFilterCtrl,
+                onChanged: (_) => setState(() {}),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: SmartStayColors.inkOf(context),
+                ),
+                decoration: InputDecoration(
+                  hintText: _tabController.index == 0
+                      ? 'Tìm kiếm cuộc trò chuyện...'
+                      : 'Lọc danh sách bạn bè...',
+                  isDense: true,
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 19,
+                    color: SmartStayColors.mutedInkOf(context),
+                  ),
+                  suffixIcon: _quickFilterCtrl.text.trim().isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Xóa bộ lọc',
+                          onPressed: () {
+                            _quickFilterCtrl.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close_rounded, size: 17),
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: SmartStayColors.inputFillOf(context),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide(
+                      color: SmartStayColors.accentOf(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Container(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: SmartStayColors.borderOf(context)),
+              ),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: SmartStayColors.accentOf(context),
+              unselectedLabelColor: SmartStayColors.mutedInkOf(context),
+              indicatorColor: SmartStayColors.accentOf(context),
+              indicatorWeight: 2.2,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              labelStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+              tabs: [
+                Tab(text: 'Tin nhắn (${prov.rooms.length})'),
+                Tab(text: 'Bạn bè (${prov.friends.length})'),
+                Tab(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          incomingCount > 0
+                              ? 'Tìm & Lời mời ($incomingCount)'
+                              : 'Tìm & Lời mời',
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _showCreateGroupDialog,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F46E5),
-                        minimumSize: const Size(0, 44),
-                      ),
-                      icon: const Icon(Icons.group_add_rounded, size: 18),
-                      label: const Text('Tạo nhóm'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TabBar(
-                  controller: _tabController,
-                  labelColor: SmartStayColors.accentOf(context),
-                  unselectedLabelColor: SmartStayColors.mutedInkOf(context),
-                  indicatorColor: SmartStayColors.accentOf(context),
-                  tabs: [
-                    Tab(text: 'Tin nhắn (${prov.rooms.length})'),
-                    Tab(text: 'Bạn bè (${prov.friends.length})'),
-                    Tab(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              incomingCount > 0
-                                  ? 'Tìm & Lời mời ($incomingCount)'
-                                  : 'Tìm & Lời mời',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                      if (incomingCount > 0) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: SmartStayColors.danger,
+                            shape: BoxShape.circle,
                           ),
-                          if (incomingCount > 0) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: SmartStayColors.danger,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -415,9 +598,13 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildRoomsTab(prov),
-                _buildFriendsTab(prov),
-                _buildDiscoverAndRequestsTab(prov),
+                _buildRoomsTab(
+                  prov,
+                  isDesktop: isDesktop,
+                  activeRoomId: activeRoomId,
+                ),
+                _buildFriendsTab(prov, isDesktop: isDesktop),
+                _buildDiscoverAndRequestsTab(prov, isDesktop: isDesktop),
               ],
             ),
           ),
@@ -426,130 +613,178 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     );
   }
 
-  Widget _buildRoomsTab(SocialChatProvider prov) {
-    if (prov.rooms.isEmpty) {
-      return Center(
-        child: Padding(
+  Widget _buildRoomsTab(
+    SocialChatProvider prov, {
+    required bool isDesktop,
+    required int? activeRoomId,
+  }) {
+    final filter = _quickFilterCtrl.text.trim().toLowerCase();
+    final rooms = filter.isEmpty
+        ? prov.rooms
+        : prov.rooms
+              .where(
+                (r) =>
+                    r.name.toLowerCase().contains(filter) ||
+                    (r.lastMessageText?.toLowerCase().contains(filter) ?? false),
+              )
+              .toList();
+
+    if (rooms.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => prov.refreshAll(silent: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.forum_outlined,
-                size: 48,
-                color: SmartStayColors.mutedInkOf(context),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Chưa có cuộc trò chuyện nào',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Hãy sang tab "Tìm & Lời mời" để kết bạn với cư dân cùng tòa nhà rồi nhắn tin 1-1 hoặc lập nhóm chat.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: SmartStayColors.mutedInkOf(context)),
-              ),
-            ],
-          ),
+          children: [
+            const SizedBox(height: 36),
+            SmartStayEmptyState(
+              icon: Icons.forum_outlined,
+              title: filter.isEmpty
+                  ? 'Chưa có cuộc trò chuyện nào'
+                  : 'Không tìm thấy hội thoại phù hợp',
+              subtitle: filter.isEmpty
+                  ? 'Sang tab "Tìm & Lời mời" để kết bạn với cư dân cùng tòa nhà rồi nhắn tin 1-1 hoặc tạo nhóm.'
+                  : 'Thử nhập từ khóa khác để tìm kiếm hội thoại.',
+            ),
+          ],
         ),
       );
     }
 
     return RefreshIndicator(
       onRefresh: () => prov.refreshAll(silent: false),
-      child: ListView.separated(
-        padding: const EdgeInsets.all(14),
-        itemCount: prov.rooms.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        itemCount: rooms.length,
         itemBuilder: (_, idx) {
-          final room = prov.rooms[idx];
-          return Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: SmartStayColors.borderOf(context)),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 6,
-              ),
-              leading: CircleAvatar(
-                radius: 22,
-                backgroundColor: room.isGroup
-                    ? SmartStayColors.accentSoftOf(context)
-                    : SmartStayColors.infoSoftOf(context),
-                child: Icon(
-                  room.isGroup ? Icons.groups_outlined : Icons.person_outline,
-                  color: SmartStayColors.accentOf(context),
-                ),
-              ),
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      room.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14.5,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+          final room = rooms[idx];
+          final selected = isDesktop && activeRoomId == room.roomId;
+          final hasUnread = room.unreadCount > 0;
+          final preview = room.lastMessageText?.isNotEmpty == true
+              ? room.lastMessageText!
+              : (room.isGroup
+                    ? '${room.memberCount} thành viên'
+                    : 'Bắt đầu trò chuyện...');
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Material(
+              color: selected
+                  ? SmartStayColors.accentSoftOf(context)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                key: Key('room-tile-${room.roomId}'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _openRoom(room, isDesktop: isDesktop),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
                   ),
-                  if (room.lastMessageAt != null)
-                    Text(
-                      AppFormatters.dateTime(room.lastMessageAt!),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: SmartStayColors.mutedInkOf(context),
+                  child: Row(
+                    children: [
+                      SocialAvatar(
+                        name: room.name,
+                        avatarUrl: room.avatarUrl,
+                        radius: 23,
+                        isGroup: room.isGroup,
+                        isOnline: room.isOnline,
                       ),
-                    ),
-                ],
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        room.lastMessageText ??
-                            (room.isGroup
-                                ? '${room.memberCount} thành viên'
-                                : 'Bắt đầu trò chuyện...'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: SmartStayColors.mutedInkOf(context),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    room.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: hasUnread
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      color: SmartStayColors.inkOf(context),
+                                    ),
+                                  ),
+                                ),
+                                if (room.lastMessageAt != null) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    socialShortTime(room.lastMessageAt!),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: hasUnread
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: hasUnread
+                                          ? SmartStayColors.accentOf(context)
+                                          : SmartStayColors.mutedInkOf(context),
+                                      fontFeatures:
+                                          SmartStayTypography.tabularFeatures,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    preview,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: hasUnread
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: hasUnread
+                                          ? SmartStayColors.inkOf(context)
+                                          : SmartStayColors.mutedInkOf(context),
+                                    ),
+                                  ),
+                                ),
+                                if (hasUnread) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    key: Key('unread-badge-${room.roomId}'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SmartStayColors.accent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      room.unreadCount > 99
+                                          ? '99+'
+                                          : '${room.unreadCount}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: SmartStayTypography
+                                            .tabularFeatures,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    if (room.unreadCount > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          '${room.unreadCount}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => ChatRoomScreen(room: room)),
               ),
             ),
           );
@@ -558,20 +793,38 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     );
   }
 
-  Widget _buildFriendsTab(SocialChatProvider prov) {
-    if (prov.friends.isEmpty) {
+  Widget _buildFriendsTab(
+    SocialChatProvider prov, {
+    required bool isDesktop,
+  }) {
+    final filter = _quickFilterCtrl.text.trim().toLowerCase();
+    final friends = filter.isEmpty
+        ? prov.friends
+        : prov.friends
+              .where(
+                (f) =>
+                    f.fullName.toLowerCase().contains(filter) ||
+                    f.roomCode.toLowerCase().contains(filter) ||
+                    f.phone.toLowerCase().contains(filter),
+              )
+              .toList();
+
+    if (friends.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => prov.refreshAll(silent: false),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
-            const SizedBox(height: 48),
+            const SizedBox(height: 36),
             SmartStayEmptyState(
               icon: Icons.people_outline_rounded,
-              title: 'Bạn chưa có bạn bè nào',
-              subtitle:
-                  'Hãy sang tab "Tìm & Lời mời" để gửi lời mời hoặc chấp nhận lời mời kết bạn từ cư dân khác.',
+              title: filter.isEmpty
+                  ? 'Bạn chưa có bạn bè nào'
+                  : 'Không tìm thấy bạn bè phù hợp',
+              subtitle: filter.isEmpty
+                  ? 'Hãy sang tab "Tìm & Lời mời" để gửi lời mời hoặc chấp nhận lời mời kết bạn.'
+                  : 'Thử nhập tên, số phòng hoặc số điện thoại khác.',
             ),
           ],
         ),
@@ -582,67 +835,86 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
       onRefresh: () => prov.refreshAll(silent: false),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(14),
-        itemCount: prov.friends.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        itemCount: friends.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
         itemBuilder: (_, idx) {
-          final f = prov.friends[idx];
-          return Card(
-            elevation: 0,
-            color: SmartStayColors.surfaceOf(context),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: SmartStayColors.borderOf(context)),
+          final f = friends[idx];
+          final subtitleParts = [
+            if (f.roomCode.isNotEmpty) 'Phòng ${f.roomCode}',
+            if (f.isOnline) 'Đang hoạt động' else if (f.phone.isNotEmpty) f.phone,
+          ];
+
+          return Container(
+            decoration: BoxDecoration(
+              color: SmartStayColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 6,
+                horizontal: 10,
+                vertical: 4,
               ),
-              leading: _buildUserAvatar(f.fullName, f.avatarUrl),
+              onTap: () => _openDirectChat(f.userId, isDesktop: isDesktop),
+              leading: SocialAvatar(
+                name: f.fullName,
+                avatarUrl: f.avatarUrl,
+                radius: 20,
+                isOnline: f.isOnline,
+              ),
               title: Text(
                 f.fullName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: SmartStayColors.inkOf(context),
                 ),
               ),
               subtitle: Text(
-                f.roomCode.isNotEmpty
-                    ? 'Phòng ${f.roomCode} · ${f.phone}'
-                    : f.phone,
+                subtitleParts.join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: SmartStayColors.secondaryInkOf(context),
-                  fontSize: 12.5,
+                  fontSize: 12,
+                  color: f.isOnline
+                      ? SmartStayColors.successOf(context)
+                      : SmartStayColors.mutedInkOf(context),
                 ),
               ),
-              trailing: Wrap(
-                spacing: 2,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
                     tooltip: 'Nhắn tin 1-1',
                     constraints: const BoxConstraints(
-                      minWidth: 44,
+                      minWidth: 40,
                       minHeight: 44,
                     ),
-                    onPressed: () => _openDirectChat(f.userId),
+                    onPressed: () =>
+                        _openDirectChat(f.userId, isDesktop: isDesktop),
                     icon: Icon(
                       Icons.chat_bubble_outline_rounded,
+                      size: 19,
                       color: SmartStayColors.accentOf(context),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Gọi Video',
                     constraints: const BoxConstraints(
-                      minWidth: 44,
+                      minWidth: 40,
                       minHeight: 44,
                     ),
                     onPressed: () => _openDirectChat(
                       f.userId,
+                      isDesktop: isDesktop,
                       autoStartVideoCall: true,
                     ),
                     icon: Icon(
                       Icons.videocam_outlined,
+                      size: 20,
                       color: SmartStayColors.successOf(context),
                     ),
                   ),
@@ -682,13 +954,16 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     );
   }
 
-  Widget _buildIncomingRequestCard(SocialChatProvider prov, FriendshipItem req) {
+  Widget _buildIncomingRequestCard(
+    SocialChatProvider prov,
+    FriendshipItem req,
+  ) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SmartStayColors.surfaceOf(context),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: SmartStayColors.accentOf(context).withValues(alpha: 0.35),
         ),
@@ -698,27 +973,35 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
         children: [
           Row(
             children: [
-              _buildUserAvatar(req.fullName, req.avatarUrl),
-              const SizedBox(width: 12),
+              SocialAvatar(
+                name: req.fullName,
+                avatarUrl: req.avatarUrl,
+                radius: 20,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       req.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 14.5,
+                        fontSize: 14,
                         color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       req.phone.isNotEmpty
-                          ? '${req.phone} · Muốn kết bạn với bạn'
-                          : 'Cư dân SmartStay · Muốn kết bạn với bạn',
+                          ? '${req.phone} · Muốn kết bạn'
+                          : 'Cư dân SmartStay · Muốn kết bạn',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: SmartStayColors.secondaryInkOf(context),
                       ),
                     ),
@@ -727,7 +1010,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -737,9 +1020,9 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 style: FilledButton.styleFrom(
                   backgroundColor: SmartStayColors.success,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(124, 44),
+                  minimumSize: const Size(116, 44),
                 ),
-                icon: const Icon(Icons.check_rounded, size: 18),
+                icon: const Icon(Icons.check_rounded, size: 17),
                 label: const Text('Chấp nhận'),
               ),
               OutlinedButton.icon(
@@ -749,10 +1032,12 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: SmartStayColors.inkOf(context),
-                  side: BorderSide(color: SmartStayColors.borderStrongOf(context)),
-                  minimumSize: const Size(108, 44),
+                  side: BorderSide(
+                    color: SmartStayColors.borderStrongOf(context),
+                  ),
+                  minimumSize: const Size(100, 44),
                 ),
-                icon: const Icon(Icons.close_rounded, size: 18),
+                icon: const Icon(Icons.close_rounded, size: 17),
                 label: const Text('Từ chối'),
               ),
             ],
@@ -762,19 +1047,26 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     );
   }
 
-  Widget _buildOutgoingRequestCard(SocialChatProvider prov, FriendshipItem req) {
+  Widget _buildOutgoingRequestCard(
+    SocialChatProvider prov,
+    FriendshipItem req,
+  ) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SmartStayColors.surfaceOf(context),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: Row(
         children: [
-          _buildUserAvatar(req.fullName, req.avatarUrl),
-          const SizedBox(width: 12),
+          SocialAvatar(
+            name: req.fullName,
+            avatarUrl: req.avatarUrl,
+            radius: 19,
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -785,27 +1077,27 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
+                    fontSize: 13.5,
                     color: SmartStayColors.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   req.phone.isNotEmpty
-                      ? '${req.phone} · Đang chờ phản hồi'
+                      ? '${req.phone} · Đang chờ'
                       : 'Đang chờ phản hồi',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     color: SmartStayColors.secondaryInkOf(context),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
+          const SizedBox(width: 6),
+          OutlinedButton(
             onPressed: () async {
               final r = await prov.unfriendOrCancel(req.userId);
               _showSnack(r.message, isError: !r.ok);
@@ -816,23 +1108,26 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45),
               ),
               minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
-            icon: const Icon(Icons.person_remove_outlined, size: 17),
-            label: const Text('Hủy lời mời'),
+            child: const Text('Hủy lời mời'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDiscoverAndRequestsTab(SocialChatProvider prov) {
+  Widget _buildDiscoverAndRequestsTab(
+    SocialChatProvider prov, {
+    required bool isDesktop,
+  }) {
     final queryText = _searchCtrl.text.trim();
 
     return RefreshIndicator(
       onRefresh: () => prov.refreshAll(silent: false),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         children: [
           Row(
             children: [
@@ -847,9 +1142,14 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     }
                   },
                   onSubmitted: (v) => prov.searchResidents(v),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: SmartStayColors.inkOf(context),
+                  ),
                   decoration: InputDecoration(
-                    hintText: 'Nhập chính xác SĐT, email hoặc tên đăng nhập...',
-                    prefixIcon: const Icon(Icons.person_search_outlined),
+                    hintText: 'Nhập chính xác SĐT, email...',
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.person_search_outlined, size: 19),
                     suffixIcon: queryText.isNotEmpty
                         ? IconButton(
                             tooltip: 'Xóa từ khóa',
@@ -858,13 +1158,13 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                               prov.clearSearch();
                               setState(() {});
                             },
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                            icon: const Icon(Icons.close_rounded, size: 17),
                           )
                         : null,
                     filled: true,
                     fillColor: SmartStayColors.inputFillOf(context),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(
                         color: SmartStayColors.borderOf(context),
                       ),
@@ -874,18 +1174,20 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               ),
               const SizedBox(width: 8),
               SizedBox(
-                height: 50,
-                child: FilledButton.icon(
+                height: 46,
+                child: FilledButton(
                   onPressed: prov.isSearching || queryText.isEmpty
                       ? null
                       : () => prov.searchResidents(_searchCtrl.text),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
+                    backgroundColor: SmartStayColors.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: prov.isSearching
+                  child: prov.isSearching
                       ? const SizedBox(
                           width: 16,
                           height: 16,
@@ -894,21 +1196,18 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.search_rounded, size: 18),
-                  label: const Text('Tìm'),
+                      : const Text('Tìm'),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Kết quả tìm kiếm (nếu đã bấm Tìm) hoặc hướng dẫn tìm kiếm bảo mật
+          const SizedBox(height: 10),
           if (!prov.hasSearched || queryText.isEmpty)
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: SmartStayColors.surfaceOf(context),
-                borderRadius: BorderRadius.circular(14),
+                color: SmartStayColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Row(
@@ -916,15 +1215,15 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 children: [
                   Icon(
                     Icons.shield_outlined,
-                    size: 20,
+                    size: 18,
                     color: SmartStayColors.accentOf(context),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Nhập chính xác số điện thoại của cư dân để tìm và gửi lời mời kết bạn (hỗ trợ SĐT đủ số, email hoặc tên đăng nhập; không hiển thị danh sách công khai).',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         height: 1.4,
                         color: SmartStayColors.secondaryInkOf(context),
                       ),
@@ -948,11 +1247,12 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             ),
             const SizedBox(height: 8),
             ...prov.searchResults.map((peer) {
-              Widget trailing;
+              Widget action;
               switch (peer.relationStatus) {
                 case 'accepted':
-                  trailing = OutlinedButton.icon(
-                    onPressed: () => _openDirectChat(peer.userId),
+                  action = OutlinedButton.icon(
+                    onPressed: () =>
+                        _openDirectChat(peer.userId, isDesktop: isDesktop),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 44),
                     ),
@@ -960,7 +1260,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     label: const Text('Nhắn tin'),
                   );
                 case 'pending_sent':
-                  trailing = OutlinedButton(
+                  action = OutlinedButton(
                     onPressed: () async {
                       final r = await prov.unfriendOrCancel(peer.userId);
                       _showSnack(r.message, isError: !r.ok);
@@ -974,7 +1274,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     child: const Text('Hủy lời mời'),
                   );
                 case 'pending_received':
-                  trailing = Wrap(
+                  action = Wrap(
                     spacing: 6,
                     children: [
                       FilledButton(
@@ -1015,7 +1315,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     ],
                   );
                 case 'blocked_by_me':
-                  trailing = TextButton(
+                  action = TextButton(
                     onPressed: () async {
                       final r = await prov.unblockUser(peer.userId);
                       _showSnack(r.message, isError: !r.ok);
@@ -1026,7 +1326,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     child: const Text('Bỏ chặn'),
                   );
                 default:
-                  trailing = FilledButton.icon(
+                  action = FilledButton.icon(
                     onPressed: () async {
                       final r = await prov.sendFriendRequest(peer.userId);
                       _showSnack(r.message, isError: !r.ok);
@@ -1035,7 +1335,8 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                       }
                     },
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF4F46E5),
+                      backgroundColor: SmartStayColors.accent,
+                      foregroundColor: Colors.white,
                       minimumSize: const Size(0, 44),
                     ),
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
@@ -1048,52 +1349,62 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                   ? 'Phòng ${peer.roomCode} · ${peer.phone}'
                   : (peer.phone.isNotEmpty ? peer.phone : 'Cư dân SmartStay');
 
-              return Card(
-                elevation: 0,
-                color: SmartStayColors.surfaceOf(context),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: SmartStayColors.borderOf(context)),
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: SmartStayColors.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      _buildUserAvatar(peer.fullName, peer.avatarUrl),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              peer.fullName,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: SmartStayColors.inkOf(context),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitleText,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: SmartStayColors.secondaryInkOf(context),
-                              ),
-                            ),
-                          ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        SocialAvatar(
+                          name: peer.fullName,
+                          avatarUrl: peer.avatarUrl,
+                          radius: 19,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      trailing,
-                    ],
-                  ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                peer.fullName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: SmartStayColors.inkOf(context),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitleText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: SmartStayColors.secondaryInkOf(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    action,
+                  ],
                 ),
               );
             }),
           ],
 
-          // KHU VỰC 1: LỜI MỜI KẾT BẠN ĐÃ NHẬN (luôn hiển thị rõ)
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _buildSectionHeader(
             icon: Icons.person_add_alt_1_outlined,
             title: 'Lời mời kết bạn đã nhận',
@@ -1103,16 +1414,16 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           const SizedBox(height: 8),
           if (prov.incomingRequests.isEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               decoration: BoxDecoration(
-                color: SmartStayColors.surfaceOf(context),
-                borderRadius: BorderRadius.circular(14),
+                color: SmartStayColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Text(
                 'Chưa có lời mời kết bạn nào đang chờ duyệt.',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   color: SmartStayColors.mutedInkOf(context),
                 ),
               ),
@@ -1122,8 +1433,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               (req) => _buildIncomingRequestCard(prov, req),
             ),
 
-          // KHU VỰC 2: LỜI MỜI ĐÃ GỬI (luôn hiển thị rõ)
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _buildSectionHeader(
             icon: Icons.schedule_send_outlined,
             title: 'Lời mời đã gửi',
@@ -1132,16 +1442,16 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           const SizedBox(height: 8),
           if (prov.outgoingRequests.isEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               decoration: BoxDecoration(
-                color: SmartStayColors.surfaceOf(context),
-                borderRadius: BorderRadius.circular(14),
+                color: SmartStayColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Text(
                 'Bạn chưa gửi lời mời kết bạn nào đang chờ phản hồi.',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   color: SmartStayColors.mutedInkOf(context),
                 ),
               ),
@@ -1152,7 +1462,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             ),
 
           if (prov.blockedUsers.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             _buildSectionHeader(
               icon: Icons.block_outlined,
               title: 'Danh sách đã chặn',
@@ -1160,15 +1470,19 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             ),
             const SizedBox(height: 8),
             ...prov.blockedUsers.map(
-              (b) => Card(
-                elevation: 0,
-                color: SmartStayColors.surfaceOf(context),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: SmartStayColors.borderOf(context)),
+              (b) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: SmartStayColors.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
                 child: ListTile(
-                  leading: _buildUserAvatar(b.fullName, b.avatarUrl),
+                  leading: SocialAvatar(
+                    name: b.fullName,
+                    avatarUrl: b.avatarUrl,
+                    radius: 18,
+                  ),
                   title: Text(b.fullName),
                   trailing: TextButton(
                     onPressed: () async {

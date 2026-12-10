@@ -51,7 +51,10 @@ public sealed class SocialChatApiController : ControllerBase
     private int? GetCurrentUserId()
     {
         var raw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return int.TryParse(raw, out var id) && id > 0 ? id : null;
+        if (!int.TryParse(raw, out var id) || id <= 0) return null;
+        // Mọi request social/chat đã xác thực đều là "nhịp tim" online (Flutter poll 3.5s–12s)
+        SocialPresenceTracker.Touch(id);
+        return id;
     }
 
     private static string BuildDirectKey(int userA, int userB) =>
@@ -284,6 +287,7 @@ public sealed class SocialChatApiController : ControllerBase
                 roomCode = isAccepted ? (roomCode ?? string.Empty) : string.Empty,
                 status = f.Status,
                 blockedByMe = f.Status == "blocked" && f.BlockedById == uid.Value,
+                isOnline = isAccepted && SocialPresenceTracker.IsOnline(peerId),
                 updatedAtUtc = DateTime.SpecifyKind(f.UpdatedAt, DateTimeKind.Utc)
             };
         }
@@ -586,6 +590,10 @@ public sealed class SocialChatApiController : ControllerBase
                 name = displayName,
                 avatarUrl = r.RoomType == "direct" ? otherMember?.User?.AvatarUrl : r.AvatarUrl,
                 peerUserId = otherMember?.UserId,
+                isOnline = r.RoomType == "direct"
+                    ? (otherMember != null && SocialPresenceTracker.IsOnline(otherMember.UserId))
+                    : r.Members.Any(m => m.UserId != uid.Value && SocialPresenceTracker.IsOnline(m.UserId)),
+                myRole = myMembership?.Role ?? "member",
                 memberCount = r.Members.Count,
                 members = r.Members.Select(m => new
                 {
@@ -593,14 +601,20 @@ public sealed class SocialChatApiController : ControllerBase
                     fullName = m.User?.HoTen ?? $"User #{m.UserId}",
                     avatarUrl = m.User?.AvatarUrl,
                     roomCode = roomCodeMap.TryGetValue(m.UserId, out var rc) ? rc : string.Empty,
-                    role = m.Role
+                    role = m.Role,
+                    isOnline = m.UserId == uid.Value || SocialPresenceTracker.IsOnline(m.UserId)
                 }).ToList(),
                 lastMessage = lastMsg == null ? null : new
                 {
                     messageId = lastMsg.Id,
                     senderName = lastMsg.Sender?.HoTen ?? "Cư dân",
                     messageType = lastMsg.MessageType,
-                    content = lastMsg.MessageType == "image" ? "[Hình ảnh]" : (lastMsg.Content ?? string.Empty),
+                    content = lastMsg.MessageType switch
+                    {
+                        "image" => "[Hình ảnh]",
+                        RecalledMessageType => "Tin nhắn đã được thu hồi",
+                        _ => lastMsg.Content ?? string.Empty
+                    },
                     createdAtUtc = DateTime.SpecifyKind(lastMsg.CreatedAt, DateTimeKind.Utc)
                 },
                 unreadCount,
@@ -764,6 +778,50 @@ public sealed class SocialChatApiController : ControllerBase
     }
 
     // ======================== 3. TIN NHẮN, ẢNH (chat-media) & GỌI VIDEO ========================
+
+    public const string RecalledMessageType = "recalled";
+    private static readonly TimeSpan RecallWindow = TimeSpan.FromHours(24);
+
+    /// <summary>Thu hồi tin nhắn của chính mình (trong 24 giờ): xóa nội dung + ảnh, giữ lại dấu vết "đã thu hồi".</summary>
+    [HttpDelete("api/chat/messages/{messageId:long}")]
+    public async Task<IActionResult> RecallMessage(long messageId, CancellationToken ct)
+    {
+        var uid = GetCurrentUserId();
+        if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var msg = await _db.ChatMessages.FirstOrDefaultAsync(m => m.Id == messageId, ct);
+        if (msg == null)
+            return NotFound(new { success = false, message = "Không tìm thấy tin nhắn." });
+        if (msg.SenderId != uid.Value)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn chỉ có thể thu hồi tin nhắn của chính mình." });
+        if (msg.MessageType is not ("text" or "image"))
+            return BadRequest(new { success = false, message = "Loại tin nhắn này không thể thu hồi." });
+        if (DateTime.UtcNow - DateTime.SpecifyKind(msg.CreatedAt, DateTimeKind.Utc) > RecallWindow)
+            return BadRequest(new { success = false, message = "Chỉ có thể thu hồi tin nhắn trong vòng 24 giờ." });
+
+        var stillMember = await _db.ChatRoomMembers.AnyAsync(m => m.RoomId == msg.RoomId && m.UserId == uid.Value, ct);
+        if (!stillMember)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không còn thuộc phòng chat này." });
+
+        msg.MessageType = RecalledMessageType;
+        msg.Content = null;
+        msg.MediaUrl = null;
+        await _db.SaveChangesAsync(ct);
+
+        if (_hubContext != null)
+        {
+            try
+            {
+                await _hubContext.Clients.All.SendAsync("ChatMessageRecalled", new { roomId = msg.RoomId, messageId = msg.Id, senderId = uid.Value }, ct);
+            }
+            catch
+            {
+                // Bỏ qua lỗi broadcast tạm thời
+            }
+        }
+
+        return Ok(new { success = true, message = "Đã thu hồi tin nhắn.", data = new { messageId = msg.Id, roomId = msg.RoomId, messageType = RecalledMessageType } });
+    }
 
     [HttpGet("api/chat/rooms/{roomId:long}/messages")]
     public async Task<IActionResult> GetRoomMessages(long roomId, [FromQuery] int limit = 60, [FromQuery] long? beforeId = null, CancellationToken ct = default)
@@ -1107,6 +1165,23 @@ public sealed class SocialChatApiController : ControllerBase
             }
         });
     }
+}
+
+/// <summary>
+/// Theo dõi trạng thái online nhẹ (in-memory) dựa trên nhịp request đã xác thực của Social/Chat API.
+/// Người dùng được coi là online nếu có request trong 60 giây gần nhất.
+/// </summary>
+public static class SocialPresenceTracker
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> _lastSeen = new();
+    public static readonly TimeSpan OnlineWindow = TimeSpan.FromSeconds(60);
+
+    public static void Touch(int userId) => _lastSeen[userId] = DateTime.UtcNow;
+
+    public static bool IsOnline(int userId) =>
+        _lastSeen.TryGetValue(userId, out var seen) && DateTime.UtcNow - seen <= OnlineWindow;
+
+    public static void Reset() => _lastSeen.Clear();
 }
 
 public sealed class FriendTargetRequest
