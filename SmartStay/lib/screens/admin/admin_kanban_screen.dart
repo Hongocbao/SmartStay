@@ -8,6 +8,7 @@ import '../../services/api_transport.dart';
 import '../../utils/formatters.dart';
 import '../ticket/ticket_detail_screen.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../theme/smartstay_theme.dart';
 
 class AdminKanbanScreen extends StatefulWidget {
   const AdminKanbanScreen({super.key});
@@ -111,9 +112,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
         actions: [
           IconButton(
             tooltip: 'Tạo phiếu sự cố kỹ thuật mới',
-            icon: const Icon(
+            icon: Icon(
               Icons.add_circle_rounded,
-              color: Color(0xFF2563EB),
+              color: SmartStayColors.accentOf(context),
             ),
             onPressed: () =>
                 _showCreateTicketModal(context, ticketProvider, admin),
@@ -123,9 +124,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
             ? null
             : TabBar(
                 controller: _tabController,
-                indicatorColor: const Color(0xFF4F46E5),
-                labelColor: const Color(0xFF4F46E5),
-                unselectedLabelColor: const Color(0xFF64748B),
+                indicatorColor: SmartStayColors.accentOf(context),
+                labelColor: SmartStayColors.accentOf(context),
+                unselectedLabelColor: SmartStayColors.mutedInkOf(context),
                 labelStyle: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
@@ -243,22 +244,22 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
             ),
             child: Wrap(
               spacing: 8,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.view_kanban_rounded,
                       size: 17,
-                      color: Color(0xFF4F46E5),
+                      color: SmartStayColors.accentOf(context),
                     ),
                     SizedBox(width: 6),
                     Text(
@@ -266,7 +267,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
-                        color: Color(0xFF1E293B),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                   ],
@@ -276,20 +277,20 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                   const Color(0xFFF1F5F9),
                   const Color(0xFF475569),
                 ),
-                const Icon(
+                Icon(
                   Icons.arrow_forward_rounded,
                   size: 14,
-                  color: Color(0xFF94A3B8),
+                  color: SmartStayColors.mutedInkOf(context),
                 ),
                 _buildStepPill(
                   '2. Đang sửa',
                   const Color(0xFFEEF2FF),
                   const Color(0xFF4F46E5),
                 ),
-                const Icon(
+                Icon(
                   Icons.arrow_forward_rounded,
                   size: 14,
-                  color: Color(0xFF94A3B8),
+                  color: SmartStayColors.mutedInkOf(context),
                 ),
                 _buildStepPill(
                   '3. Hoàn thành',
@@ -302,17 +303,17 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEEF2FF),
+                    color: SmartStayColors.infoSoftOf(context),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFC7D2FE)),
+                    border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.open_with_rounded,
                         size: 13,
-                        color: Color(0xFF4F46E5),
+                        color: SmartStayColors.accentOf(context),
                       ),
                       SizedBox(width: 4),
                       Text(
@@ -320,7 +321,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF4F46E5),
+                          color: SmartStayColors.accentOf(context),
                         ),
                       ),
                     ],
@@ -489,16 +490,16 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Text(
                       '${columnTickets.length} Ticket${columnTickets.length > 1 ? 's' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
+                        color: SmartStayColors.secondaryInkOf(context),
                       ),
                     ),
                   ),
@@ -591,7 +592,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
               Text(
                 'Không có sự cố nào ở cột "$status"\nNhấn giữ thẻ và kéo vào tiêu đề tab để chuyển cột',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                style: TextStyle(color: SmartStayColors.mutedInkOf(context), fontSize: 13),
               ),
             ],
           ),
@@ -684,7 +685,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isOverdue ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
@@ -712,10 +713,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.drag_indicator_rounded,
                       size: 16,
-                      color: Color(0xFF94A3B8),
+                      color: SmartStayColors.mutedInkOf(context),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -723,15 +724,15 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: SmartStayColors.surfaceSubtleOf(context),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         ticket.ticketCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
-                          color: Color(0xFF475569),
+                          color: SmartStayColors.secondaryInkOf(context),
                         ),
                       ),
                     ),
@@ -741,15 +742,15 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: SmartStayColors.infoSoftOf(context),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         ticket.roomCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
-                          color: Color(0xFF2563EB),
+                          color: SmartStayColors.accentOf(context),
                         ),
                       ),
                     ),
@@ -761,9 +762,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                 tooltip: 'Gọi cư dân về sự cố này',
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                icon: const Icon(
+                icon: Icon(
                   Icons.video_call_rounded,
-                  color: Color(0xFF4F46E5),
+                  color: SmartStayColors.accentOf(context),
                   size: 20,
                 ),
                 onPressed: !{'Chờ xử lý', 'Đang sửa'}.contains(ticket.status)
@@ -798,10 +799,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
           const SizedBox(height: 10),
           Text(
             ticket.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 14,
-              color: Color(0xFF0F172A),
+              color: SmartStayColors.inkOf(context),
             ),
           ),
           const SizedBox(height: 4),
@@ -809,9 +810,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
             ticket.description,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Color(0xFF64748B),
+              color: SmartStayColors.mutedInkOf(context),
               height: 1.3,
             ),
           ),
@@ -839,25 +840,25 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
+                        color: SmartStayColors.infoSoftOf(context),
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                        border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.photo_camera_rounded,
                             size: 12,
-                            color: Color(0xFF2563EB),
+                            color: SmartStayColors.accentOf(context),
                           ),
                           const SizedBox(width: 4),
                           Text(
                             'Ảnh hiện trường (${ticket.images.where((m) => m.imageType != 'VideoSuCo').length})',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1D4ED8),
+                              color: SmartStayColors.accentOf(context),
                             ),
                           ),
                         ],
@@ -870,17 +871,17 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
+                        color: SmartStayColors.dangerSoftOf(context),
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFFCA5A5)),
+                        border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.videocam_rounded,
                             size: 12,
-                            color: Color(0xFFDC2626),
+                            color: SmartStayColors.dangerOf(context),
                           ),
                           SizedBox(width: 4),
                           Text(
@@ -888,7 +889,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFDC2626),
+                              color: SmartStayColors.dangerOf(context),
                             ),
                           ),
                         ],
@@ -948,16 +949,16 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
           ],
 
           const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          Divider(height: 1, color: SmartStayColors.dividerOf(context)),
           const SizedBox(height: 10),
 
           // Kỹ thuật viên phụ trách & lịch sử
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.engineering_outlined,
                 size: 14,
-                color: Color(0xFF64748B),
+                color: SmartStayColors.mutedInkOf(context),
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -984,17 +985,17 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.history_rounded,
                       size: 14,
-                      color: Color(0xFF2563EB),
+                      color: SmartStayColors.accentOf(context),
                     ),
                     const SizedBox(width: 2),
                     Text(
                       'Lịch sử (${ticket.activityLogs.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
-                        color: Color(0xFF2563EB),
+                        color: SmartStayColors.accentOf(context),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1168,15 +1169,15 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                       horizontal: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: SmartStayColors.successSoftOf(context),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.verified_rounded,
                           size: 15,
-                          color: Color(0xFF16A34A),
+                          color: SmartStayColors.successOf(context),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -1184,9 +1185,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                             'Đã xong • Chi phí: ${Formatters.formatCurrency(ticket.materialCost ?? 0)} • ${ticket.rating != null ? "${ticket.rating}★" : "Chờ đánh giá"}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: Color(0xFF16A34A),
+                              color: SmartStayColors.successOf(context),
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1198,20 +1199,20 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                 const SizedBox(width: 4),
                 IconButton(
                   tooltip: 'Sửa chi phí vật tư',
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.edit_note_rounded,
                     size: 20,
-                    color: Color(0xFF4F46E5),
+                    color: SmartStayColors.accentOf(context),
                   ),
                   onPressed: () =>
                       _showCompleteDialog(context, ticket, ticketProvider),
                 ),
                 IconButton(
                   tooltip: 'Chuyển lại Đang sửa',
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.replay_rounded,
                     size: 18,
-                    color: Color(0xFF64748B),
+                    color: SmartStayColors.mutedInkOf(context),
                   ),
                   onPressed: () => _handleTicketDrop(
                     context,
@@ -1257,7 +1258,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
               ),
               Text(
                 'Phòng: ${ticket.roomCode} • Mức ưu tiên: ${ticket.priority}',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
               ),
               const SizedBox(height: 16),
               const Text(
@@ -1268,9 +1269,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
               ...staffList.map((staff) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFEFF6FF),
-                    child: Icon(Icons.person, color: Color(0xFF2563EB)),
+                  leading: CircleAvatar(
+                    backgroundColor: SmartStayColors.infoSoftOf(context),
+                    child: Icon(Icons.person, color: SmartStayColors.accentOf(context)),
                   ),
                   title: Text(
                     staff.fullName,
@@ -1281,9 +1282,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                   ),
                   subtitle: Text(
                     staff.phone,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF64748B),
+                      color: SmartStayColors.mutedInkOf(context),
                     ),
                   ),
                   trailing: const Icon(
@@ -1413,10 +1414,10 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.radio_button_checked,
                             size: 14,
-                            color: Color(0xFF2563EB),
+                            color: SmartStayColors.accentOf(context),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -1432,9 +1433,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                                 ),
                                 Text(
                                   'Người thực hiện: ${log.actorName} • ${Formatters.formatDateTime(log.timestamp)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
-                                    color: Color(0xFF64748B),
+                                    color: SmartStayColors.mutedInkOf(context),
                                   ),
                                 ),
                                 if (log.note != null && log.note!.isNotEmpty)
@@ -1489,9 +1490,9 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             return AlertDialog(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.build_circle_rounded, color: Color(0xFF2563EB)),
+                  Icon(Icons.build_circle_rounded, color: SmartStayColors.accentOf(context)),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1657,7 +1658,7 @@ class _AdminKanbanScreenState extends State<AdminKanbanScreen>
                           },
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 44),
-                            side: const BorderSide(color: Color(0xFFDC2626)),
+                            side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65)),
                           ),
                           icon: Icon(
                             pickedVideoUrl != null

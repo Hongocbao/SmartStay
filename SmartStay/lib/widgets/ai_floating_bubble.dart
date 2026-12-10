@@ -602,7 +602,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                 // Messages list
                 Expanded(
                   child: Container(
-                    color: const Color(0xFFF8FAFC),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     child: ListView.builder(
                       controller: _scrollController,
                       padding: const EdgeInsets.all(12),
@@ -611,7 +611,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                       itemBuilder: (context, index) {
                         if (index == aiProv.messages.length &&
                             aiProv.isTyping) {
-                          return const Align(
+                          return Align(
                             alignment: Alignment.centerLeft,
                             child: Padding(
                               padding: EdgeInsets.symmetric(vertical: 6),
@@ -619,7 +619,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                                 '⏳ AI đang phân tích dữ liệu...',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                             ),
@@ -648,7 +648,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                               border: isMe
                                   ? null
                                   : Border.all(
-                                      color: const Color(0xFFE2E8F0),
+                                      color: SmartStayColors.borderOf(context),
                                     ),
                             ),
                             child: Column(
@@ -687,9 +687,9 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                 // Quick prompts (touch target >= 44dp, spacing >= 8px)
                 Container(
                   height: 48,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                  decoration: BoxDecoration(
+                    color: SmartStayColors.surfaceOf(context),
+                    border: Border(top: BorderSide(color: SmartStayColors.borderOf(context))),
                   ),
                   child: ListView.separated(
                     padding:
@@ -708,16 +708,16 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                             horizontal: 12,
                             vertical: 0,
                           ),
-                          side: const BorderSide(color: Color(0xFFCBD5E1)),
+                          side: BorderSide(color: SmartStayColors.borderOf(context)),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
                         child: Text(
                           prompt,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: Color(0xFF334155),
+                            color: SmartStayColors.secondaryInkOf(context),
                           ),
                         ),
                       );
@@ -728,7 +728,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                 // Input bar
                 Container(
                   padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                  color: Colors.white,
+                  color: SmartStayColors.surfaceOf(context),
                   child: Row(
                     children: [
                       Expanded(
@@ -743,7 +743,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                                 : 'Hỏi AI về hóa đơn, sự cố, nội quy...',
                             isDense: true,
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: SmartStayColors.inputFillOf(context),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 10,
@@ -751,7 +751,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
                               borderSide:
-                                  const BorderSide(color: Color(0xFFCBD5E1)),
+                                  BorderSide(color: SmartStayColors.borderOf(context)),
                             ),
                           ),
                         ),

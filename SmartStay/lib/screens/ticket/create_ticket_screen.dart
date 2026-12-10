@@ -10,6 +10,7 @@ import '../../services/api_transport.dart';
 import '../../services/api_service.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../theme/smartstay_theme.dart';
 
 class CreateTicketScreen extends StatefulWidget {
   final String? initialQuickAction;
@@ -194,9 +195,9 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.camera_alt_rounded, color: Color(0xFF2563EB)),
+              Icon(Icons.camera_alt_rounded, color: SmartStayColors.accentOf(context)),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -381,9 +382,9 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.videocam_rounded, color: Color(0xFFDC2626)),
+            Icon(Icons.videocam_rounded, color: SmartStayColors.dangerOf(context)),
             SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -552,12 +553,12 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
 
     if (!hasRoom || userRoom == null) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: SmartStayColors.canvasOf(context),
         appBar: AppBar(
           title: const Text('Báo sự cố mới'),
           centerTitle: true,
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF0F172A),
+          backgroundColor: SmartStayColors.topbarOf(context),
+          foregroundColor: SmartStayColors.inkOf(context),
           elevation: 0,
         ),
         body: Center(
@@ -566,25 +567,25 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.home_work_outlined,
                   size: 56,
-                  color: Color(0xFF4F46E5),
+                  color: SmartStayColors.accentOf(context),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Bạn chưa có phòng lưu trú',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: SmartStayColors.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Bạn cần có hợp đồng thuê phòng hiệu lực trước khi gửi phiếu báo hỏng hóc & sự cố.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 13, color: SmartStayColors.mutedInkOf(context)),
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -607,12 +608,12 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
         : '';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
         title: const Text('Báo sự cố mới'),
         centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
+        backgroundColor: SmartStayColors.topbarOf(context),
+        foregroundColor: SmartStayColors.inkOf(context),
         elevation: 0,
       ),
       body: SingleChildScrollView(
@@ -629,24 +630,24 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: SmartStayColors.infoSoftOf(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                  border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
-                      color: Color(0xFF2563EB),
+                      color: SmartStayColors.accentOf(context),
                       size: 20,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Địa điểm: Phòng $userRoom$buildingLabel',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1D4ED8),
+                          color: SmartStayColors.accentOf(context),
                           fontSize: 13,
                         ),
                       ),
@@ -707,7 +708,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.category_outlined),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: SmartStayColors.inputFillOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -729,7 +730,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                 decoration: InputDecoration(
                   hintText: 'Ví dụ: Máy lạnh chảy nước, chập ổ cắm điện',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: SmartStayColors.inputFillOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -752,7 +753,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                 decoration: InputDecoration(
                   hintText: 'Mô tả hiện tượng, thời gian xảy ra, tần suất...',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: SmartStayColors.inputFillOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -852,15 +853,15 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: SmartStayColors.dangerSoftOf(context),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
+                      border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.play_circle_fill_rounded,
-                          color: Color(0xFFDC2626),
+                          color: SmartStayColors.dangerOf(context),
                           size: 22,
                         ),
                         const SizedBox(width: 8),
@@ -877,11 +878,11 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              const Text(
+                              Text(
                                 'Nhấn để xem trước Video đính kèm',
                                 style: TextStyle(
                                   fontSize: 10.5,
-                                  color: Color(0xFFDC2626),
+                                  color: SmartStayColors.dangerOf(context),
                                 ),
                               ),
                             ],
@@ -947,20 +948,20 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                     },
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 46),
-                      side: const BorderSide(color: Color(0xFF2563EB)),
+                      side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.photo_library_outlined,
                       size: 18,
-                      color: Color(0xFF2563EB),
+                      color: SmartStayColors.accentOf(context),
                     ),
-                    label: const Text(
+                    label: Text(
                       'Chọn ảnh từ máy',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF2563EB),
+                        color: SmartStayColors.accentOf(context),
                       ),
                     ),
                   ),
@@ -999,18 +1000,18 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                     },
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 46),
-                      side: const BorderSide(color: Color(0xFFDC2626)),
+                      side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65)),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.video_file_outlined,
                       size: 18,
-                      color: Color(0xFFDC2626),
+                      color: SmartStayColors.dangerOf(context),
                     ),
-                    label: const Text(
+                    label: Text(
                       'Tải file Video',
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFFDC2626),
+                        color: SmartStayColors.dangerOf(context),
                       ),
                     ),
                   ),

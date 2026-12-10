@@ -6,6 +6,7 @@ import '../../models/invoice_model.dart';
 import '../../services/system_config.dart';
 import '../../services/tiered_utility_service.dart';
 import '../../utils/formatters.dart';
+import '../../theme/smartstay_theme.dart';
 
 class AdminFinanceScreen extends StatefulWidget {
   const AdminFinanceScreen({super.key});
@@ -35,21 +36,21 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Tài Chính & Đối Soát VietQR',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: SmartStayColors.inkOf(context)),
         ),
         actions: [
           IconButton(
             tooltip: 'Bảng Tính Excel - Nhập Chỉ Số Điện Nước',
-            icon: const Icon(Icons.table_view_rounded, color: Color(0xFF16A34A)),
+            icon: Icon(Icons.table_view_rounded, color: SmartStayColors.successOf(context)),
             onPressed: () => _showExcelMeterGridModal(context, admin),
           ),
           IconButton(
             tooltip: 'Xuất Báo Cáo Excel (.CSV)',
-            icon: const Icon(Icons.download_rounded, color: Color(0xFF2563EB)),
+            icon: Icon(Icons.download_rounded, color: SmartStayColors.accentOf(context)),
             onPressed: () => _exportInvoicesCsvDialog(context, admin),
           ),
         ],
@@ -75,20 +76,20 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   onPressed: () => _showExcelMeterGridModal(context, admin),
                 ),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.download_rounded, size: 15, color: Color(0xFF16A34A)),
-                  label: const Text('Xuất Báo Cáo Excel', style: TextStyle(fontSize: 11, color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
+                  icon: Icon(Icons.download_rounded, size: 15, color: SmartStayColors.successOf(context)),
+                  label: Text('Xuất Báo Cáo Excel', style: TextStyle(fontSize: 11, color: SmartStayColors.successOf(context), fontWeight: FontWeight.bold)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF16A34A)),
+                    side: BorderSide(color: SmartStayColors.successOf(context).withValues(alpha: 0.65)),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () => _exportInvoicesCsvDialog(context, admin),
                 ),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 15, color: Color(0xFF2563EB)),
-                  label: const Text('Phát Hành VietQR Hàng Loạt', style: TextStyle(fontSize: 11, color: Color(0xFF2563EB), fontWeight: FontWeight.bold)),
+                  icon: Icon(Icons.qr_code_2_rounded, size: 15, color: SmartStayColors.accentOf(context)),
+                  label: Text('Phát Hành VietQR Hàng Loạt', style: TextStyle(fontSize: 11, color: SmartStayColors.accentOf(context), fontWeight: FontWeight.bold)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF2563EB)),
+                    side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -153,12 +154,12 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1E3A8A)),
                             )
-                          : const Icon(Icons.bolt_rounded, color: Color(0xFF1E3A8A), size: 18),
+                          : const Icon(Icons.bolt_rounded, color: SmartStayColors.accent, size: 18),
                       label: Text(
                         admin.isLoading
                             ? 'Đang tính toán biểu giá bậc thang...'
-                            : '⚡ Phát Hành Hóa Đơn Hàng Loạt Theo Bậc Thang',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1E3A8A), fontSize: 12),
+                            : 'Phát hành hóa đơn hàng loạt theo bậc thang',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: SmartStayColors.accent, fontSize: 12),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
@@ -197,18 +198,18 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Chờ đối soát', style: TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.w600)),
+                        Text('Chờ đối soát', style: TextStyle(fontSize: 11, color: SmartStayColors.warningOf(context), fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
                         Text(
                           '${pendingReview.length} phiếu',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: SmartStayColors.warningOf(context)),
                         ),
                       ],
                     ),
@@ -219,18 +220,18 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Chưa đóng', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                        Text('Chưa đóng', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                         const SizedBox(height: 4),
                         Text(
                           '${uncollected.length} hóa đơn',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: SmartStayColors.dangerOf(context)),
                         ),
                       ],
                     ),
@@ -241,18 +242,18 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Đã thu xong', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                        Text('Đã thu xong', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                         const SizedBox(height: 4),
                         Text(
                           '${collected.length} hóa đơn',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: SmartStayColors.successOf(context)),
                         ),
                       ],
                     ),
@@ -263,9 +264,9 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
 
             const SizedBox(height: 20),
 
-            const Text(
+            Text(
               'Danh Sách Hóa Đơn & Đối Soát Biên Lai VietQR',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
             ),
             const SizedBox(height: 8),
 
@@ -317,7 +318,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isPendingReview ? const Color(0xFFFBBF24) : const Color(0xFFE2E8F0),
@@ -334,16 +335,16 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(6)),
+                    decoration: BoxDecoration(color: SmartStayColors.infoSoftOf(context), borderRadius: BorderRadius.circular(6)),
                     child: Text(
                       inv.roomCode,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF2563EB)),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: SmartStayColors.accentOf(context)),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     inv.invoiceCode,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: SmartStayColors.inkOf(context)),
                   ),
                 ],
               ),
@@ -371,27 +372,27 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Tổng tiền:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  Text('Tổng tiền:', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                   Text(
                     Formatters.formatCurrency(inv.totalAmount),
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                   ),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Text('Đã thanh toán:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  Text('Đã thanh toán:', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                   Text(
                     Formatters.formatCurrency(inv.paidAmount),
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF16A34A), fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 13, color: SmartStayColors.successOf(context), fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const Text('Còn nợ:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  Text('Còn nợ:', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                   Text(
                     Formatters.formatCurrency(inv.remainingAmount),
                     style: TextStyle(
@@ -405,7 +406,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          Divider(height: 1, color: SmartStayColors.dividerOf(context)),
           const SizedBox(height: 10),
 
           // Actions
@@ -413,8 +414,8 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             Row(
               children: [
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.qr_code_rounded, size: 15, color: Color(0xFF2563EB)),
-                  label: const Text('Xem VietQR', style: TextStyle(fontSize: 11, color: Color(0xFF2563EB))),
+                  icon: Icon(Icons.qr_code_rounded, size: 15, color: SmartStayColors.accentOf(context)),
+                  label: Text('Xem VietQR', style: TextStyle(fontSize: 11, color: SmartStayColors.accentOf(context))),
                   style: OutlinedButton.styleFrom(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -441,8 +442,8 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             Row(
               children: [
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.qr_code_rounded, size: 15, color: Color(0xFF2563EB)),
-                  label: const Text('Xem VietQR', style: TextStyle(fontSize: 11, color: Color(0xFF2563EB))),
+                  icon: Icon(Icons.qr_code_rounded, size: 15, color: SmartStayColors.accentOf(context)),
+                  label: Text('Xem VietQR', style: TextStyle(fontSize: 11, color: SmartStayColors.accentOf(context))),
                   style: OutlinedButton.styleFrom(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -465,15 +466,15 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Row(
                     children: [
-                      Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF16A34A)),
+                      Icon(Icons.check_circle_rounded, size: 15, color: SmartStayColors.successOf(context)),
                       SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           'Đã đối soát & khớp lệnh thanh toán thành công',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF16A34A), fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 11, color: SmartStayColors.successOf(context), fontWeight: FontWeight.w500),
                         ),
                       ),
                     ],
@@ -508,7 +509,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Phòng: ${inv.roomCode} • Còn nợ: ${Formatters.formatCurrency(inv.remainingAmount)}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                    style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context))),
                 const SizedBox(height: 12),
 
                 // Ảnh biên lai chuyển khoản VietQR
@@ -516,15 +517,15 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   width: double.infinity,
                   height: 140,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.receipt_long, size: 40, color: Color(0xFF2563EB)),
+                        Icon(Icons.receipt_long, size: 40, color: SmartStayColors.accentOf(context)),
                         const SizedBox(height: 4),
                         Text(
                           'Ủy nhiệm chi VietQR: ${Formatters.formatCurrency(claimedAmount)}',
@@ -532,7 +533,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                         ),
                         Text(
                           latestPayment?.note ?? 'Cư dân gửi qua app',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context)),
                         ),
                       ],
                     ),
@@ -721,40 +722,40 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             children: [
               Text(
                 '${cfg.bank.shortName} • STK: ${cfg.accountNumber}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: SmartStayColors.accentOf(context)),
               ),
               Text(
                 'Chủ TK: ${cfg.accountHolder}',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
               ),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: SmartStayColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
                 child: Image.network(
                   qrUrl,
                   width: 210,
                   height: 210,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const SizedBox(
+                  errorBuilder: (_, _, _) => SizedBox(
                     width: 180,
                     height: 180,
-                    child: Center(child: Icon(Icons.qr_code_2_rounded, size: 120, color: Color(0xFF1E293B))),
+                    child: Center(child: Icon(Icons.qr_code_2_rounded, size: 120, color: SmartStayColors.inkOf(context))),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               Text(
                 'Số tiền: ${Formatters.formatCurrency(amount.toDouble())}',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.dangerOf(context)),
               ),
               Text(
                 'Nội dung CK: $content',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SmartStayColors.inkOf(context)),
               ),
             ],
           ),
@@ -772,9 +773,9 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.table_view_rounded, color: Color(0xFF16A34A)),
+              Icon(Icons.table_view_rounded, color: SmartStayColors.successOf(context)),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -790,18 +791,18 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'File: DanhSach_HoaDon_Thang10_2026.csv',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: SmartStayColors.successOf(context)),
                 ),
                 const SizedBox(height: 8),
                 Container(
                   constraints: const BoxConstraints(maxHeight: 220),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(
@@ -858,14 +859,14 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
         return StatefulBuilder(
           builder: (dialogCtx, setModalState) {
             return AlertDialog(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.grid_on_rounded, color: Color(0xFF16A34A)),
+                  Icon(Icons.grid_on_rounded, color: SmartStayColors.successOf(context)),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Bảng Tính Excel - Nhập Chỉ Số Điện Nước Số Lượng Lớn',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: SmartStayColors.successOf(context)),
                     ),
                   ),
                 ],
@@ -876,9 +877,9 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Hỗ trợ nhập trực tiếp trên bảng tính hoặc tải file mẫu Excel để tự động tính tiền bậc thang Bộ Công Thương 2026.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -905,8 +906,8 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                           },
                         ),
                         OutlinedButton.icon(
-                          icon: const Icon(Icons.sim_card_download_outlined, size: 15, color: Color(0xFF16A34A)),
-                          label: const Text('Tải File Mẫu Excel', style: TextStyle(fontSize: 11, color: Color(0xFF16A34A))),
+                          icon: Icon(Icons.sim_card_download_outlined, size: 15, color: SmartStayColors.successOf(context)),
+                          label: Text('Tải File Mẫu Excel', style: TextStyle(fontSize: 11, color: SmartStayColors.successOf(context))),
                           onPressed: () {
                             const sampleCsv =
                                 'STT,MaPhong,TenCuDan,ChiSoDienCu,ChiSoDienMoi,ChiSoNuocCu,ChiSoNuocMoi\n'
@@ -943,9 +944,9 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                               margin: const EdgeInsets.only(bottom: 8),
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: SmartStayColors.surfaceSubtleOf(context),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: SmartStayColors.borderOf(context)),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -955,11 +956,11 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                                     children: [
                                       Text(
                                         '${r.roomCode} • ${r.residentName ?? "Cư dân"}',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F172A)),
+                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: SmartStayColors.inkOf(context)),
                                       ),
                                       Text(
                                         'Điện+Nước: ${Formatters.formatCurrency(totalUtility)} (${usedE}kWh • ${usedW}m³)',
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF16A34A)),
+                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: SmartStayColors.successOf(context)),
                                       ),
                                     ],
                                   ),

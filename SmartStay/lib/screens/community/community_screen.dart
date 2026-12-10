@@ -5,6 +5,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
+import '../../theme/smartstay_theme.dart';
 
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key});
@@ -18,34 +19,34 @@ class CommunityScreen extends StatelessWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: SmartStayColors.canvasOf(context),
         appBar: AppBar(
           title: Text(
             isAdmin ? 'Truyền Thông Nội Bộ & Sự Kiện' : 'Bảng tin & Sự kiện',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           centerTitle: !isAdmin,
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF0F172A),
+          backgroundColor: SmartStayColors.topbarOf(context),
+          foregroundColor: SmartStayColors.inkOf(context),
           elevation: 0,
           actions: [
             if (isAdmin) ...[
               IconButton(
                 tooltip: 'Soạn thông báo phát sóng mới',
-                icon: const Icon(Icons.campaign_rounded, color: Color(0xFF2563EB)),
+                icon: Icon(Icons.campaign_rounded, color: SmartStayColors.accentOf(context)),
                 onPressed: () => _showBroadcastModal(context, commProv),
               ),
               IconButton(
                 tooltip: 'Tạo sự kiện cộng đồng mới',
-                icon: const Icon(Icons.event_rounded, color: Color(0xFF16A34A)),
+                icon: Icon(Icons.event_rounded, color: SmartStayColors.successOf(context)),
                 onPressed: () => _showCreateEventModal(context, commProv),
               ),
             ],
           ],
-          bottom: const TabBar(
-            labelColor: Color(0xFF2563EB),
-            unselectedLabelColor: Color(0xFF64748B),
-            indicatorColor: Color(0xFF2563EB),
+          bottom: TabBar(
+            labelColor: SmartStayColors.accentOf(context),
+            unselectedLabelColor: SmartStayColors.mutedInkOf(context),
+            indicatorColor: SmartStayColors.accentOf(context),
             indicatorWeight: 3,
             tabs: [
               Tab(text: 'Thông báo nội khu'),
@@ -57,21 +58,21 @@ class CommunityScreen extends StatelessWidget {
           children: [
             if (isAdmin)
               Container(
-                color: Colors.white,
+                color: SmartStayColors.surfaceOf(context),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4),
+                        color: SmartStayColors.successSoftOf(context),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                        border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.bolt_rounded, size: 14, color: Color(0xFF16A34A)),
+                          Icon(Icons.bolt_rounded, size: 14, color: SmartStayColors.successOf(context)),
                           SizedBox(width: 4),
                           Text(
                             'Firebase FCM: Hoạt động',
@@ -111,7 +112,7 @@ class CommunityScreen extends StatelessWidget {
                           margin: const EdgeInsets.only(bottom: 14),
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: SmartStayColors.surfaceOf(context),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: a.isImportant
@@ -157,19 +158,19 @@ class CommunityScreen extends StatelessWidget {
                                   const Spacer(),
                                   Text(
                                     AppFormatters.dateTime(a.createdAt),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: Color(0xFF94A3B8),
+                                      color: SmartStayColors.mutedInkOf(context),
                                     ),
                                   ),
                                   if (isAdmin) ...[
                                     const SizedBox(width: 6),
                                     InkWell(
                                       onTap: () => commProv.deleteAnnouncement(a.announcementId),
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.delete_outline,
                                         size: 18,
-                                        color: Color(0xFFEF4444),
+                                        color: SmartStayColors.dangerOf(context),
                                       ),
                                     ),
                                   ],
@@ -178,28 +179,28 @@ class CommunityScreen extends StatelessWidget {
                               const SizedBox(height: 10),
                               Text(
                                 a.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F172A),
+                                  color: SmartStayColors.inkOf(context),
                                 ),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 a.content,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
-                                  color: Color(0xFF475569),
+                                  color: SmartStayColors.secondaryInkOf(context),
                                   height: 1.45,
                                 ),
                               ),
                               if (isAdmin) ...[
                                 const SizedBox(height: 8),
-                                const Text(
+                                Text(
                                   '• Đã gửi qua Firebase FCM đến toàn bộ thiết bị cư dân',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: Color(0xFF16A34A),
+                                    color: SmartStayColors.successOf(context),
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -222,9 +223,9 @@ class CommunityScreen extends StatelessWidget {
                         return Container(
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: SmartStayColors.surfaceOf(context),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: SmartStayColors.borderOf(context)),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.02),
@@ -276,26 +277,26 @@ class CommunityScreen extends StatelessWidget {
                                   children: [
                                     Text(
                                       ev.description,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
-                                        color: Color(0xFF475569),
+                                        color: SmartStayColors.secondaryInkOf(context),
                                       ),
                                     ),
                                     const SizedBox(height: 12),
                                     Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.location_on_outlined,
                                           size: 16,
-                                          color: Color(0xFF64748B),
+                                          color: SmartStayColors.mutedInkOf(context),
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
                                             ev.location,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
-                                              color: Color(0xFF334155),
+                                              color: SmartStayColors.secondaryInkOf(context),
                                             ),
                                           ),
                                         ),
@@ -304,17 +305,17 @@ class CommunityScreen extends StatelessWidget {
                                     const SizedBox(height: 6),
                                     Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.access_time,
                                           size: 16,
-                                          color: Color(0xFF64748B),
+                                          color: SmartStayColors.mutedInkOf(context),
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
                                           '${AppFormatters.dateTime(ev.startTime)} - ${AppFormatters.date(ev.endTime)}',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12,
-                                            color: Color(0xFF334155),
+                                            color: SmartStayColors.secondaryInkOf(context),
                                           ),
                                         ),
                                       ],
@@ -322,18 +323,18 @@ class CommunityScreen extends StatelessWidget {
                                     const SizedBox(height: 6),
                                     Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.group_outlined,
                                           size: 16,
-                                          color: Color(0xFF64748B),
+                                          color: SmartStayColors.mutedInkOf(context),
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
                                           'Đã đăng ký: ${ev.currentParticipants}/${ev.maxParticipants} cư dân',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
-                                            color: Color(0xFF2563EB),
+                                            color: SmartStayColors.accentOf(context),
                                           ),
                                         ),
                                       ],
@@ -447,9 +448,9 @@ class CommunityScreen extends StatelessWidget {
                 'Soạn Thông Báo Phát Sóng Mới',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-              const Text(
+              Text(
                 'Gửi thông báo đẩy tức thì qua Firebase FCM tới điện thoại cư dân',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
               ),
               const SizedBox(height: 14),
               TextField(

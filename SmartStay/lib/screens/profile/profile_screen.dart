@@ -6,6 +6,7 @@ import '../../services/api_transport.dart';
 import '../../services/api_service.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
+import '../../theme/smartstay_theme.dart';
 
 class _AvatarPreset {
   final String key;
@@ -242,12 +243,12 @@ class ProfileScreen extends StatelessWidget {
               .join(' - ');
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
         title: const Text('Cá nhân & Hợp đồng'),
         centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
+        backgroundColor: SmartStayColors.topbarOf(context),
+        foregroundColor: SmartStayColors.inkOf(context),
         elevation: 0,
       ),
       body: SingleChildScrollView(
@@ -261,9 +262,9 @@ class ProfileScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: SmartStayColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Column(
                     children: [
@@ -308,19 +309,19 @@ class ProfileScreen extends StatelessWidget {
                       Text(
                         fullName,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Mã cư dân: $username • Vai trò: $role',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -337,8 +338,8 @@ class ProfileScreen extends StatelessWidget {
                             ),
                             label: const Text('Đổi ảnh đại diện'),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF1E293B),
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              foregroundColor: SmartStayColors.inkOf(context),
+                              side: BorderSide(color: SmartStayColors.borderOf(context)),
                               minimumSize: const Size(0, 44),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
@@ -408,40 +409,40 @@ class ProfileScreen extends StatelessWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEEF2FF),
+                            color: SmartStayColors.infoSoftOf(context),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.description_outlined,
-                            color: Color(0xFF4F46E5),
+                            color: SmartStayColors.accentOf(context),
                             size: 28,
                           ),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
+                        Text(
                           'Chưa có hợp đồng hiệu lực',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            color: SmartStayColors.inkOf(context),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'Thông tin hợp đồng thuê phòng và danh mục tài sản bàn giao sẽ tự động hiển thị sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: Color(0xFF64748B),
+                            color: SmartStayColors.mutedInkOf(context),
                             height: 1.4,
                           ),
                         ),
@@ -472,9 +473,9 @@ class ProfileScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,9 +486,9 @@ class ProfileScreen extends StatelessWidget {
                             Expanded(
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.description_outlined,
-                                    color: Color(0xFF2563EB),
+                                    color: SmartStayColors.accentOf(context),
                                     size: 22,
                                   ),
                                   const SizedBox(width: 8),
@@ -518,10 +519,10 @@ class ProfileScreen extends StatelessWidget {
                               ),
                               child: Text(
                                 contract.status,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF16A34A),
+                                  color: SmartStayColors.successOf(context),
                                 ),
                               ),
                             ),
@@ -543,9 +544,9 @@ class ProfileScreen extends StatelessWidget {
                         const SizedBox(height: 8),
                         Text(
                           contract.terms,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: SmartStayColors.mutedInkOf(context),
                             fontStyle: FontStyle.italic,
                           ),
                         ),
@@ -558,9 +559,9 @@ class ProfileScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,22 +586,22 @@ class ProfileScreen extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'Kiểm kê bàn giao khi nhận phòng (Check-in):',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: SmartStayColors.mutedInkOf(context),
                           ),
                         ),
                         const Divider(height: 20),
                         if (contract.assets.isEmpty)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
                             child: Text(
                               'Chưa có biên bản kiểm kê tài sản bàn giao cho phòng này.',
                               style: TextStyle(
                                 fontSize: 12.5,
-                                color: Color(0xFF64748B),
+                                color: SmartStayColors.mutedInkOf(context),
                               ),
                             ),
                           )
@@ -611,10 +612,10 @@ class ProfileScreen extends StatelessWidget {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.check_circle_outline,
                                   size: 18,
-                                  color: Color(0xFF16A34A),
+                                  color: SmartStayColors.successOf(context),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -632,9 +633,9 @@ class ProfileScreen extends StatelessWidget {
                                       const SizedBox(height: 2),
                                       Text(
                                         'Tình trạng: ${a.condition}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
-                                          color: Color(0xFF64748B),
+                                          color: SmartStayColors.mutedInkOf(context),
                                         ),
                                       ),
                                     ],
@@ -643,9 +644,9 @@ class ProfileScreen extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Text(
                                   'Đền bù: ${AppFormatters.currency(a.compensationValue)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: Color(0xFF94A3B8),
+                                    color: SmartStayColors.mutedInkOf(context),
                                   ),
                                 ),
                               ],
@@ -664,16 +665,16 @@ class ProfileScreen extends StatelessWidget {
                   height: 48,
                   child: OutlinedButton.icon(
                     onPressed: auth.logout,
-                    icon: const Icon(Icons.logout, color: Color(0xFFDC2626)),
-                    label: const Text(
+                    icon: Icon(Icons.logout, color: SmartStayColors.dangerOf(context)),
+                    label: Text(
                       'Đăng xuất tài khoản',
                       style: TextStyle(
-                        color: Color(0xFFDC2626),
+                        color: SmartStayColors.dangerOf(context),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFFECACA)),
+                      side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -698,18 +699,25 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(width: 10),
           SizedBox(
             width: 124,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+            child: Builder(
+              builder: (context) => Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: SmartStayColors.mutedInkOf(context),
+                ),
+              ),
             ),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF1E293B),
+            child: Builder(
+              builder: (context) => Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: SmartStayColors.inkOf(context),
+                ),
               ),
             ),
           ),
@@ -719,28 +727,33 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _buildContractRow(String title, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(
+    return Builder(
+      builder: (context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
+                color: SmartStayColors.mutedInkOf(context),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: SmartStayColors.inkOf(context),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -864,19 +877,19 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.account_circle_outlined,
-                    color: Color(0xFF2563EB),
+                    color: SmartStayColors.accentOf(context),
                     size: 24,
                   ),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Cập nhật ảnh đại diện',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                   ),
@@ -895,9 +908,9 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: SmartStayColors.surfaceSubtleOf(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
                 child: Row(
                   children: [
@@ -913,18 +926,18 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
                         children: [
                           Text(
                             _safeField(widget.user?.fullName, 'Cư dân SmartStay'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                           const SizedBox(height: 3),
-                          const Text(
+                          Text(
                             'Hỗ trợ PNG, JPG, WEBP từ thiết bị hoặc chọn mẫu bên dưới.',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF64748B),
+                              color: SmartStayColors.mutedInkOf(context),
                             ),
                           ),
                         ],
@@ -950,18 +963,18 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFC7D2FE)),
+                      side: BorderSide(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Hoặc chọn mẫu Avatar SmartStay',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF334155),
+                  color: SmartStayColors.secondaryInkOf(context),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1015,12 +1028,12 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
                 }).toList(),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Hoặc nhập đường dẫn ảnh (URL)',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF334155),
+                  color: SmartStayColors.secondaryInkOf(context),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1239,7 +1252,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   InputDecoration _inputDecoration(String label, IconData icon) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon, size: 19, color: const Color(0xFF64748B)),
+      prefixIcon: Icon(icon, size: 19, color: SmartStayColors.mutedInkOf(context)),
       isDense: true,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -1260,19 +1273,19 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.manage_accounts_outlined,
-                    color: Color(0xFF2563EB),
+                    color: SmartStayColors.accentOf(context),
                     size: 24,
                   ),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Chỉnh sửa hồ sơ cá nhân',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                   ),
@@ -1387,10 +1400,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                                         : 'Chưa cập nhật',
                                     style: const TextStyle(fontSize: 14),
                                   ),
-                                  const Icon(
+                                  Icon(
                                     Icons.calendar_today_outlined,
                                     size: 16,
-                                    color: Color(0xFF64748B),
+                                    color: SmartStayColors.mutedInkOf(context),
                                   ),
                                 ],
                               ),

@@ -11,6 +11,7 @@ import '../../services/api_service.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../theme/smartstay_theme.dart';
 
 class TicketDetailScreen extends StatefulWidget {
   final TicketModel ticket;
@@ -91,9 +92,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.videocam_rounded, color: Color(0xFFDC2626)),
+            Icon(Icons.videocam_rounded, color: SmartStayColors.dangerOf(context)),
             SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -147,7 +148,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             const SizedBox(height: 8),
             Text(
               'Media URI: ${videoUrl.length > 52 ? '${videoUrl.substring(0, 52)}...' : videoUrl}',
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 11.5, color: SmartStayColors.mutedInkOf(context)),
             ),
           ],
         ),
@@ -351,19 +352,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
         title: Text(currentTicket.ticketCode),
         centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
+        backgroundColor: SmartStayColors.topbarOf(context),
+        foregroundColor: SmartStayColors.inkOf(context),
         elevation: 0,
         actions: [
           if (canManageCallRestrictions && currentTicket.reporterUserId != null)
             IconButton(
               tooltip: 'Khóa Spam linh hoạt',
               onPressed: () => _openFlexibleSpamPenaltyDialog(currentTicket),
-              icon: const Icon(Icons.shield_rounded, color: Color(0xFFDC2626)),
+              icon: Icon(Icons.shield_rounded, color: SmartStayColors.dangerOf(context)),
             ),
           IconButton(
             tooltip: 'Gọi Thoại / Video Kỹ Thuật & Quản Lý',
@@ -378,7 +379,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   'Ban Quản Lý (${currentTicket.ticketCode})',
               initialVideo: true,
             ),
-            icon: const Icon(Icons.videocam_rounded, color: Color(0xFF4F46E5)),
+            icon: Icon(Icons.videocam_rounded, color: SmartStayColors.accentOf(context)),
           ),
         ],
       ),
@@ -395,18 +396,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       children: [
-                        const Text(
+                        Text(
                           'Tiến độ giải quyết sự cố',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: Color(0xFF64748B),
+                            color: SmartStayColors.mutedInkOf(context),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -443,9 +444,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -477,10 +478,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             const SizedBox(width: 8),
                             Text(
                               'Danh mục: ${currentTicket.categoryName}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF64748B),
+                                color: SmartStayColors.mutedInkOf(context),
                               ),
                             ),
                             const Spacer(),
@@ -511,18 +512,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         const SizedBox(height: 12),
                         Text(
                           currentTicket.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            color: SmartStayColors.inkOf(context),
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           currentTicket.description,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF475569),
+                            color: SmartStayColors.secondaryInkOf(context),
                             height: 1.4,
                           ),
                         ),
@@ -557,10 +558,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               ),
                               Text(
                                 currentTicket.technicianName!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF2563EB),
+                                  color: SmartStayColors.accentOf(context),
                                 ),
                               ),
                             ],
@@ -584,19 +585,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             ),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 44),
-                              side: const BorderSide(color: Color(0xFF4F46E5)),
+                              side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                             ),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.videocam_rounded,
                               size: 18,
-                              color: Color(0xFF4F46E5),
+                              color: SmartStayColors.accentOf(context),
                             ),
-                            label: const Text(
+                            label: Text(
                               'Gọi Thoại / Video KTV & Quản lý',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF4F46E5),
+                                color: SmartStayColors.accentOf(context),
                               ),
                             ),
                           ),
@@ -611,19 +612,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: SmartStayColors.surfaceOf(context),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: SmartStayColors.borderOf(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Ảnh & Video hiện trường đính kèm',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -641,18 +642,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                       double.infinity,
                                       44,
                                     ),
-                                    side: const BorderSide(
-                                      color: Color(0xFFDC2626),
+                                    side: BorderSide(
+                                      color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65),
                                     ),
                                   ),
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.play_circle_fill_rounded,
-                                    color: Color(0xFFDC2626),
+                                    color: SmartStayColors.dangerOf(context),
                                   ),
-                                  label: const Text(
+                                  label: Text(
                                     'Xem Video hiện trường đính kèm',
                                     style: TextStyle(
-                                      color: Color(0xFFDC2626),
+                                      color: SmartStayColors.dangerOf(context),
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -678,7 +679,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                         fit: BoxFit.cover,
                                         errorBuilder: (_, _, _) => Container(
                                           height: 70,
-                                          color: const Color(0xFFF1F5F9),
+                                          color: SmartStayColors.surfaceSubtleOf(context),
                                           child: const Center(
                                             child: Text('Ảnh sự cố đính kèm'),
                                           ),
@@ -698,9 +699,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFFBEB),
+                        color: SmartStayColors.warningSoftOf(context),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFFDE68A)),
+                        border: Border.all(color: SmartStayColors.warningOf(context).withValues(alpha: 0.45)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -777,7 +778,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 hintText:
                                     'Nhận xét thêm (nhanh nhẹn, sạch sẽ...)...',
                                 filled: true,
-                                fillColor: Colors.white,
+                                fillColor: SmartStayColors.inputFillOf(context),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -824,13 +825,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         children: [
                           Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Trao đổi với Kỹ thuật viên & Quản lý',
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF0F172A),
+                                    color: SmartStayColors.inkOf(context),
                                   ),
                                 ),
                               ),
@@ -838,10 +839,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 tooltip: 'Tải lại tin nhắn trao đổi',
                                 onPressed: () =>
                                     _refreshComments(silent: false),
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.refresh_rounded,
                                   size: 20,
-                                  color: Color(0xFF4F46E5),
+                                  color: SmartStayColors.accentOf(context),
                                 ),
                               ),
                             ],
@@ -852,13 +853,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: SmartStayColors.surfaceOf(context),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFE2E8F0),
+                                  color: SmartStayColors.borderOf(context),
                                 ),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   SizedBox(
@@ -873,7 +874,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     'Đang tải lịch sử trao đổi...',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      color: Color(0xFF64748B),
+                                      color: SmartStayColors.mutedInkOf(context),
                                     ),
                                   ),
                                 ],
@@ -884,10 +885,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF2F2),
+                                color: SmartStayColors.dangerSoftOf(context),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFFECACA),
+                                  color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45),
                                 ),
                               ),
                               child: Column(
@@ -895,18 +896,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.error_outline_rounded,
-                                        color: Color(0xFFDC2626),
+                                        color: SmartStayColors.dangerOf(context),
                                         size: 18,
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           commentsError,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13,
-                                            color: Color(0xFF991B1B),
+                                            color: SmartStayColors.dangerOf(context),
                                             fontWeight: FontWeight.w500,
                                           ),
                                         ),
@@ -931,17 +932,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: SmartStayColors.surfaceOf(context),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFE2E8F0),
+                                  color: SmartStayColors.borderOf(context),
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Chưa có tin nhắn trao đổi nào. Hãy nhắn tin để trao đổi trực tiếp với Kỹ thuật viên & Ban Quản lý.',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                             )
@@ -980,7 +981,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     border: isMe
                                         ? null
                                         : Border.all(
-                                            color: const Color(0xFFE2E8F0),
+                                            color: SmartStayColors.borderOf(context),
                                           ),
                                   ),
                                   child: Column(
@@ -1038,7 +1039,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               border: Border(top: BorderSide(color: Colors.grey.shade200)),
             ),
             child: SafeArea(
@@ -1053,7 +1054,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       decoration: InputDecoration(
                         hintText: 'Nhập tin nhắn trao đổi...',
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: SmartStayColors.inputFillOf(context),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,

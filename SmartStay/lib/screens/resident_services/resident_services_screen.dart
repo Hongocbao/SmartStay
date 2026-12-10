@@ -18,6 +18,7 @@ import '../../utils/provider_scope.dart';
 import '../../widgets/call_center_modal.dart';
 import '../../widgets/smartstay_ui.dart';
 import '../../widgets/smartstay_video_player_dialog.dart';
+import '../../theme/smartstay_theme.dart';
 
 class ResidentServicesScreen extends StatefulWidget {
   final int initialTab;
@@ -735,20 +736,20 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Tiện Ích Cư Dân Thông Minh - SmartStay',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: SmartStayColors.inkOf(context)),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: SmartStayColors.topbarOf(context),
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
-          labelColor: const Color(0xFF4F46E5),
-          unselectedLabelColor: const Color(0xFF64748B),
-          indicatorColor: const Color(0xFF4F46E5),
+          labelColor: SmartStayColors.accentOf(context),
+          unselectedLabelColor: SmartStayColors.mutedInkOf(context),
+          indicatorColor: SmartStayColors.accentOf(context),
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: const [
             Tab(icon: Icon(Icons.pie_chart_rounded, size: 18), text: 'Chia Tiền Phòng Ở Ghép'),
@@ -895,9 +896,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -911,14 +912,14 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ],
             ),
             const SizedBox(height: 10),
-            const Row(
+            Row(
               children: [
-                Icon(Icons.pie_chart_rounded, color: Color(0xFF4F46E5), size: 22),
+                Icon(Icons.pie_chart_rounded, color: SmartStayColors.accentOf(context), size: 22),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Chia Tiền Phòng Ở Ghép & Đa Mã VietQR Riêng Từng Thành Viên',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                   ),
                 ),
               ],
@@ -926,7 +927,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             const SizedBox(height: 4),
             Text(
               'Tự động bóc tách hóa đơn tổng phòng $roomCode, sinh mã QR VietQR riêng cho từng thành viên kèm thanh tiến độ thanh toán thời gian thực',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -1010,9 +1011,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1023,7 +1024,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 Expanded(
                   child: Text(
                     'HÓA ĐƠN $billingLabel - PHÒNG $roomCode ($members THÀNH VIÊN)',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E293B)),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: SmartStayColors.inkOf(context)),
                   ),
                 ),
                 _buildPillBadge(invoiceCode, const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
@@ -1085,9 +1086,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: SmartStayColors.surfaceSubtleOf(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1098,7 +1099,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       Expanded(
                         child: Text(
                           'TIẾN ĐỘ HOÀN TẤT HÓA ĐƠN PHÒNG $roomCode:',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1132,11 +1133,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     alignment: WrapAlignment.spaceBetween,
                     children: [
                       Text('Đã thu: ${AppFormatters.currency(collectedAmount)}',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SmartStayColors.successOf(context))),
                       Text('Tổng hóa đơn: ${AppFormatters.currency(total)}',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SmartStayColors.dangerOf(context))),
                       Text('Còn thiếu: ${AppFormatters.currency(remainingAmount)}',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SmartStayColors.warningOf(context))),
                     ],
                   ),
                 ],
@@ -1181,16 +1182,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: SmartStayColors.dangerSoftOf(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFECACA)),
+                    border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                   ),
                   child: Column(
                     children: [
-                      const Text('Mỗi bạn đóng:', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                      Text('Mỗi bạn đóng:', style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context))),
                       Text(
                         AppFormatters.currency(perPerson.toDouble()),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.dangerOf(context)),
                       ),
                     ],
                   ),
@@ -1223,10 +1224,14 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               margin: EdgeInsets.only(bottom: isWide ? 0 : 14),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: m.isPaid ? Colors.white : const Color(0xFFFFFDF5),
+                color: m.isPaid
+                    ? SmartStayColors.surfaceOf(context)
+                    : SmartStayColors.warningSoftOf(context),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: m.isPaid ? const Color(0xFFBBF7D0) : const Color(0xFFF59E0B),
+                  color: m.isPaid
+                      ? SmartStayColors.successOf(context).withValues(alpha: 0.45)
+                      : SmartStayColors.warningOf(context).withValues(alpha: 0.7),
                   width: m.isPaid ? 1 : 1.5,
                 ),
               ),
@@ -1247,8 +1252,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               idx == 0 ? Colors.white : const Color(0xFF475569),
                             ),
                             const SizedBox(height: 4),
-                            Text(m.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                            Text('Tài khoản: ${m.mssv}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Text(m.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context))),
+                            Text('Tài khoản: ${m.mssv}', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                           ],
                         ),
                       ),
@@ -1265,13 +1270,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: SmartStayColors.surfaceSubtleOf(context),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       children: [
-                        const Text('Số tiền cần đóng:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                        Text('Số tiền cần đóng:', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                         Text(
                           AppFormatters.currency(shareAmount.toDouble()),
                           style: TextStyle(
@@ -1280,7 +1285,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             color: m.isPaid ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                           ),
                         ),
-                        Text('Cú pháp: $memberQrRef', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                        Text('Cú pháp: $memberQrRef', style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context))),
                         if (_splitMethod == 'days') ...[
                           const SizedBox(height: 6),
                           Row(
@@ -1297,13 +1302,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                     );
                                   }
                                 },
-                                child: const Icon(Icons.remove_circle_outline, size: 16, color: Color(0xFF4F46E5)),
+                                child: Icon(Icons.remove_circle_outline, size: 16, color: SmartStayColors.accentOf(context)),
                               ),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 child: Text(
                                   'Ở thực tế: ${m.stayDays}/30 ngày',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5)),
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SmartStayColors.accentOf(context)),
                                 ),
                               ),
                               InkWell(
@@ -1317,7 +1322,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                     );
                                   }
                                 },
-                                child: const Icon(Icons.add_circle_outline, size: 16, color: Color(0xFF4F46E5)),
+                                child: Icon(Icons.add_circle_outline, size: 16, color: SmartStayColors.accentOf(context)),
                               ),
                             ],
                           ),
@@ -1336,9 +1341,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: InkWell(
                       onTap: () {
@@ -1404,8 +1409,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     child: m.isPaid
                         ? OutlinedButton.icon(
                             onPressed: null,
-                            icon: const Icon(Icons.verified_rounded, size: 15, color: Color(0xFF16A34A)),
-                            label: const Text('Đã Đối Soát Qua Cổng Sandbox', style: TextStyle(fontSize: 11, color: Color(0xFF16A34A))),
+                            icon: Icon(Icons.verified_rounded, size: 15, color: SmartStayColors.successOf(context)),
+                            label: Text('Đã Đối Soát Qua Cổng Sandbox', style: TextStyle(fontSize: 11, color: SmartStayColors.successOf(context))),
                           )
                         : ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
@@ -1468,16 +1473,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.door_front_door_rounded, color: Color(0xFF4F46E5)),
+                Icon(Icons.door_front_door_rounded, color: SmartStayColors.accentOf(context)),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text('Khóa Cửa Căn Hộ P.305', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
@@ -1489,9 +1494,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: SmartStayColors.surfaceSubtleOf(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Column(
                 children: [
@@ -1517,7 +1522,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           : const Color(0xFF0F172A),
                     ),
                   ),
-                  const Text('Mức pin: 92% (Tốt) • WiFi: Mạnh', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  Text('Mức pin: 92% (Tốt) • WiFi: Mạnh', style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context))),
                   const SizedBox(height: 6),
                   _buildPillBadge('Mã PIN Thường Trực: 305888', const Color(0xFFECFDF5), const Color(0xFF059669)),
                 ],
@@ -1527,14 +1532,14 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                icon: const Icon(Icons.lock_open_rounded, color: Color(0xFF16A34A)),
+                icon: Icon(Icons.lock_open_rounded, color: SmartStayColors.successOf(context)),
                 label: Text(
                   _isDoorUnlockedTemporarily
                       ? 'Cửa Đang Mở (Sẽ tự khóa sau 5 giây...)'
                       : 'Mở Cửa Ngay Từ Xa (Remote Unlock)',
-                  style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold),
+                  style: TextStyle(color: SmartStayColors.successOf(context), fontWeight: FontWeight.bold),
                 ),
-                style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF16A34A))),
+                style: OutlinedButton.styleFrom(side: BorderSide(color: SmartStayColors.successOf(context).withValues(alpha: 0.65))),
                 onPressed: admin.isLoading || _isDoorUnlockedTemporarily
                     ? null
                     : () async {
@@ -1558,9 +1563,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1575,11 +1580,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Flexible(
+                Flexible(
                   child: Text(
                     'Tự động hủy khi hết hạn',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                   ),
                 ),
               ],
@@ -1591,9 +1596,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: SmartStayColors.surfaceSubtleOf(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1614,9 +1619,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
-                          icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFFDC2626)),
-                          label: const Text('Hủy vé', style: TextStyle(fontSize: 11, color: Color(0xFFDC2626))),
-                          style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFFECACA))),
+                          icon: Icon(Icons.cancel_outlined, size: 14, color: SmartStayColors.dangerOf(context)),
+                          label: Text('Hủy vé', style: TextStyle(fontSize: 11, color: SmartStayColors.dangerOf(context))),
+                          style: OutlinedButton.styleFrom(side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45))),
                           onPressed: () async {
                             setState(() => _passes.remove(pass));
                             _saveGuestPassesCache();
@@ -1631,7 +1636,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     ),
                     const SizedBox(height: 8),
                     Text('Mã PIN cửa sảnh: #${pass.pin}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.accentOf(context))),
                     const SizedBox(height: 10),
                     Center(
                       child: InkWell(
@@ -1673,9 +1678,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: SmartStayColors.surfaceOf(context),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: SmartStayColors.borderOf(context)),
                           ),
                           child: Column(
                             children: [
@@ -1686,9 +1691,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 errorBuilder: (_, _, _) => const Icon(Icons.qr_code_2_rounded, size: 90),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 '📷 Chạm vào QR để giả lập Quét tại Cổng Sảnh A',
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF2563EB)),
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: SmartStayColors.accentOf(context)),
                               ),
                             ],
                           ),
@@ -1800,19 +1805,19 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Expanded(
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.qr_code_scanner_rounded,
-                          color: Color(0xFF0F766E),
+                          color: SmartStayColors.successOf(context),
                           size: 22,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             scannerTitle,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                         ),
@@ -1845,7 +1850,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: SmartStayColors.surfaceOf(context),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isScanningLaser
@@ -1920,9 +1925,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4),
+                        color: SmartStayColors.successSoftOf(context),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                        border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1941,9 +1946,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               padding: const EdgeInsets.symmetric(vertical: 2),
                               child: Text(
                                 line,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF1E293B),
+                                  color: SmartStayColors.inkOf(context),
                                 ),
                               ),
                             ),
@@ -2292,9 +2297,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2323,9 +2328,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ],
             ),
             const SizedBox(height: 10),
-            const Row(
+            Row(
               children: [
-                Icon(Icons.camera_alt_rounded, color: Color(0xFFDC2626), size: 24),
+                Icon(Icons.camera_alt_rounded, color: SmartStayColors.dangerOf(context), size: 24),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -2333,26 +2338,26 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                      color: SmartStayColors.inkOf(context),
                     ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Bạn có thể chụp hoặc tải lên ảnh công tơ Điện, đồng hồ Nước hoặc cả hai bất kỳ lúc nào trong tháng. AI sẽ tự động trừ đi chỉ số lần thanh toán trước để báo ngay bạn đã xài hết bao nhiêu ký điện (kWh), bao nhiêu khối nước (m³) và số tiền tương ứng để chủ động chi tiêu.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
+              style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context), height: 1.4),
             ),
             const SizedBox(height: 14),
 
             // Bộ chọn 3 chế độ theo ảnh cư dân cung cấp
-            const Text(
+            Text(
               'CHỌN LOẠI ẢNH CÔNG TƠ BẠN MUỐN CHỤP / TẢI LÊN ĐỂ TÍNH TIỀN:',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF475569),
+                color: SmartStayColors.secondaryInkOf(context),
               ),
             ),
             const SizedBox(height: 8),
@@ -2567,7 +2572,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           padding: const EdgeInsets.all(18),
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: SmartStayColors.surfaceOf(context),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFF3B82F6), width: 1.5),
           ),
@@ -2577,10 +2582,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Row(
                       children: [
-                        Icon(Icons.calculate_rounded, color: Color(0xFF2563EB), size: 22),
+                        Icon(Icons.calculate_rounded, color: SmartStayColors.accentOf(context), size: 22),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -2588,7 +2593,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                         ),
@@ -2603,9 +2608,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Công thức gốc: Sản lượng tiêu thụ = [Chỉ số mới trên ảnh vừa chụp/tải lên] − [Chỉ số chốt ở kỳ thanh toán hóa đơn lần trước (05/10/2026)]. Sau đó nhân theo từng bậc thang lũy tiến:',
-                style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
               ),
               const SizedBox(height: 14),
 
@@ -2635,19 +2640,19 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: SmartStayColors.surfaceSubtleOf(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '💡 PHÂN TÍCH ĐỜI SỐNG THỰC TẾ & DỰ BÁO ĐẾN CUỐI THÁNG (30 NGÀY):',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -2657,9 +2662,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       '${includeWater ? '• Trung bình mỗi ngày phòng bạn xài: ${dailyWater.toStringAsFixed(2)} m³/ngày → Dự kiến đủ 30 ngày sẽ hết khoảng ${projected30DayWater.toStringAsFixed(1)} m³.\n' : ''}'
                       '• Ước tính tổng tiền cuối tháng (nếu giữ nguyên thói quen sử dụng): ${AppFormatters.currency(projected30DayCost)}${ocrMemberCount > 1 ? ' (Chia $ocrMemberCount thành viên ≈ ${AppFormatters.currency(projected30DayCost / ocrMemberCount)}/người)' : ''}.\n'
                       '• Mẹo tiết kiệm: Hạn chế bật máy lạnh dưới 25°C và tắt bình nóng lạnh sau khi tắm giúp giảm ~18% tiền điện bậc 3 & bậc 4.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF334155),
+                        color: SmartStayColors.secondaryInkOf(context),
                         height: 1.5,
                       ),
                     ),
@@ -2678,9 +2683,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           final leftCameraCard = Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2688,10 +2693,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Row(
                         children: [
-                          Icon(Icons.image_rounded, color: Color(0xFF2563EB), size: 18),
+                          Icon(Icons.image_rounded, color: SmartStayColors.accentOf(context), size: 18),
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -2699,7 +2704,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
-                                color: Color(0xFF1E293B),
+                                color: SmartStayColors.inkOf(context),
                               ),
                             ),
                           ),
@@ -2803,16 +2808,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           final rightResultCard = Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.fact_check_rounded, color: Color(0xFF16A34A), size: 18),
+                    Icon(Icons.fact_check_rounded, color: SmartStayColors.successOf(context), size: 18),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -2820,7 +2825,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
-                          color: Color(0xFF1E293B),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                     ),
@@ -2831,18 +2836,18 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Column(
                     children: [
                       _buildComparisonRow(
                         label: 'CHẾ ĐỘ ĐANG TÍNH:',
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                         trailing: _buildPillBadge(
                           _ocrMode == 'electric'
@@ -2857,10 +2862,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       const SizedBox(height: 8),
                       _buildComparisonRow(
                         label: 'ĐỘ TIN CẬY AI (CONFIDENCE):',
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                         trailing: _buildPillBadge(
                           _ocrConfidence,
@@ -2886,25 +2891,25 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         const Divider(height: 18),
                         _buildComparisonRow(
                           label: '⚡ ĐIỆN (Kỳ trước → Ảnh mới chụp):',
-                          labelStyle: const TextStyle(
+                          labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF475569),
+                            color: SmartStayColors.secondaryInkOf(context),
                           ),
                           trailing: Text(
                             '${Formatters.formatNumber(elecOld.round())} → ${Formatters.formatNumber(elecNew.round())} kWh',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                         ),
                         const SizedBox(height: 4),
                         _buildComparisonRow(
                           label: '   → Đã tiêu thụ Điện tháng này:',
-                          labelStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          labelStyle: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                           trailing: Text(
                             elecInvalid
                                 ? '⚠️ Lỗi: Chỉ số mới < cũ'
@@ -2924,25 +2929,25 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         const Divider(height: 18),
                         _buildComparisonRow(
                           label: '💧 NƯỚC (Kỳ trước → Ảnh mới chụp):',
-                          labelStyle: const TextStyle(
+                          labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF475569),
+                            color: SmartStayColors.secondaryInkOf(context),
                           ),
                           trailing: Text(
                             '${Formatters.formatNumber(waterOld.round())} → ${Formatters.formatNumber(waterNew.round())} m³',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: SmartStayColors.inkOf(context),
                             ),
                           ),
                         ),
                         const SizedBox(height: 4),
                         _buildComparisonRow(
                           label: '   → Đã tiêu thụ Nước tháng này:',
-                          labelStyle: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          labelStyle: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                           trailing: Text(
                             waterInvalid
                                 ? '⚠️ Lỗi: Chỉ số mới < cũ'
@@ -2961,20 +2966,20 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       const Divider(height: 20),
                       _buildComparisonRow(
                         label: 'TỔNG TIỀN TẠM TÍNH ĐẾN HÔM NAY:',
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFDC2626),
+                          color: SmartStayColors.dangerOf(context),
                         ),
                         trailing: Text(
                           hasReadingError
                               ? 'Không hợp lệ'
                               : AppFormatters.currency(totalEstimatedCost),
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFFDC2626),
+                            color: SmartStayColors.dangerOf(context),
                           ),
                         ),
                       ),
@@ -3010,12 +3015,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 const SizedBox(height: 12),
 
                 // Ô chỉnh sửa nhanh chỉ số nếu ảnh chụp bị mờ hoặc muốn thử nghiệm
-                const Text(
+                Text(
                   'TÙY CHỈNH CHỈ SỐ (NẾU MUỐN TỰ NHẬP HOẶC KIỂM THỬ THÊM):',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF64748B),
+                    color: SmartStayColors.mutedInkOf(context),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -3113,13 +3118,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: SmartStayColors.dangerSoftOf(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
+                      border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 22),
+                        Icon(Icons.error_outline_rounded, color: SmartStayColors.dangerOf(context), size: 22),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -3127,7 +3132,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF991B1B),
+                              color: SmartStayColors.dangerOf(context),
                             ),
                           ),
                         ),
@@ -3179,13 +3184,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: SmartStayColors.infoSoftOf(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF1D4ED8)),
+                      Icon(Icons.lock_outline_rounded, size: 16, color: SmartStayColors.accentOf(context)),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -3193,7 +3198,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1E40AF),
+                            color: SmartStayColors.infoOf(context),
                           ),
                         ),
                       ),
@@ -3206,8 +3211,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF2563EB),
-                          side: const BorderSide(color: Color(0xFF2563EB)),
+                          foregroundColor: SmartStayColors.accentOf(context),
+                          side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -3340,9 +3345,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: SmartStayColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3350,10 +3355,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Row(
                     children: [
-                      Icon(Icons.history_edu_rounded, color: Color(0xFF0F766E), size: 20),
+                      Icon(Icons.history_edu_rounded, color: SmartStayColors.successOf(context), size: 20),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -3361,7 +3366,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: Color(0xFF0F172A),
+                            color: SmartStayColors.inkOf(context),
                           ),
                         ),
                       ),
@@ -3382,13 +3387,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: SmartStayColors.surfaceSubtleOf(context),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: SmartStayColors.borderOf(context)),
                 ),
-                child: const Text(
+                child: Text(
                   'Chưa có bản ghi tự kiểm tra nào. Hãy quét hoặc nhập chỉ số rồi bấm "Lưu Sổ cá nhân của tôi" — dữ liệu sẽ được giữ nguyên sau khi tải lại trang hoặc mở lại app (chỉ riêng tài khoản của bạn thấy).',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                 ),
               )
             else
@@ -3397,9 +3402,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3410,18 +3415,18 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           children: [
                             Text(
                               log.dateLabel,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
-                                color: Color(0xFF1E293B),
+                                color: SmartStayColors.inkOf(context),
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               '${log.modeLabel} • Tiêu thụ: ${log.consumptionSummary}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF64748B),
+                                color: SmartStayColors.mutedInkOf(context),
                               ),
                             ),
                           ],
@@ -3430,10 +3435,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       const SizedBox(width: 8),
                       Text(
                         AppFormatters.currency(log.estimatedCost),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
-                          color: Color(0xFF0F766E),
+                          color: SmartStayColors.successOf(context),
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -3443,10 +3448,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           minWidth: 44,
                           minHeight: 44,
                         ),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline_rounded,
                           size: 19,
-                          color: Color(0xFFDC2626),
+                          color: SmartStayColors.dangerOf(context),
                         ),
                         onPressed: () => _deletePersonalMeterLog(log),
                       ),
@@ -3468,16 +3473,22 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     required VoidCallback onTap,
   }) {
     final isSelected = _ocrMode == mode;
+    final isDark = SmartStayColors.isDark(context);
+    final inactiveIconColor = isDark ? SmartStayColors.accentTextDark : activeColor;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? activeColor : const Color(0xFFF8FAFC),
+          color: isSelected
+              ? activeColor
+              : SmartStayColors.surfaceSubtleOf(context),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isSelected ? activeColor : const Color(0xFFCBD5E1),
+            color: isSelected
+                ? activeColor
+                : SmartStayColors.borderOf(context),
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -3487,7 +3498,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             Icon(
               icon,
               size: 16,
-              color: isSelected ? Colors.white : activeColor,
+              color: isSelected ? Colors.white : inactiveIconColor,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -3496,7 +3507,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                  color: isSelected ? Colors.white : SmartStayColors.inkOf(context),
                 ),
               ),
             ),
@@ -3616,7 +3627,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: SmartStayColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: borderColor),
                 ),
@@ -3672,16 +3683,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Text(
                       'Raw: ${result.rawText}${result.rotationDegrees != null && result.rotationDegrees != 0 ? ' • Xoay ${result.rotationDegrees}°' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF334155),
+                        color: SmartStayColors.secondaryInkOf(context),
                       ),
                     ),
                   ),
@@ -3950,16 +3961,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEEF2FF),
+                          color: SmartStayColors.infoSoftOf(context),
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFC7D2FE)),
+                          border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                         ),
                         child: Text(
                           'Độ tin cậy: ${ocrResult.confidencePercent.toStringAsFixed(1)}%',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF3730A3),
+                            color: SmartStayColors.accentOf(context),
                           ),
                         ),
                       ),
@@ -4006,10 +4017,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             children: [
                               Text(
                                 'Tiêu thụ tạm tính: ${used.toStringAsFixed(0)} $unit',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF334155),
+                                  color: SmartStayColors.secondaryInkOf(context),
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -4144,7 +4155,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
           children: [
-            const Icon(Icons.qr_code_2_rounded, color: Color(0xFF4F46E5)),
+            Icon(Icons.qr_code_2_rounded, color: SmartStayColors.accentOf(context)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -4161,32 +4172,32 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FF),
+                  color: SmartStayColors.infoSoftOf(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFC7D2FE)),
+                  border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                 ),
                 child: Column(
                   children: [
                     Text(
                       AppFormatters.currency(amount),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF4F46E5),
+                        color: SmartStayColors.accentOf(context),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Điện: ${elecUsed.toStringAsFixed(0)} kWh • Nước: ${waterUsed.toStringAsFixed(0)} m³',
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF334155)),
+                      style: TextStyle(fontSize: 11.5, color: SmartStayColors.secondaryInkOf(context)),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Mã đối soát tự động: $refCode',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF15803D),
+                        color: SmartStayColors.successOf(context),
                       ),
                     ),
                   ],
@@ -4203,7 +4214,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   errorBuilder: (_, _, _) => Container(
                     width: 220,
                     height: 180,
-                    color: const Color(0xFFF1F5F9),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     child: const Center(
                       child: Text(
                         'MB Bank • 0389999888\nQuét mã Napas247 khi có mạng',
@@ -4416,7 +4427,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => Container(
         height: 140,
-        color: const Color(0xFFF1F5F9),
+        color: SmartStayColors.surfaceSubtleOf(context),
         child: const Center(child: Icon(Icons.shopping_bag_outlined, size: 48)),
       ),
     );
@@ -4440,9 +4451,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: SmartStayColors.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4471,12 +4482,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 InkWell(
                   onTap: onResetPhoto,
                   borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.all(4),
                     child: Icon(
                       Icons.close_rounded,
                       size: 16,
-                      color: Color(0xFF64748B),
+                      color: SmartStayColors.mutedInkOf(context),
                     ),
                   ),
                 ),
@@ -4548,24 +4559,36 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: accentColor,
-                side: BorderSide(color: accentColor),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.add_a_photo_outlined, size: 15),
-              label: Text(
-                customBytes != null
-                    ? 'Đổi ảnh mới ($photoLabel)'
-                    : 'Chụp ảnh mới / Tải ảnh từ máy lên',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-              onPressed: onCaptureOrUpload,
+            child: Builder(
+              builder: (context) {
+                final effectiveAccent = SmartStayColors.isDark(context)
+                    ? SmartStayColors.accentTextDark
+                    : accentColor;
+                return OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: effectiveAccent,
+                    side: BorderSide(
+                      color: effectiveAccent.withValues(alpha: 0.75),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_a_photo_outlined, size: 15),
+                  label: Text(
+                    customBytes != null
+                        ? 'Đổi ảnh mới ($photoLabel)'
+                        : 'Chụp ảnh mới / Tải ảnh từ máy lên',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: onCaptureOrUpload,
+                );
+              },
             ),
           ),
         ],
@@ -4599,9 +4622,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           ),
           const SizedBox(height: 8),
           if (result.tiers.isEmpty)
-            const Text(
+            Text(
               'Chưa phát sinh sản lượng tiêu thụ (Chỉ số mới ≤ Chỉ số kỳ trước).',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
             )
           else
             ...result.tiers.map(
@@ -4613,18 +4636,18 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     Expanded(
                       child: Text(
                         '• ${tier.tierName}: ${tier.quantity.toStringAsFixed(0)} $unitLabel × ${Formatters.formatNumber(tier.unitPrice.round())} đ',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF1E293B),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                     ),
                     Text(
                       AppFormatters.currency(tier.totalAmount),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                   ],
@@ -4638,10 +4661,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               Expanded(
                 child: Text(
                   'Cộng thành tiền (${result.totalQuantity.toStringAsFixed(0)} $unitLabel):',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: SmartStayColors.inkOf(context),
                   ),
                 ),
               ),
@@ -4715,7 +4738,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         return Container(
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: SmartStayColors.surfaceOf(context),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isFree ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
@@ -4795,10 +4818,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   children: [
                     Text(
                       item.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -4818,17 +4841,17 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         const SizedBox(width: 4),
                         Text(
                           avgRating.toStringAsFixed(1),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            color: SmartStayColors.inkOf(context),
                           ),
                         ),
                         Text(
                           '(${item.reviews.length} đánh giá)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: Color(0xFF64748B),
+                            color: SmartStayColors.mutedInkOf(context),
                           ),
                         ),
                       ],
@@ -4836,7 +4859,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     const SizedBox(height: 6),
                     Text(
                       item.description,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                     ),
                     if (latestReview != null) ...[
                       const SizedBox(height: 8),
@@ -4844,15 +4867,15 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: SmartStayColors.surfaceSubtleOf(context),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: SmartStayColors.borderOf(context)),
                         ),
                         child: Text(
                           '💬 ${latestReview.reviewer} (${latestReview.room}): "${latestReview.comment}"',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: Color(0xFF334155),
+                            color: SmartStayColors.secondaryInkOf(context),
                           ),
                         ),
                       ),
@@ -4867,9 +4890,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             children: [
                               Text(
                                 isFree ? 'Giá trao đổi:' : 'Giá pass lại:',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                               Wrap(
@@ -4895,9 +4918,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                       AppFormatters.currency(
                                         item.originalPrice.toDouble(),
                                       ),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
-                                        color: Color(0xFF94A3B8),
+                                        color: SmartStayColors.mutedInkOf(context),
                                         decoration: TextDecoration.lineThrough,
                                       ),
                                     ),
@@ -4961,16 +4984,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             minimumSize: const Size(0, 44),
                             side: const BorderSide(color: Color(0xFFF59E0B)),
                           ),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.star_rate_rounded,
                             size: 17,
-                            color: Color(0xFFD97706),
+                            color: SmartStayColors.warningOf(context),
                           ),
-                          label: const Text(
+                          label: Text(
                             'Đánh giá & Bình luận',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFFB45309),
+                              color: SmartStayColors.warningOf(context),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -4984,18 +5007,18 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           ),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 44),
-                            side: const BorderSide(color: Color(0xFF4F46E5)),
+                            side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                           ),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.videocam_rounded,
                             size: 17,
-                            color: Color(0xFF4F46E5),
+                            color: SmartStayColors.accentOf(context),
                           ),
-                          label: const Text(
+                          label: Text(
                             'Gọi / Video',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF4F46E5),
+                              color: SmartStayColors.accentOf(context),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -5006,18 +5029,18 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 _showVideoPreviewDialog(item.title, item.videoUrl!),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 44),
-                              side: const BorderSide(color: Color(0xFFDC2626)),
+                              side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65)),
                             ),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.play_circle_outline_rounded,
                               size: 17,
-                              color: Color(0xFFDC2626),
+                              color: SmartStayColors.dangerOf(context),
                             ),
-                            label: const Text(
+                            label: Text(
                               'Xem Video',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFFDC2626),
+                                color: SmartStayColors.dangerOf(context),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -5043,7 +5066,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-        color: selected ? Colors.white : const Color(0xFF475569),
+        color: selected ? Colors.white : SmartStayColors.secondaryInkOf(context),
       ),
       onSelected: (_) => setState(() => _marketFilter = value),
     );
@@ -5074,11 +5097,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (item.reviews.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(bottom: 10),
                     child: Text(
                       'Chưa có bình luận nào. Hãy để lại đánh giá đầu tiên!',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                     ),
                   )
                 else
@@ -5087,9 +5110,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: SmartStayColors.surfaceSubtleOf(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: SmartStayColors.borderOf(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5106,9 +5129,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               ),
                               Text(
                                 '${'★' * rev.stars} • ${rev.time}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: Color(0xFFD97706),
+                                  color: SmartStayColors.warningOf(context),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -5323,13 +5346,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
+                        color: SmartStayColors.dangerSoftOf(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFFCA5A5)),
+                        border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.videocam_rounded, color: Color(0xFFDC2626), size: 18),
+                          Icon(Icons.videocam_rounded, color: SmartStayColors.dangerOf(context), size: 18),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -5396,12 +5419,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               },
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 44),
-                          side: const BorderSide(color: Color(0xFFDC2626)),
+                          side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65)),
                         ),
-                        icon: const Icon(Icons.videocam_rounded, size: 17, color: Color(0xFFDC2626)),
-                        label: const Text(
+                        icon: Icon(Icons.videocam_rounded, size: 17, color: SmartStayColors.dangerOf(context)),
+                        label: Text(
                           'Quay Video Camera',
-                          style: TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                          style: TextStyle(fontSize: 12, color: SmartStayColors.dangerOf(context)),
                         ),
                       ),
                       OutlinedButton.icon(
@@ -5433,10 +5456,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 });
                               },
                         style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                        icon: const Icon(Icons.video_library_rounded, size: 17, color: Color(0xFF4F46E5)),
-                        label: const Text(
+                        icon: Icon(Icons.video_library_rounded, size: 17, color: SmartStayColors.accentOf(context)),
+                        label: Text(
                           'Chọn Video từ máy',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF4F46E5)),
+                          style: TextStyle(fontSize: 12, color: SmartStayColors.accentOf(context)),
                         ),
                       ),
                     ],
@@ -5530,16 +5553,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         const SizedBox(height: 8),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: SmartStayColors.inkOf(context),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           subtitle,
-          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
         ),
       ],
     );
@@ -5548,9 +5571,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       padding: const EdgeInsets.all(18),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: isCompact
           ? Column(
@@ -5588,34 +5611,58 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   }
 
   Widget _buildPillBadge(String text, Color bg, Color fg, {Color? borderColor}) {
+    final isDark = SmartStayColors.isDark(context);
+    Color effectiveBg = bg;
+    Color effectiveFg = fg;
+    Color? effectiveBorder = borderColor;
+
+    // Trong Dark Mode, tự động chuyển các badge nền pastel sáng sang nền tối mờ + chữ sáng tương phản >= 6:1
+    if (isDark && bg.computeLuminance() > 0.55) {
+      effectiveFg = Color.lerp(fg, Colors.white, 0.58) ?? SmartStayColors.textPrimaryDark;
+      effectiveBg = effectiveFg.withValues(alpha: 0.16);
+      effectiveBorder = borderColor != null
+          ? effectiveFg.withValues(alpha: 0.42)
+          : null;
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: bg,
+        color: effectiveBg,
         borderRadius: BorderRadius.circular(20),
-        border: borderColor != null ? Border.all(color: borderColor) : null,
+        border: effectiveBorder != null
+            ? Border.all(color: effectiveBorder)
+            : null,
       ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: fg),
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.bold,
+          color: effectiveFg,
+        ),
       ),
     );
   }
 
   Widget _buildMiniFeeBox(String label, String value, Color valueColor) {
+    final isDark = SmartStayColors.isDark(context);
+    final effectiveValueColor = (isDark && valueColor.computeLuminance() < 0.22)
+        ? (Color.lerp(valueColor, Colors.white, 0.55) ?? SmartStayColors.textPrimaryDark)
+        : valueColor;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: SmartStayColors.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)), textAlign: TextAlign.center),
+          Text(label, style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)), textAlign: TextAlign.center),
           const SizedBox(height: 2),
-          Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: valueColor)),
+          Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: effectiveValueColor)),
         ],
       ),
     );
@@ -5624,7 +5671,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   Widget _emptyState(String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text(text, style: const TextStyle(color: Color(0xFF64748B))),
+          child: Text(text, style: TextStyle(color: SmartStayColors.mutedInkOf(context))),
         ),
       );
 }

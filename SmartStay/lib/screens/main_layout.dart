@@ -325,13 +325,12 @@ class _MainLayoutState extends State<MainLayout> {
     int safeIndex, {
     bool isDrawer = false,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sidebarBg = isDark ? SmartStayColors.surfaceDark : SmartStayColors.canvas;
+    final sidebarBg = SmartStayColors.sidebarOf(context);
     final borderColor = SmartStayColors.borderOf(context);
     final inkColor = SmartStayColors.inkOf(context);
     final mutedColor = SmartStayColors.mutedInkOf(context);
     final accentColor = SmartStayColors.accentOf(context);
-    final activeBg = isDark ? const Color(0xFF1E1B4B) : SmartStayColors.accentSoft;
+    final activeBg = SmartStayColors.accentSoftOf(context);
 
     final items = _getSidebarItems(auth.isAdmin, hasRoom: auth.hasAssignedRoom);
     final pendingRegCount = auth.isAdmin
@@ -602,7 +601,7 @@ class _MainLayoutState extends State<MainLayout> {
     bool isDesktop,
   ) {
     final themeCtrl = context.watch<ThemeController>();
-    final topbarBg = SmartStayColors.surfaceOf(context);
+    final topbarBg = SmartStayColors.topbarOf(context);
     final topbarBorder = SmartStayColors.borderOf(context);
     final inkColor = SmartStayColors.inkOf(context);
     final mutedColor = SmartStayColors.mutedInkOf(context);
@@ -993,7 +992,7 @@ class _MainLayoutState extends State<MainLayout> {
       drawer: isDesktop
           ? null
           : Drawer(
-              backgroundColor: SmartStayColors.canvasOf(context),
+              backgroundColor: SmartStayColors.sidebarOf(context),
               child: _buildEditorialSidebar(
                 context,
                 auth,

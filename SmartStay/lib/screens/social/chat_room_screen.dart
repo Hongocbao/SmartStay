@@ -7,6 +7,7 @@ import '../../services/api_transport.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../theme/smartstay_theme.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final ChatRoomModel room;
@@ -195,10 +196,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final callPenalty = prov.activePenaltyFor('call');
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
+        backgroundColor: SmartStayColors.topbarOf(context),
+        foregroundColor: SmartStayColors.inkOf(context),
         elevation: 0.5,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +213,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               widget.room.isGroup
                   ? 'Nhóm cư dân • ${widget.room.memberCount} thành viên'
                   : 'Trò chuyện trực tiếp',
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 11.5, color: SmartStayColors.mutedInkOf(context)),
             ),
           ],
         ),
@@ -220,12 +221,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           IconButton(
             tooltip: 'Gọi thoại',
             onPressed: () => _startCall(isVideo: false),
-            icon: const Icon(Icons.call_rounded, color: Color(0xFF4F46E5)),
+            icon: Icon(Icons.call_rounded, color: SmartStayColors.accentOf(context)),
           ),
           IconButton(
             tooltip: 'Gọi Video',
             onPressed: () => _startCall(isVideo: true),
-            icon: const Icon(Icons.videocam_rounded, color: Color(0xFF4F46E5)),
+            icon: Icon(Icons.videocam_rounded, color: SmartStayColors.accentOf(context)),
           ),
         ],
       ),
@@ -235,13 +236,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              color: const Color(0xFFFEF2F2),
+              color: SmartStayColors.dangerSoftOf(context),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.gpp_bad_rounded,
-                    color: Color(0xFFDC2626),
+                    color: SmartStayColors.dangerOf(context),
                     size: 18,
                   ),
                   const SizedBox(width: 8),
@@ -250,9 +251,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       (chatPenalty ?? callPenalty)!.formattedMessage.isNotEmpty
                           ? (chatPenalty ?? callPenalty)!.formattedMessage
                           : 'Tài khoản của bạn đang bị hạn chế do vi phạm: ${(chatPenalty ?? callPenalty)!.reason}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF991B1B),
+                        color: SmartStayColors.dangerOf(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -262,7 +263,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ),
           Expanded(
             child: messages.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
@@ -270,7 +271,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.5,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                     ),
@@ -335,7 +336,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             ),
                             border: isMe
                                 ? null
-                                : Border.all(color: const Color(0xFFE2E8F0)),
+                                : Border.all(color: SmartStayColors.borderOf(context)),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,10 +346,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   padding: const EdgeInsets.only(bottom: 4),
                                   child: Text(
                                     m.senderName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF4F46E5),
+                                      color: SmartStayColors.accentOf(context),
                                     ),
                                   ),
                                 ),
@@ -410,7 +411,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               border: Border(top: BorderSide(color: Colors.grey.shade200)),
             ),
             child: SafeArea(
@@ -430,9 +431,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(
+                          : Icon(
                               Icons.photo_library_rounded,
-                              color: Color(0xFF4F46E5),
+                              color: SmartStayColors.accentOf(context),
                             ),
                     ),
                   ),
@@ -448,7 +449,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             ? 'Tính năng nhắn tin đang bị khóa...'
                             : 'Nhập tin nhắn...',
                         filled: true,
-                        fillColor: const Color(0xFFF1F5F9),
+                        fillColor: SmartStayColors.inputFillOf(context),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,

@@ -5,6 +5,7 @@ import '../../models/managed_contract_model.dart';
 import '../../providers/admin_provider.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
+import '../../theme/smartstay_theme.dart';
 
 class AdminContractsScreen extends StatefulWidget {
   const AdminContractsScreen({super.key});
@@ -40,25 +41,25 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Quản Lý Cư Dân & Hợp Đồng Lưu Trú',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 16,
-            color: Color(0xFF0F172A),
+            color: SmartStayColors.inkOf(context),
           ),
         ),
         actions: [
           IconButton(
             tooltip: 'Nhập Cư Dân Hàng Loạt (Excel)',
-            icon: const Icon(Icons.upload_file_rounded, color: Color(0xFF16A34A)),
+            icon: Icon(Icons.upload_file_rounded, color: SmartStayColors.successOf(context)),
             onPressed: () => _showBulkExcelModal(context, admin),
           ),
           IconButton(
             tooltip: 'Xuất Excel Hợp Đồng',
-            icon: const Icon(Icons.download_rounded, color: Color(0xFF2563EB)),
+            icon: Icon(Icons.download_rounded, color: SmartStayColors.accentOf(context)),
             onPressed: () => _showExportCsvModal(context, admin),
           ),
         ],
@@ -77,7 +78,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
         children: [
           // Top Summary & Action Bar (giống /HopDong/Index trên Web)
           Container(
-            color: Colors.white,
+            color: SmartStayColors.surfaceOf(context),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               children: [
@@ -86,15 +87,15 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                     _buildStatBadge(
                       label: 'Đang hiệu lực',
                       count: activeCount,
-                      color: const Color(0xFF16A34A),
-                      bgColor: const Color(0xFFF0FDF4),
+                      color: SmartStayColors.successOf(context),
+                      bgColor: SmartStayColors.successSoftOf(context),
                     ),
                     const SizedBox(width: 8),
                     _buildStatBadge(
                       label: 'Sắp hết hạn',
                       count: expiringCount,
-                      color: const Color(0xFFD97706),
-                      bgColor: const Color(0xFFFFFBEB),
+                      color: SmartStayColors.warningOf(context),
+                      bgColor: SmartStayColors.warningSoftOf(context),
                     ),
                     const Spacer(),
                     OutlinedButton.icon(
@@ -102,8 +103,8 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       icon: const Icon(Icons.table_view_rounded, size: 16),
                       label: const Text('Nhập Excel', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF16A34A),
-                        side: const BorderSide(color: Color(0xFF16A34A)),
+                        foregroundColor: SmartStayColors.successOf(context),
+                        side: BorderSide(color: SmartStayColors.successOf(context).withValues(alpha: 0.65)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       ),
                     ),
@@ -113,8 +114,8 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       icon: const Icon(Icons.file_download_outlined, size: 16),
                       label: const Text('Xuất Excel', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF2563EB),
-                        side: const BorderSide(color: Color(0xFF2563EB)),
+                        foregroundColor: SmartStayColors.accentOf(context),
+                        side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       ),
                     ),
@@ -129,14 +130,14 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                     prefixIcon: const Icon(Icons.search, size: 20),
                     isDense: true,
                     filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
+                    fillColor: SmartStayColors.inputFillOf(context),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
                     ),
                   ),
                 ),
@@ -169,10 +170,10 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
 
           Expanded(
             child: filtered.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Không có hợp đồng nào khớp bộ lọc.',
-                      style: TextStyle(color: Color(0xFF64748B)),
+                      style: TextStyle(color: SmartStayColors.mutedInkOf(context)),
                     ),
                   )
                 : ListView.builder(
@@ -238,7 +239,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isExpiring ? const Color(0xFFFDE68A) : const Color(0xFFE2E8F0),
@@ -253,14 +254,14 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: SmartStayColors.infoSoftOf(context),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   c.roomCode,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF2563EB),
+                    color: SmartStayColors.accentOf(context),
                     fontSize: 13,
                   ),
                 ),
@@ -269,10 +270,10 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
               Expanded(
                 child: Text(
                   c.contractCode,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: Color(0xFF0F172A),
+                    color: SmartStayColors.inkOf(context),
                   ),
                 ),
               ),
@@ -296,15 +297,15 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Icon(Icons.person_outline, size: 16, color: Color(0xFF64748B)),
+              Icon(Icons.person_outline, size: 16, color: SmartStayColors.mutedInkOf(context)),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   '${c.residentName} • ${c.residentPhone}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1E293B),
+                    color: SmartStayColors.inkOf(context),
                   ),
                 ),
               ),
@@ -313,13 +314,13 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFF64748B)),
+              Icon(Icons.calendar_today_outlined, size: 15, color: SmartStayColors.mutedInkOf(context)),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Thời hạn: ${AppFormatters.date(c.startDate)} - ${AppFormatters.date(c.endDate)}'
                   '${c.isExpiringSoon ? ' (Còn ${c.daysRemaining} ngày)' : ''}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                  style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
                 ),
               ),
             ],
@@ -331,20 +332,20 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Giá thuê/tháng', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  Text('Giá thuê/tháng', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                   Text(
                     AppFormatters.currency(c.monthlyRent),
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: SmartStayColors.accentOf(context)),
                   ),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Tiền cọc đảm bảo', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  Text('Tiền cọc đảm bảo', style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context))),
                   Text(
                     AppFormatters.currency(c.depositAmount),
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                   ),
                 ],
               ),
@@ -414,19 +415,19 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                 Text(
                   'HỢP ĐỒNG THUÊ PHÒNG LƯU TRÚ CO-LIVING\nSố: ${c.contractCode}/HĐT-SMARTSTAY',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: Color(0xFF1D4ED8),
+                    color: SmartStayColors.accentOf(context),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: SmartStayColors.surfaceSubtleOf(context),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,9 +436,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                         'BÊN CHO THUÊ (BÊN A): BAN QUẢN LÝ TÒA NHÀ SMARTSTAY',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
-                      const Text(
+                      Text(
                         'Đại diện: Ông Nguyễn Hoàng Nam • Hotline: 1900 888 999',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                        style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -446,7 +447,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       ),
                       Text(
                         'SĐT: ${c.residentPhone} • CCCD: ${c.nationalId.isEmpty ? "Chưa cập nhật" : c.nationalId}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                        style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
                       ),
                       Text(
                         'Căn hộ/Phòng thuê: ${c.roomCode} • Thời hạn: ${AppFormatters.date(c.startDate)} đến ${AppFormatters.date(c.endDate)}',
@@ -465,7 +466,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                   '• Giá thuê hàng tháng: ${AppFormatters.currency(c.monthlyRent)}/tháng (thanh toán từ ngày 01 đến ngày 05 qua VietQR).\n'
                   '• Tiền cọc thế chân: ${AppFormatters.currency(c.depositAmount)} (hoàn trả khi thanh lý hợp đồng và nghiệm thu tài sản).\n'
                   '• Điện nước: Thanh toán theo chỉ số công tơ thực tế áp dụng biểu giá bậc thang Bộ Công Thương.',
-                  style: const TextStyle(fontSize: 12, height: 1.5, color: Color(0xFF334155)),
+                  style: TextStyle(fontSize: 12, height: 1.5, color: SmartStayColors.secondaryInkOf(context)),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -474,18 +475,18 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
+                          color: SmartStayColors.successSoftOf(context),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                          border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
                         ),
-                        child: const Column(
+                        child: Column(
                           children: [
                             Text(
                               'ĐẠI DIỆN BÊN A',
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                             ),
                             SizedBox(height: 4),
-                            Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 22),
+                            Icon(Icons.verified_rounded, color: SmartStayColors.successOf(context), size: 22),
                             SizedBox(height: 2),
                             Text(
                               'ĐÃ KÝ SỐ CA:\nBAN QUẢN LÝ',
@@ -493,7 +494,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF16A34A),
+                                color: SmartStayColors.successOf(context),
                               ),
                             ),
                           ],
@@ -505,9 +506,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: SmartStayColors.infoSoftOf(context),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                          border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
                         ),
                         child: Column(
                           children: [
@@ -516,15 +517,15 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                             ),
                             const SizedBox(height: 4),
-                            const Icon(Icons.fingerprint_rounded, color: Color(0xFF2563EB), size: 22),
+                            Icon(Icons.fingerprint_rounded, color: SmartStayColors.accentOf(context), size: 22),
                             const SizedBox(height: 2),
                             Text(
                               'XÁC THỰC OTP:\n${c.residentName.toUpperCase()}',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF2563EB),
+                                color: SmartStayColors.accentOf(context),
                               ),
                             ),
                           ],
@@ -669,9 +670,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                   'Lập Hợp Đồng Lưu Trú Mới',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                 ),
-                const Text(
+                Text(
                   'Tạo hồ sơ cư trú, kích hoạt phòng và ký số điện tử',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<int>(
@@ -856,9 +857,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.table_chart_rounded, color: Color(0xFF16A34A)),
+              Icon(Icons.table_chart_rounded, color: SmartStayColors.successOf(context)),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -878,13 +879,13 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: SmartStayColors.successSoftOf(context),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.cloud_done_rounded, color: Color(0xFF16A34A), size: 18),
+                        Icon(Icons.cloud_done_rounded, color: SmartStayColors.successOf(context), size: 18),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -901,9 +902,9 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: SmartStayColors.surfaceSubtleOf(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: SmartStayColors.borderOf(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

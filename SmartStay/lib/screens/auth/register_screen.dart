@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
+import '../../theme/smartstay_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -127,20 +128,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E293B), size: 20),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: SmartStayColors.inkOf(context), size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Đăng Ký Tài Khoản',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: SmartStayColors.inkOf(context),
           ),
         ),
         centerTitle: true,
@@ -157,9 +158,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: SmartStayColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Row(
                     children: [
@@ -169,14 +170,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           color: const Color(0xFF2563EB).withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.person_add_alt_1_rounded,
-                          color: Color(0xFF2563EB),
+                          color: SmartStayColors.accentOf(context),
                           size: 28,
                         ),
                       ),
                       const SizedBox(width: 14),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -185,13 +186,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
+                                color: SmartStayColors.inkOf(context),
                               ),
                             ),
                             SizedBox(height: 4),
                             Text(
                               'Tạo tài khoản để theo dõi hóa đơn, tiền điện nước, dịch vụ IoT và gửi phiếu sự cố.',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.3),
+                              style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context), height: 1.3),
                             ),
                           ],
                         ),
@@ -206,7 +207,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: SmartStayColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
@@ -310,15 +311,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   isExpanded: true,
                                   decoration: InputDecoration(
                                     filled: true,
-                                    fillColor: const Color(0xFFF8FAFC),
+                                    fillColor: SmartStayColors.inputFillOf(context),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
@@ -429,7 +430,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             icon: Icon(
                               _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                               size: 20,
-                              color: const Color(0xFF64748B),
+                              color: SmartStayColors.mutedInkOf(context),
                             ),
                             onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                           ),
@@ -455,7 +456,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             icon: Icon(
                               _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                               size: 20,
-                              color: const Color(0xFF64748B),
+                              color: SmartStayColors.mutedInkOf(context),
                             ),
                             onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
                           ),
@@ -484,10 +485,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Tôi đồng ý với Nội quy lưu trú & Điều khoản sử dụng SmartStay.',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                              style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
                             ),
                           ),
                         ],
@@ -537,16 +538,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'Đã có tài khoản cư dân?',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      style: TextStyle(color: SmartStayColors.mutedInkOf(context), fontSize: 13),
                     ),
                     TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text(
+                      child: Text(
                         'Đăng nhập ngay',
                         style: TextStyle(
-                          color: Color(0xFF2563EB),
+                          color: SmartStayColors.accentOf(context),
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -569,10 +570,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF1E293B),
+          color: SmartStayColors.inkOf(context),
         ),
       ),
     );
@@ -585,19 +586,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-      prefixIcon: Icon(prefixIcon, size: 20, color: const Color(0xFF64748B)),
+      hintStyle: TextStyle(fontSize: 13, color: SmartStayColors.mutedInkOf(context)),
+      prefixIcon: Icon(prefixIcon, size: 20, color: SmartStayColors.mutedInkOf(context)),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: const Color(0xFFF8FAFC),
+      fillColor: SmartStayColors.inputFillOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

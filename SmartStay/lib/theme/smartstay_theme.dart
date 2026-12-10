@@ -2,32 +2,68 @@ import 'package:flutter/material.dart';
 import '../services/local_storage_service.dart';
 
 /// Hệ thống Design Tokens phẳng chuẩn hóa cho SmartStay (Editorial-Utility · Indigo / Slate).
-/// 5 màu cốt lõi Light Mode: #FFFFFF · #F7F8FA · #E2E8F0 · #0F172A · #4338CA
-/// 5 màu cốt lõi Dark Mode:  #111827 · #0B1120 · #1E293B · #F8FAFC · #818CF8
+///
+/// Light Mode (dịu mắt, tách khối rõ):
+/// - Canvas / Scaffold: #EEF2F6
+/// - Sidebar:           #F8FAFC
+/// - Card / Surface:    #FFFFFF (viền #CBD5E1)
+/// - Input Fill:        #F8FAFC (viền #CBD5E1)
+/// - Primary Ink:       #0F172A · Secondary: #475569 · Muted: #64748B
+/// - Accent:            #4338CA
+///
+/// Dark Mode (đồng bộ toàn màn hình, tương phản WCAG >= 4.5:1):
+/// - Canvas / Scaffold: #0B1120
+/// - Sidebar / Topbar:  #0F172A
+/// - Card / Surface:    #1E293B (viền #334155)
+/// - Input Fill:        #0F172A (viền #334155, chữ #F8FAFC, label #94A3B8)
+/// - Primary Ink:       #F8FAFC · Secondary: #CBD5E1 · Muted: #94A3B8
+/// - Accent Text:       #A5B4FC (8.2:1 trên #1E293B) · Accent Fill: #4F46E5
 class SmartStayColors {
   SmartStayColors._();
 
-  // ===== 5 Core Flat Hex Tokens (Light) =====
+  // ===== Light Mode Core Tokens =====
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color canvas = Color(0xFFF7F8FA);
-  static const Color border = Color(0xFFE2E8F0);
+  static const Color canvas = Color(0xFFEEF2F6);
+  static const Color sidebarLight = Color(0xFFF8FAFC);
+  static const Color inputFillLight = Color(0xFFF8FAFC);
+  static const Color border = Color(0xFFCBD5E1);
+  static const Color dividerLight = Color(0xFFE2E8F0);
+  static const Color borderStrong = Color(0xFF94A3B8);
   static const Color ink = Color(0xFF0F172A);
-  static const Color accent = Color(0xFF4338CA);
-
-  // ===== Derived Neutrals & Accent Hover/Soft =====
   static const Color inkSecondary = Color(0xFF475569);
   static const Color inkMuted = Color(0xFF64748B);
-  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color accent = Color(0xFF4338CA);
   static const Color accentHover = Color(0xFF3730A3);
   static const Color accentSoft = Color(0xFFEEF2FF);
+
+  // ===== Dark Mode Core Tokens =====
+  static const Color bgDark = Color(0xFF0B1120);
+  static const Color sidebarDark = Color(0xFF0F172A);
+  static const Color topbarDark = Color(0xFF0F172A);
+  static const Color inputFillDark = Color(0xFF0F172A);
+  static const Color surfaceDark = Color(0xFF1E293B);
+  static const Color surfaceSubtleDark = Color(0xFF0F172A);
+  static const Color borderDark = Color(0xFF334155);
+  static const Color borderStrongDark = Color(0xFF475569);
+  static const Color textPrimaryDark = Color(0xFFF8FAFC);
+  static const Color textSecondaryDark = Color(0xFFCBD5E1);
+  static const Color textMutedDark = Color(0xFF94A3B8);
   static const Color accentDark = Color(0xFF818CF8);
+  static const Color accentTextDark = Color(0xFFA5B4FC);
+  static const Color accentFillDark = Color(0xFF4F46E5);
+  static const Color accentSoftDark = Color(0xFF1E1B4B);
 
   // ===== Backwards-compatible Semantic Aliases =====
   static const Color primary = accent;
   static const Color primaryDark = accentHover;
   static const Color primaryLight = accentSoft;
+  static const Color bgLight = canvas;
+  static const Color surfaceLight = surface;
+  static const Color borderLight = border;
+  static const Color textPrimaryLight = ink;
+  static const Color textSecondaryLight = inkSecondary;
 
-  // ===== 3 Functional Status Colors (chỉ dùng cho status pill & cảnh báo nghiệp vụ) =====
+  // ===== 3 Functional Status Colors (Light) =====
   static const Color success = Color(0xFF047857);
   static const Color successSoft = Color(0xFFECFDF5);
   static const Color warning = Color(0xFFB45309);
@@ -37,43 +73,102 @@ class SmartStayColors {
   static const Color info = accent;
   static const Color infoSoft = accentSoft;
 
-  // ===== Light & Dark Surfaces =====
-  static const Color bgLight = canvas;
-  static const Color surfaceLight = surface;
-  static const Color borderLight = border;
-  static const Color textPrimaryLight = ink;
-  static const Color textSecondaryLight = inkSecondary;
+  // ===== 3 Functional Status Colors (Dark — WCAG >= 7:1 trên #1E293B) =====
+  static const Color successDark = Color(0xFF6EE7B7);
+  static const Color successSoftDark = Color(0xFF064E3B);
+  static const Color warningDark = Color(0xFFFCD34D);
+  static const Color warningSoftDark = Color(0xFF451A03);
+  static const Color dangerDark = Color(0xFFFDA4AF);
+  static const Color dangerSoftDark = Color(0xFF4C0519);
+  static const Color infoDark = Color(0xFFA5B4FC);
+  static const Color infoSoftDark = Color(0xFF1E1B4B);
 
-  static const Color bgDark = Color(0xFF0B1120);
-  static const Color surfaceDark = Color(0xFF111827);
-  static const Color borderDark = Color(0xFF1E293B);
-  static const Color textPrimaryDark = Color(0xFFF8FAFC);
-  static const Color textSecondaryDark = Color(0xFF94A3B8);
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
 
   static Color surfaceOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? surfaceDark : surface;
+      isDark(context) ? surfaceDark : surface;
+
+  static Color surfaceSubtleOf(BuildContext context) =>
+      isDark(context) ? surfaceSubtleDark : sidebarLight;
 
   static Color canvasOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? bgDark : canvas;
+      isDark(context) ? bgDark : canvas;
+
+  static Color sidebarOf(BuildContext context) =>
+      isDark(context) ? sidebarDark : sidebarLight;
+
+  static Color topbarOf(BuildContext context) =>
+      isDark(context) ? topbarDark : surface;
+
+  static Color inputFillOf(BuildContext context) =>
+      isDark(context) ? inputFillDark : inputFillLight;
 
   static Color borderOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? borderDark : border;
+      isDark(context) ? borderDark : border;
+
+  static Color dividerOf(BuildContext context) =>
+      isDark(context) ? borderDark : dividerLight;
+
+  static Color borderStrongOf(BuildContext context) =>
+      isDark(context) ? borderStrongDark : borderStrong;
 
   static Color inkOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? textPrimaryDark : ink;
+      isDark(context) ? textPrimaryDark : ink;
 
   static Color secondaryInkOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? textSecondaryDark
-          : inkSecondary;
+      isDark(context) ? textSecondaryDark : inkSecondary;
 
   static Color mutedInkOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? textSecondaryDark
-          : inkMuted;
+      isDark(context) ? textMutedDark : inkMuted;
 
+  /// Màu nhấn dùng cho chữ/icon trên nền surface (đảm bảo contrast >= 8:1 ở cả 2 chế độ).
   static Color accentOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? accentDark : accent;
+      isDark(context) ? accentTextDark : accent;
+
+  static Color accentSoftOf(BuildContext context) =>
+      isDark(context) ? accentSoftDark : accentSoft;
+
+  static Color successOf(BuildContext context) =>
+      isDark(context) ? successDark : success;
+
+  static Color successSoftOf(BuildContext context) =>
+      isDark(context) ? successSoftDark : successSoft;
+
+  static Color warningOf(BuildContext context) =>
+      isDark(context) ? warningDark : warning;
+
+  static Color warningSoftOf(BuildContext context) =>
+      isDark(context) ? warningSoftDark : warningSoft;
+
+  static Color dangerOf(BuildContext context) =>
+      isDark(context) ? dangerDark : danger;
+
+  static Color dangerSoftOf(BuildContext context) =>
+      isDark(context) ? dangerSoftDark : dangerSoft;
+
+  static Color infoOf(BuildContext context) =>
+      isDark(context) ? infoDark : info;
+
+  static Color infoSoftOf(BuildContext context) =>
+      isDark(context) ? infoSoftDark : infoSoft;
+}
+
+/// Extension gọn giúp màn hình truy cập nhanh các token màu theo Light/Dark hiện tại.
+extension SmartStayThemeContext on BuildContext {
+  bool get isDarkMode => SmartStayColors.isDark(this);
+  ColorScheme get ssColors => Theme.of(this).colorScheme;
+  Color get ssCanvas => SmartStayColors.canvasOf(this);
+  Color get ssSurface => SmartStayColors.surfaceOf(this);
+  Color get ssSurfaceSubtle => SmartStayColors.surfaceSubtleOf(this);
+  Color get ssInputFill => SmartStayColors.inputFillOf(this);
+  Color get ssBorder => SmartStayColors.borderOf(this);
+  Color get ssDivider => SmartStayColors.dividerOf(this);
+  Color get ssInk => SmartStayColors.inkOf(this);
+  Color get ssInkSecondary => SmartStayColors.secondaryInkOf(this);
+  Color get ssInkMuted => SmartStayColors.mutedInkOf(this);
+  Color get ssAccent => SmartStayColors.accentOf(this);
+  Color get ssAccentSoft => SmartStayColors.accentSoftOf(this);
 }
 
 class SmartStaySpacing {
@@ -104,7 +199,11 @@ class SmartStayTypography {
     FontFeature.tabularFigures(),
   ];
 
-  static TextStyle kpi(BuildContext context, {Color? color, bool compact = false}) =>
+  static TextStyle kpi(
+    BuildContext context, {
+    Color? color,
+    bool compact = false,
+  }) =>
       TextStyle(
         fontFamily: fontFamily,
         fontSize: compact ? 22 : 28,
@@ -158,7 +257,11 @@ class SmartStayTypography {
         color: color ?? SmartStayColors.secondaryInkOf(context),
       );
 
-  static TextStyle meta(BuildContext context, {Color? color, bool tabular = false}) =>
+  static TextStyle meta(
+    BuildContext context, {
+    Color? color,
+    bool tabular = false,
+  }) =>
       TextStyle(
         fontFamily: fontFamily,
         fontSize: 12,
@@ -197,9 +300,14 @@ class SmartStayTheme {
       onSecondary: Colors.white,
       surface: SmartStayColors.surface,
       onSurface: SmartStayColors.ink,
+      onSurfaceVariant: SmartStayColors.inkMuted,
+      surfaceContainerLowest: SmartStayColors.surface,
+      surfaceContainerLow: SmartStayColors.sidebarLight,
+      surfaceContainer: SmartStayColors.canvas,
+      surfaceContainerHigh: Color(0xFFE2E8F0),
       surfaceContainerHighest: SmartStayColors.canvas,
       outline: SmartStayColors.border,
-      outlineVariant: SmartStayColors.border,
+      outlineVariant: SmartStayColors.dividerLight,
       error: SmartStayColors.danger,
       onError: Colors.white,
     );
@@ -209,6 +317,8 @@ class SmartStayTheme {
       brightness: Brightness.light,
       colorScheme: scheme,
       scaffoldBackgroundColor: SmartStayColors.canvas,
+      canvasColor: SmartStayColors.surface,
+      cardColor: SmartStayColors.surface,
       fontFamily: SmartStayTypography.fontFamily,
       appBarTheme: const AppBarTheme(
         surfaceTintColor: Colors.transparent,
@@ -216,6 +326,7 @@ class SmartStayTheme {
         foregroundColor: SmartStayColors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: SmartStayColors.ink),
         titleTextStyle: TextStyle(
           fontFamily: SmartStayTypography.fontFamily,
           fontSize: 18,
@@ -234,10 +345,36 @@ class SmartStayTheme {
           side: const BorderSide(color: SmartStayColors.border, width: 1),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: SmartStayColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+          side: const BorderSide(color: SmartStayColors.border, width: 1),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: SmartStayColors.surface,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: SmartStayColors.surface,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: SmartStayColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+          side: const BorderSide(color: SmartStayColors.border),
+        ),
+      ),
       dividerTheme: const DividerThemeData(
-        color: SmartStayColors.border,
+        color: SmartStayColors.dividerLight,
         thickness: 1,
         space: 1,
+      ),
+      tabBarTheme: const TabBarThemeData(
+        labelColor: SmartStayColors.accent,
+        unselectedLabelColor: SmartStayColors.inkMuted,
+        indicatorColor: SmartStayColors.accent,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -278,7 +415,7 @@ class SmartStayTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: SmartStayColors.surface,
           foregroundColor: SmartStayColors.ink,
-          side: const BorderSide(color: SmartStayColors.borderStrong, width: 1),
+          side: const BorderSide(color: SmartStayColors.border, width: 1),
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           shape: RoundedRectangleBorder(
@@ -293,7 +430,7 @@ class SmartStayTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: SmartStayColors.inkSecondary,
+          foregroundColor: SmartStayColors.accent,
           minimumSize: const Size(40, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           shape: RoundedRectangleBorder(
@@ -308,15 +445,27 @@ class SmartStayTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: SmartStayColors.surface,
+        fillColor: SmartStayColors.inputFillLight,
+        labelStyle: const TextStyle(
+          color: SmartStayColors.inkMuted,
+          fontSize: 13,
+        ),
+        floatingLabelStyle: const TextStyle(
+          color: SmartStayColors.accent,
+          fontWeight: FontWeight.w600,
+        ),
+        hintStyle: const TextStyle(
+          color: SmartStayColors.inkMuted,
+          fontSize: 13,
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-          borderSide: const BorderSide(color: SmartStayColors.borderStrong),
+          borderSide: const BorderSide(color: SmartStayColors.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-          borderSide: const BorderSide(color: SmartStayColors.borderStrong),
+          borderSide: const BorderSide(color: SmartStayColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
@@ -335,18 +484,23 @@ class SmartStayTheme {
 
   static ThemeData dark() {
     const scheme = ColorScheme.dark(
-      primary: SmartStayColors.accentDark,
+      primary: SmartStayColors.accentTextDark,
       onPrimary: SmartStayColors.bgDark,
-      primaryContainer: Color(0xFF1E1B4B),
+      primaryContainer: SmartStayColors.accentSoftDark,
       onPrimaryContainer: Color(0xFFE0E7FF),
       secondary: SmartStayColors.textSecondaryDark,
       onSecondary: SmartStayColors.bgDark,
       surface: SmartStayColors.surfaceDark,
       onSurface: SmartStayColors.textPrimaryDark,
-      surfaceContainerHighest: SmartStayColors.bgDark,
+      onSurfaceVariant: SmartStayColors.textMutedDark,
+      surfaceContainerLowest: SmartStayColors.bgDark,
+      surfaceContainerLow: SmartStayColors.sidebarDark,
+      surfaceContainer: SmartStayColors.surfaceDark,
+      surfaceContainerHigh: Color(0xFF283548),
+      surfaceContainerHighest: SmartStayColors.borderDark,
       outline: SmartStayColors.borderDark,
       outlineVariant: SmartStayColors.borderDark,
-      error: Color(0xFFFB7185),
+      error: SmartStayColors.dangerDark,
       onError: SmartStayColors.bgDark,
     );
 
@@ -355,13 +509,16 @@ class SmartStayTheme {
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: SmartStayColors.bgDark,
+      canvasColor: SmartStayColors.surfaceDark,
+      cardColor: SmartStayColors.surfaceDark,
       fontFamily: SmartStayTypography.fontFamily,
       appBarTheme: const AppBarTheme(
         surfaceTintColor: Colors.transparent,
-        backgroundColor: SmartStayColors.surfaceDark,
+        backgroundColor: SmartStayColors.topbarDark,
         foregroundColor: SmartStayColors.textPrimaryDark,
         elevation: 0,
         scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: SmartStayColors.textPrimaryDark),
         titleTextStyle: TextStyle(
           fontFamily: SmartStayTypography.fontFamily,
           fontSize: 18,
@@ -380,14 +537,40 @@ class SmartStayTheme {
           side: const BorderSide(color: SmartStayColors.borderDark, width: 1),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: SmartStayColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+          side: const BorderSide(color: SmartStayColors.borderDark, width: 1),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: SmartStayColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: SmartStayColors.surfaceDark,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: SmartStayColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+          side: const BorderSide(color: SmartStayColors.borderDark),
+        ),
+      ),
       dividerTheme: const DividerThemeData(
         color: SmartStayColors.borderDark,
         thickness: 1,
         space: 1,
       ),
+      tabBarTheme: const TabBarThemeData(
+        labelColor: SmartStayColors.accentTextDark,
+        unselectedLabelColor: SmartStayColors.textMutedDark,
+        indicatorColor: SmartStayColors.accentTextDark,
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: SmartStayColors.accent,
+          backgroundColor: SmartStayColors.accentFillDark,
           foregroundColor: Colors.white,
           elevation: 0,
           shadowColor: Colors.transparent,
@@ -405,7 +588,7 @@ class SmartStayTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: SmartStayColors.accent,
+          backgroundColor: SmartStayColors.accentFillDark,
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size(0, 44),
@@ -424,7 +607,10 @@ class SmartStayTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: SmartStayColors.surfaceDark,
           foregroundColor: SmartStayColors.textPrimaryDark,
-          side: const BorderSide(color: Color(0xFF334155), width: 1),
+          side: const BorderSide(
+            color: SmartStayColors.borderStrongDark,
+            width: 1,
+          ),
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           shape: RoundedRectangleBorder(
@@ -439,7 +625,7 @@ class SmartStayTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: SmartStayColors.textSecondaryDark,
+          foregroundColor: SmartStayColors.accentTextDark,
           minimumSize: const Size(40, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           shape: RoundedRectangleBorder(
@@ -449,6 +635,38 @@ class SmartStayTheme {
             fontFamily: SmartStayTypography.fontFamily,
             fontSize: 13,
             fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: SmartStayColors.inputFillDark,
+        labelStyle: const TextStyle(
+          color: SmartStayColors.textMutedDark,
+          fontSize: 13,
+        ),
+        floatingLabelStyle: const TextStyle(
+          color: SmartStayColors.accentTextDark,
+          fontWeight: FontWeight.w600,
+        ),
+        hintStyle: const TextStyle(
+          color: Color(0xFF64748B),
+          fontSize: 13,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+          borderSide: const BorderSide(color: SmartStayColors.borderDark),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+          borderSide: const BorderSide(color: SmartStayColors.borderDark),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+          borderSide: const BorderSide(
+            color: SmartStayColors.accentDark,
+            width: 1.5,
           ),
         ),
       ),

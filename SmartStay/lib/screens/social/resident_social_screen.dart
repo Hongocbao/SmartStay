@@ -5,6 +5,7 @@ import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_ui.dart';
 import 'chat_room_screen.dart';
+import '../../theme/smartstay_theme.dart';
 
 class ResidentSocialScreen extends StatefulWidget {
   const ResidentSocialScreen({super.key});
@@ -181,8 +182,8 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (!auth.isAdmin && !auth.hasAssignedRoom) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF8FAFC),
+      return Scaffold(
+        backgroundColor: SmartStayColors.canvasOf(context),
         body: Center(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -201,28 +202,28 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     final incomingCount = prov.incomingRequests.length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       body: Column(
         children: [
           if (prov.activePenalties.isNotEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: const Color(0xFFFEF2F2),
+              color: SmartStayColors.dangerSoftOf(context),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.shield_outlined,
-                    color: Color(0xFFDC2626),
+                    color: SmartStayColors.dangerOf(context),
                     size: 18,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       prov.activePenalties.first.formattedMessage,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF991B1B),
+                        color: SmartStayColors.dangerOf(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -231,19 +232,19 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               ),
             ),
           Container(
-            color: Colors.white,
+            color: SmartStayColors.surfaceOf(context),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Bạn Bè & Nhắn Tin Cư Dân',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                     ),
@@ -261,9 +262,9 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 const SizedBox(height: 8),
                 TabBar(
                   controller: _tabController,
-                  labelColor: const Color(0xFF4F46E5),
-                  unselectedLabelColor: const Color(0xFF64748B),
-                  indicatorColor: const Color(0xFF4F46E5),
+                  labelColor: SmartStayColors.accentOf(context),
+                  unselectedLabelColor: SmartStayColors.mutedInkOf(context),
+                  indicatorColor: SmartStayColors.accentOf(context),
                   tabs: [
                     Tab(text: 'Tin nhắn (${prov.rooms.length})'),
                     Tab(text: 'Bạn bè (${prov.friends.length})'),
@@ -300,10 +301,10 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.forum_outlined,
                 size: 48,
-                color: Color(0xFF94A3B8),
+                color: SmartStayColors.mutedInkOf(context),
               ),
               const SizedBox(height: 10),
               const Text(
@@ -311,10 +312,10 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Hãy sang tab "Tìm & Lời mời" để kết bạn với cư dân cùng tòa nhà rồi nhắn tin 1-1 hoặc lập nhóm chat.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: SmartStayColors.mutedInkOf(context)),
               ),
             ],
           ),
@@ -334,7 +335,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
+              side: BorderSide(color: SmartStayColors.borderOf(context)),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -348,7 +349,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     : const Color(0xFFE0F2FE),
                 child: Icon(
                   room.isGroup ? Icons.groups_rounded : Icons.person_rounded,
-                  color: const Color(0xFF4F46E5),
+                  color: SmartStayColors.accentOf(context),
                 ),
               ),
               title: Row(
@@ -366,9 +367,9 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                   if (room.lastMessageAt != null)
                     Text(
                       AppFormatters.dateTime(room.lastMessageAt!),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF94A3B8),
+                        color: SmartStayColors.mutedInkOf(context),
                       ),
                     ),
                 ],
@@ -385,9 +386,9 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                                 : 'Bắt đầu trò chuyện...'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                     ),
@@ -426,11 +427,11 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
 
   Widget _buildFriendsTab(SocialChatProvider prov) {
     if (prov.friends.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Bạn chưa có bạn bè nào. Hãy gửi lời mời kết bạn ở tab "Tìm & Lời mời".',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF64748B)),
+          style: TextStyle(color: SmartStayColors.mutedInkOf(context)),
         ),
       );
     }
@@ -445,12 +446,12 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
+            side: BorderSide(color: SmartStayColors.borderOf(context)),
           ),
           child: ListTile(
-            leading: const CircleAvatar(
+            leading: CircleAvatar(
               backgroundColor: Color(0xFFEEF2FF),
-              child: Icon(Icons.person_rounded, color: Color(0xFF4F46E5)),
+              child: Icon(Icons.person_rounded, color: SmartStayColors.accentOf(context)),
             ),
             title: Text(
               f.fullName,
@@ -465,9 +466,9 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 IconButton(
                   tooltip: 'Nhắn tin 1-1',
                   onPressed: () => _openDirectChat(f.userId),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.chat_bubble_outline_rounded,
-                    color: Color(0xFF4F46E5),
+                    color: SmartStayColors.accentOf(context),
                   ),
                 ),
                 PopupMenuButton<String>(
@@ -480,7 +481,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                       _showSnack(r.message, isError: !r.ok);
                     }
                   },
-                  itemBuilder: (_) => const [
+                  itemBuilder: (_) => [
                     PopupMenuItem(
                       value: 'unfriend',
                       child: Text('Hủy kết bạn'),
@@ -489,7 +490,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                       value: 'block',
                       child: Text(
                         'Chặn người này',
-                        style: TextStyle(color: Color(0xFFDC2626)),
+                        style: TextStyle(color: SmartStayColors.dangerOf(context)),
                       ),
                     ),
                   ],
@@ -536,10 +537,10 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                         )
                       : null,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: SmartStayColors.inputFillOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
                   ),
                 ),
               ),
@@ -584,7 +585,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: Color(0xFFC7D2FE)),
+                side: BorderSide(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
               ),
               child: ListTile(
                 title: Text(
@@ -713,18 +714,18 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                side: BorderSide(color: SmartStayColors.borderOf(context)),
               ),
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFF1F5F9),
+                  backgroundColor: SmartStayColors.surfaceSubtleOf(context),
                   backgroundImage: (peer.avatarUrl != null &&
                           peer.avatarUrl!.startsWith('http'))
                       ? NetworkImage(peer.avatarUrl!)
                       : null,
                   child: (peer.avatarUrl == null ||
                           !peer.avatarUrl!.startsWith('http'))
-                      ? const Icon(Icons.person_outline, color: Color(0xFF334155))
+                      ? Icon(Icons.person_outline, color: SmartStayColors.secondaryInkOf(context))
                       : null,
                 ),
                 title: Text(

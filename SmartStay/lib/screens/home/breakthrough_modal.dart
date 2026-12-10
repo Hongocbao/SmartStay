@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../ai_chat/ai_chat_screen.dart';
 import '../resident_services/resident_services_screen.dart';
+import '../../theme/smartstay_theme.dart';
 
 class BreakthroughFeaturesModal {
   static void show(BuildContext context) {
@@ -29,8 +30,8 @@ class _BreakthroughBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -55,13 +56,13 @@ class _BreakthroughBottomSheet extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: SmartStayColors.infoSoftOf(context),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.rocket_launch_rounded, color: Color(0xFF2563EB)),
+                  child: Icon(Icons.rocket_launch_rounded, color: SmartStayColors.accentOf(context)),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -70,12 +71,12 @@ class _BreakthroughBottomSheet extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                       Text(
                         'Chạm vào từng tính năng để mở và trải nghiệm trực tiếp trên App',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                       ),
                     ],
                   ),
@@ -139,8 +140,8 @@ class _BreakthroughBottomSheet extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            color: SmartStayColors.surfaceSubtleOf(context),
+            border: Border.all(color: SmartStayColors.borderOf(context)),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
@@ -173,21 +174,21 @@ class _BreakthroughBottomSheet extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       desc,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
+                      style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context), height: 1.3),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
+              Icon(Icons.chevron_right, color: SmartStayColors.mutedInkOf(context)),
             ],
           ),
         ),

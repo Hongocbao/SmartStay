@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
 import 'register_screen.dart';
+import '../../theme/smartstay_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -67,9 +68,9 @@ class _LoginScreenState extends State<LoginScreen> {
       barrierDismissible: false,
       builder: (ctx) {
         return AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.security_rounded, color: Color(0xFF2563EB)),
+              Icon(Icons.security_rounded, color: SmartStayColors.accentOf(context)),
               SizedBox(width: 8),
               Text('Đổi Mật Khẩu Lần Đầu', style: TextStyle(fontSize: 16)),
             ],
@@ -78,9 +79,9 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Tài khoản của bạn đang dùng mật khẩu khởi tạo mặc định (123456). Vui lòng cập nhật mật khẩu mới để tăng cường an toàn thông tin.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -165,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -225,7 +226,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Container(
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: SmartStayColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
@@ -254,9 +255,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               color: const Color(0xFF2563EB).withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Phân Quyền',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: SmartStayColors.accentOf(context)),
                             ),
                           ),
                         ],
@@ -267,7 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: SmartStayColors.surfaceSubtleOf(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -314,7 +315,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
+                          fillColor: SmartStayColors.inputFillOf(context),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -341,7 +342,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
+                          fillColor: SmartStayColors.inputFillOf(context),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -402,9 +403,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'Chưa có tài khoản cư dân?',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      style: TextStyle(color: SmartStayColors.mutedInkOf(context), fontSize: 13),
                     ),
                     TextButton(
                       onPressed: () {
@@ -414,10 +415,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         );
                       },
-                      child: const Text(
+                      child: Text(
                         'Đăng ký ngay',
                         style: TextStyle(
-                          color: Color(0xFF2563EB),
+                          color: SmartStayColors.accentOf(context),
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -432,20 +433,20 @@ class _LoginScreenState extends State<LoginScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: SmartStayColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: SmartStayColors.borderOf(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.touch_app_rounded, size: 16, color: Color(0xFF2563EB)),
+                          Icon(Icons.touch_app_rounded, size: 16, color: SmartStayColors.accentOf(context)),
                           SizedBox(width: 6),
                           Text(
                             'Chọn nhanh tài khoản Demo (1-chạm):',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                           ),
                         ],
                       ),
@@ -535,7 +536,7 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-              color: isSelected ? color : const Color(0xFF64748B),
+              color: isSelected ? color: SmartStayColors.mutedInkOf(context),
             ),
           ),
         ),

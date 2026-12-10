@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import '../services/api_transport.dart';
 import '../services/webrtc_call_service.dart';
 import '../utils/provider_scope.dart';
+import '../theme/smartstay_theme.dart';
 
 const _callPrimary = Color(0xFF4F46E5);
 const _callTextPrimary = Color(0xFF0F172A);
@@ -986,7 +987,7 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: SmartStayColors.surfaceOf(context),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: Colors.grey.shade300,

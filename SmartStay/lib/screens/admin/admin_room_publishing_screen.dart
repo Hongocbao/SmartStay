@@ -85,7 +85,7 @@ class _AdminRoomPublishingScreenState extends State<AdminRoomPublishingScreen> {
           actions: [
             IconButton(
               tooltip: 'Đồng bộ Real-time',
-              icon: const Icon(Icons.sync_rounded, color: SmartStayColors.primary),
+              icon: Icon(Icons.sync_rounded, color: SmartStayColors.primary),
               onPressed: () async {
                 final ok =
                     await discovery.syncAll(silent: false, emitToasts: false);
@@ -473,10 +473,10 @@ class _AdminRoomPublishingScreenState extends State<AdminRoomPublishingScreen> {
                         color: SmartStayColors.warning,
                         borderRadius: BorderRadius.circular(99),
                       ),
-                      child: const Text(
+                      child: Text(
                         '★ Nổi bật',
                         style: TextStyle(
-                          color: Colors.black,
+                          color: SmartStayColors.inkOf(context),
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                         ),
@@ -531,7 +531,7 @@ class _AdminRoomPublishingScreenState extends State<AdminRoomPublishingScreen> {
                           '${Formatters.formatCurrency(room.rentPrice)}/th',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: SmartStayColors.primary,
                             fontWeight: FontWeight.w800,
                             fontSize: 13.5,

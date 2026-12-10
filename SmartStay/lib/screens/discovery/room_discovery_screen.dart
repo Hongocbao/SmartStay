@@ -200,7 +200,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                               decoration: InputDecoration(
                                 hintText: 'Tìm theo mã phòng (P.302), tiện ích (ban công, máy lạnh)...',
                                 hintStyle: TextStyle(color: textSecondary, fontSize: 13),
-                                prefixIcon: const Icon(
+                                prefixIcon: Icon(
                                   Icons.search_rounded,
                                   color: SmartStayColors.primary,
                                 ),
@@ -232,7 +232,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(
+                                  borderSide: BorderSide(
                                     color: SmartStayColors.primary,
                                     width: 1.5,
                                   ),
@@ -335,7 +335,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                                 color: SmartStayColors.primary.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.auto_awesome_rounded,
                                 size: 17,
                                 color: SmartStayColors.primary,
@@ -407,7 +407,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                             ),
                             child: Text(
                               '● $availableCount phòng sẵn sàng',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                                 color: SmartStayColors.success,
@@ -996,10 +996,10 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                             color: SmartStayColors.warning.withValues(alpha: 0.95),
                             borderRadius: BorderRadius.circular(99),
                           ),
-                          child: const Text(
+                          child: Text(
                             '★ Nổi bật',
                             style: TextStyle(
-                              color: Colors.black,
+                              color: SmartStayColors.inkOf(context),
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1151,8 +1151,8 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(Icons.visibility_outlined,
-                          size: 13, color: Color(0xFF94A3B8)),
+                      Icon(Icons.visibility_outlined,
+                          size: 13, color: SmartStayColors.mutedInkOf(context)),
                       const SizedBox(width: 3),
                       Text(
                         '${room.viewCount}',
@@ -1217,7 +1217,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                               '${Formatters.formatCurrency(room.rentPrice)}/tháng',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
                                 color: SmartStayColors.primary,
@@ -1316,7 +1316,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                     color: SmartStayColors.primary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.assignment_add,
                     color: SmartStayColors.primary,
                     size: 20,
@@ -1583,7 +1583,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
                 child: Row(
                   children: [
-                    const Icon(Icons.assignment_turned_in_rounded,
+                    Icon(Icons.assignment_turned_in_rounded,
                         color: SmartStayColors.primary),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1598,7 +1598,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                     ),
                     IconButton(
                       tooltip: 'Làm mới trạng thái phiếu',
-                      icon: const Icon(Icons.refresh_rounded,
+                      icon: Icon(Icons.refresh_rounded,
                           color: SmartStayColors.primary),
                       onPressed: () => liveProv.syncAll(
                         silent: false,
@@ -1669,7 +1669,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                                       ),
                                       child: Text(
                                         routeLabel,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12,
                                           color: SmartStayColors.primary,
@@ -1744,7 +1744,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                                     ),
                                     child: Text(
                                       'Đã duyệt & tạo bản nháp hợp đồng: ${req.draftContractCode}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         color: SmartStayColors.success,
@@ -1773,7 +1773,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                                     ),
                                     child: Text(
                                       'Lý do từ chối: ${req.rejectReason}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
                                         color: SmartStayColors.danger,
@@ -2088,7 +2088,7 @@ class _RoomDetailSheetState extends State<_RoomDetailSheet> {
                                   ],
                                 ),
                               ),
-                              const Icon(
+                              Icon(
                                 Icons.fullscreen_rounded,
                                 color: SmartStayColors.primary,
                               ),
@@ -2181,7 +2181,7 @@ class _RoomDetailSheetState extends State<_RoomDetailSheet> {
                         children: [
                           Text(
                             Formatters.formatCurrency(room.rentPrice),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: SmartStayColors.primary,
@@ -2256,7 +2256,7 @@ class _RoomDetailSheetState extends State<_RoomDetailSheet> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.check_circle_rounded,
                               size: 14,
                               color: SmartStayColors.primary,

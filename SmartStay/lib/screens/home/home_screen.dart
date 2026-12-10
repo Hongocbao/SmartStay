@@ -43,7 +43,6 @@ class HomeScreen extends StatelessWidget {
     final inkColor = SmartStayColors.inkOf(context);
     final mutedColor = SmartStayColors.mutedInkOf(context);
     final accentColor = SmartStayColors.accentOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final roomSubtitle = hasRoom
         ? (buildingName.isNotEmpty
@@ -115,15 +114,11 @@ class HomeScreen extends StatelessWidget {
                           context,
                           label: hasRoom ? 'Đang lưu trú' : 'Chưa gán phòng',
                           textColor: hasRoom
-                              ? SmartStayColors.success
-                              : SmartStayColors.warning,
+                              ? SmartStayColors.successOf(context)
+                              : SmartStayColors.warningOf(context),
                           bgColor: hasRoom
-                              ? (isDark
-                                    ? SmartStayColors.success.withValues(alpha: 0.18)
-                                    : SmartStayColors.successSoft)
-                              : (isDark
-                                    ? SmartStayColors.warning.withValues(alpha: 0.18)
-                                    : SmartStayColors.warningSoft),
+                              ? SmartStayColors.successSoftOf(context)
+                              : SmartStayColors.warningSoftOf(context),
                         ),
                       ],
                     ),
@@ -150,10 +145,8 @@ class HomeScreen extends StatelessWidget {
                                 _buildStatusPill(
                                   context,
                                   label: 'Chờ đăng ký',
-                                  textColor: SmartStayColors.warning,
-                                  bgColor: isDark
-                                      ? SmartStayColors.warning.withValues(alpha: 0.18)
-                                      : SmartStayColors.warningSoft,
+                                  textColor: SmartStayColors.warningOf(context),
+                                  bgColor: SmartStayColors.warningSoftOf(context),
                                 ),
                               ],
                             ),
@@ -215,10 +208,8 @@ class HomeScreen extends StatelessWidget {
                                     _buildStatusPill(
                                       context,
                                       label: 'Chờ thanh toán',
-                                      textColor: SmartStayColors.warning,
-                                      bgColor: isDark
-                                          ? SmartStayColors.warning.withValues(alpha: 0.18)
-                                          : SmartStayColors.warningSoft,
+                                      textColor: SmartStayColors.warningOf(context),
+                                      bgColor: SmartStayColors.warningSoftOf(context),
                                     ),
                                   ],
                                 ),
@@ -315,8 +306,8 @@ class HomeScreen extends StatelessWidget {
                               statusColor: !hasRoom
                                   ? mutedColor
                                   : (unpaidInvoice != null
-                                        ? SmartStayColors.warning
-                                        : SmartStayColors.success),
+                                        ? SmartStayColors.warningOf(context)
+                                        : SmartStayColors.successOf(context)),
                               value: !hasRoom
                                   ? 'Chưa có'
                                   : (unpaidInvoice != null
@@ -332,7 +323,7 @@ class HomeScreen extends StatelessWidget {
                               valueColor: !hasRoom
                                   ? mutedColor
                                   : (unpaidInvoice != null
-                                        ? SmartStayColors.danger
+                                        ? SmartStayColors.dangerOf(context)
                                         : inkColor),
                               onTap: () => onNavigateTab?.call(hasRoom ? 1 : 7),
                             ),
@@ -343,7 +334,7 @@ class HomeScreen extends StatelessWidget {
                                   ? 'Hiệu lực'
                                   : 'Chưa có',
                               statusColor: contract != null
-                                  ? SmartStayColors.success
+                                  ? SmartStayColors.successOf(context)
                                   : mutedColor,
                               value: contract?.contractCode ?? 'Chưa có',
                               subtitle: contract != null
@@ -393,8 +384,8 @@ class HomeScreen extends StatelessWidget {
                               statusColor: !hasRoom
                                   ? mutedColor
                                   : (activeTicket != null
-                                        ? SmartStayColors.warning
-                                        : SmartStayColors.success),
+                                        ? SmartStayColors.warningOf(context)
+                                        : SmartStayColors.successOf(context)),
                               value: !hasRoom
                                   ? 'Chưa có'
                                   : (activeTicket != null
@@ -871,7 +862,6 @@ class HomeScreen extends StatelessWidget {
     required Color borderColor,
   }) {
     final items = commProv.announcements.take(3).toList();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -937,10 +927,8 @@ class HomeScreen extends StatelessWidget {
                                     _buildStatusPill(
                                       context,
                                       label: 'Quan trọng',
-                                      textColor: SmartStayColors.danger,
-                                      bgColor: isDark
-                                          ? SmartStayColors.danger.withValues(alpha: 0.18)
-                                          : SmartStayColors.dangerSoft,
+                                      textColor: SmartStayColors.dangerOf(context),
+                                      bgColor: SmartStayColors.dangerSoftOf(context),
                                     ),
                                   ],
                                 ],
@@ -988,7 +976,7 @@ class HomeScreen extends StatelessWidget {
         Icon(
           icon,
           size: 18,
-          color: isUrgent ? SmartStayColors.danger : mutedColor,
+          color: isUrgent ? SmartStayColors.dangerOf(context) : mutedColor,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1003,7 +991,7 @@ class HomeScreen extends StatelessWidget {
                   context,
                   fontSize: 14,
                   color: isUrgent
-                      ? SmartStayColors.danger
+                      ? SmartStayColors.dangerOf(context)
                       : SmartStayColors.inkOf(context),
                 ),
               ),

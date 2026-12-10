@@ -11,6 +11,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/call_center_modal.dart';
 import 'ticket_detail_screen.dart';
 import 'create_ticket_screen.dart';
+import '../../theme/smartstay_theme.dart';
 
 class TicketListScreen extends StatelessWidget {
   final Function(int)? onNavigateTab;
@@ -39,14 +40,14 @@ class TicketListScreen extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFC7D2FE)),
+        border: Border.all(color: SmartStayColors.infoOf(context).withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.camera_alt_rounded, color: Color(0xFF4F46E5), size: 22),
+              Icon(Icons.camera_alt_rounded, color: SmartStayColors.accentOf(context), size: 22),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -54,16 +55,16 @@ class TicketListScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: SmartStayColors.inkOf(context),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Chụp ảnh hoặc quay video sự cố đang gặp phải (rò rỉ nước, máy lạnh kêu, chập điện, khóa IoT...) để Kỹ thuật viên & AI Triage chẩn đoán chính xác.',
-            style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
+            style: TextStyle(fontSize: 12.5, color: SmartStayColors.secondaryInkOf(context), height: 1.4),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -103,23 +104,23 @@ class TicketListScreen extends StatelessWidget {
                 },
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  side: const BorderSide(color: Color(0xFF2563EB)),
-                  backgroundColor: Colors.white,
+                  side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
+                  backgroundColor: SmartStayColors.surfaceOf(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(
+                icon: Icon(
                   Icons.camera_alt_outlined,
                   size: 17,
-                  color: Color(0xFF2563EB),
+                  color: SmartStayColors.accentOf(context),
                 ),
-                label: const Text(
+                label: Text(
                   'Chụp Ảnh Nhanh',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2563EB),
+                    color: SmartStayColors.accentOf(context),
                   ),
                 ),
               ),
@@ -135,23 +136,23 @@ class TicketListScreen extends StatelessWidget {
                 },
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  side: const BorderSide(color: Color(0xFFDC2626)),
-                  backgroundColor: Colors.white,
+                  side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.65)),
+                  backgroundColor: SmartStayColors.surfaceOf(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(
+                icon: Icon(
                   Icons.videocam_rounded,
                   size: 17,
-                  color: Color(0xFFDC2626),
+                  color: SmartStayColors.dangerOf(context),
                 ),
-                label: const Text(
+                label: Text(
                   'Quay Video Nhanh',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFDC2626),
+                    color: SmartStayColors.dangerOf(context),
                   ),
                 ),
               ),
@@ -164,23 +165,23 @@ class TicketListScreen extends StatelessWidget {
                 ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  side: const BorderSide(color: Color(0xFF4F46E5)),
-                  backgroundColor: Colors.white,
+                  side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
+                  backgroundColor: SmartStayColors.surfaceOf(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(
+                icon: Icon(
                   Icons.video_call_rounded,
                   size: 17,
-                  color: Color(0xFF4F46E5),
+                  color: SmartStayColors.accentOf(context),
                 ),
-                label: const Text(
+                label: Text(
                   'Gọi Video báo Quản Lý',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF4F46E5),
+                    color: SmartStayColors.accentOf(context),
                   ),
                 ),
               ),
@@ -223,59 +224,67 @@ class TicketListScreen extends StatelessWidget {
             runSpacing: 6,
             children: [
               if (photos.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.photo_camera_rounded,
-                        size: 13,
-                        color: Color(0xFF2563EB),
+                Builder(
+                  builder: (context) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: SmartStayColors.infoSoftOf(context),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: SmartStayColors.infoOf(context).withValues(alpha: 0.35),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Có ${photos.length} Ảnh hiện trường',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1D4ED8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.photo_camera_rounded,
+                          size: 13,
+                          color: SmartStayColors.infoOf(context),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          'Có ${photos.length} Ảnh hiện trường',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: SmartStayColors.infoOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               if (videos.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.videocam_rounded,
-                        size: 13,
-                        color: Color(0xFFDC2626),
+                Builder(
+                  builder: (context) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: SmartStayColors.dangerSoftOf(context),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Có ${videos.length} Video hiện trường',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFDC2626),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.videocam_rounded,
+                          size: 13,
+                          color: SmartStayColors.dangerOf(context),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          'Có ${videos.length} Video hiện trường',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: SmartStayColors.dangerOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
@@ -341,9 +350,9 @@ class TicketListScreen extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => const CreateTicketScreen()),
               );
             },
-            icon: const Icon(
+            icon: Icon(
               Icons.add_circle_outline_rounded,
-              color: Color(0xFF2563EB),
+              color: SmartStayColors.accentOf(context),
             ),
           ),
         ],
@@ -391,9 +400,9 @@ class TicketListScreen extends StatelessWidget {
           return Container(
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: SmartStayColors.surfaceOf(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.02),
@@ -438,10 +447,10 @@ class TicketListScreen extends StatelessWidget {
                             t.ticketCode,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF64748B),
+                              color: SmartStayColors.mutedInkOf(context),
                             ),
                           ),
                         ),
@@ -466,10 +475,10 @@ class TicketListScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       t.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E293B),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -477,7 +486,7 @@ class TicketListScreen extends StatelessWidget {
                       t.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 13, color: SmartStayColors.mutedInkOf(context)),
                     ),
                     _buildMediaSummaryRow(t),
                     const Divider(height: 20),
@@ -486,22 +495,22 @@ class TicketListScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Tạo lúc: ${AppFormatters.dateTime(t.createdAt)}',
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                          style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                         ),
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.chat_bubble_outline_rounded,
                               size: 14,
-                              color: Color(0xFF64748B),
+                              color: SmartStayColors.mutedInkOf(context),
                             ),
                             const SizedBox(width: 4),
                             Text(
                               '${t.comments.length}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF64748B),
+                                color: SmartStayColors.mutedInkOf(context),
                               ),
                             ),
                           ],

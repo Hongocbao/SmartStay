@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/system_config.dart';
 import '../../utils/formatters.dart';
+import '../../theme/smartstay_theme.dart';
 
 class AdminSystemConfigScreen extends StatefulWidget {
   const AdminSystemConfigScreen({super.key});
@@ -129,14 +130,14 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Cấu Hình Hệ Thống & Cổng VietQR',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 16,
-            color: Color(0xFF0F172A),
+            color: SmartStayColors.inkOf(context),
           ),
         ),
       ),
@@ -149,13 +150,13 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
+                color: SmartStayColors.successSoftOf(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFBBF7D0)),
+                border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.cloud_done_rounded, color: Color(0xFF16A34A)),
+                  Icon(Icons.cloud_done_rounded, color: SmartStayColors.successOf(context)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -203,17 +204,17 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
                         _isSandboxMode
                             ? '🛡️ Đang BẬT Chế độ Sandbox Đồ Án (Ẩn STK thật 100%)'
                             : '🏦 Đang BẬT Chế độ VietQR Ngân hàng thực tế',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
-                          color: Color(0xFF0F172A),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                       subtitle: Text(
                         _isSandboxMode
                             ? 'Sinh mã QR Token nội khu (VA-SMARTSTAY-••••8899). Giảng viên/sinh viên quét thử thoải mái không bao giờ lộ STK thật hay chuyển nhầm tiền thật.'
                             : 'Sử dụng API VietQR kết nối trực tiếp STK ngân hàng.',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                        style: TextStyle(fontSize: 11, color: SmartStayColors.secondaryInkOf(context)),
                       ),
                       onChanged: (val) {
                         setState(() {
@@ -268,9 +269,9 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: SmartStayColors.surfaceSubtleOf(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Row(
                       children: [
@@ -300,7 +301,7 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 'Ngân hàng: ${_cfg.bank.shortName}\nSTK: ${_accountNumberCtrl.text}\nChủ TK: ${_accountHolderCtrl.text}\nMẫu thử: ${AppFormatters.currency(3500000)}',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF475569), height: 1.4),
+                                style: TextStyle(fontSize: 11, color: SmartStayColors.secondaryInkOf(context), height: 1.4),
                               ),
                             ],
                           ),
@@ -463,9 +464,9 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: SmartStayColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,7 +492,7 @@ class _AdminSystemConfigScreenState extends State<AdminSystemConfigScreen> {
                     ),
                     Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                     ),
                   ],
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../utils/provider_scope.dart';
 import '../../providers/admin_provider.dart';
 import '../../utils/formatters.dart';
+import '../../theme/smartstay_theme.dart';
 
 class AdminIotScreen extends StatelessWidget {
   const AdminIotScreen({super.key});
@@ -15,11 +16,11 @@ class AdminIotScreen extends StatelessWidget {
     final lowBatteryLocks = rooms.where((r) => r.smartLockBattery < 80).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: SmartStayColors.canvasOf(context),
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Khóa Thông Minh IoT & Kiểm Soát Cửa',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: SmartStayColors.inkOf(context)),
         ),
       ),
       body: SingleChildScrollView(
@@ -31,33 +32,33 @@ class AdminIotScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: SmartStayColors.surfaceOf(context),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: SmartStayColors.infoSoftOf(context),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.router_rounded, color: Color(0xFF2563EB), size: 28),
+                    child: Icon(Icons.router_rounded, color: SmartStayColors.accentOf(context), size: 28),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Cổng Kết Nối IoT Gateway',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Mạng Zigbee 3.0 / WiFi 2.4GHz • 20 Khóa Online',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                         ),
                       ],
                     ),
@@ -65,7 +66,7 @@ class AdminIotScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: SmartStayColors.successSoftOf(context),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -73,7 +74,7 @@ class AdminIotScreen extends StatelessWidget {
                       children: [
                         Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF16A34A), shape: BoxShape.circle)),
                         const SizedBox(width: 4),
-                        const Text('ONLINE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
+                        Text('ONLINE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: SmartStayColors.successOf(context))),
                       ],
                     ),
                   ),
@@ -86,18 +87,18 @@ class AdminIotScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: SmartStayColors.warningSoftOf(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
+                  border: Border.all(color: SmartStayColors.warningOf(context).withValues(alpha: 0.45)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.battery_alert_rounded, color: Color(0xFFD97706), size: 20),
+                    Icon(Icons.battery_alert_rounded, color: SmartStayColors.warningOf(context), size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Cảnh báo: Có ${lowBatteryLocks.length} khóa pin dưới 80% (${lowBatteryLocks.map((l) => l.roomCode).join(', ')}). Cần sạc hoặc thay pin dự phòng.',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF92400E)),
+                        style: TextStyle(fontSize: 11, color: SmartStayColors.warningOf(context)),
                       ),
                     ),
                   ],
@@ -108,9 +109,9 @@ class AdminIotScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Danh sách các phòng và nút mở khóa từ xa
-            const Text(
+            Text(
               'Danh Sách Khóa Thông Minh Theo Phòng',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
             ),
             const SizedBox(height: 10),
 
@@ -126,9 +127,9 @@ class AdminIotScreen extends StatelessWidget {
                     width: 135,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: SmartStayColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +140,7 @@ class AdminIotScreen extends StatelessWidget {
                           children: [
                             Text(
                               room.roomCode,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: SmartStayColors.inkOf(context)),
                             ),
                             Row(
                               children: [
@@ -148,7 +149,7 @@ class AdminIotScreen extends StatelessWidget {
                                   size: 13,
                                   color: room.smartLockBattery > 80 ? const Color(0xFF16A34A) : const Color(0xFFD97706),
                                 ),
-                                Text('${room.smartLockBattery}%', style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8))),
+                                Text('${room.smartLockBattery}%', style: TextStyle(fontSize: 9, color: SmartStayColors.mutedInkOf(context))),
                               ],
                             ),
                           ],
@@ -189,17 +190,17 @@ class AdminIotScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Access Log
-            const Text(
+            Text(
               'Nhật Ký Quẹt Thẻ / Vân Tay Mới Nhất',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
             ),
             const SizedBox(height: 10),
 
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: SmartStayColors.surfaceOf(context),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: SmartStayColors.borderOf(context)),
               ),
               child: ListView.separated(
                 shrinkWrap: true,
@@ -224,7 +225,7 @@ class AdminIotScreen extends StatelessWidget {
                     ),
                     title: Text(
                       '${log.roomCode} • ${log.personName}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
                     ),
                     subtitle: Text(
                       'Phương thức: ${log.method} • ${log.isSuccess ? "Mở khóa thành công" : "Truy cập bị từ chối"}',
@@ -235,7 +236,7 @@ class AdminIotScreen extends StatelessWidget {
                     ),
                     trailing: Text(
                       Formatters.formatTime(log.timestamp),
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                      style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                     ),
                   );
                 },

@@ -80,7 +80,7 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           actions: [
             IconButton(
               tooltip: 'Đồng bộ sơ đồ & đăng ký từ Cloud',
-              icon: const Icon(
+              icon: Icon(
                 Icons.sync_rounded,
                 color: SmartStayColors.primary,
               ),
@@ -299,13 +299,13 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
     return ChoiceChip(
       label: Text(title),
       selected: isSelected,
-      selectedColor: const Color(0xFF2563EB),
+      selectedColor: SmartStayColors.accent,
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected ? Colors.white : const Color(0xFF475569),
+        color: isSelected ? Colors.white : SmartStayColors.secondaryInkOf(context),
       ),
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: SmartStayColors.surfaceSubtleOf(context),
       side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       onSelected: (val) {
@@ -328,13 +328,13 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           : null,
       label: Text(title),
       selected: isSelected,
-      selectedColor: const Color(0xFF0F172A),
+      selectedColor: SmartStayColors.accent,
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected ? Colors.white : const Color(0xFF475569),
+        color: isSelected ? Colors.white : SmartStayColors.secondaryInkOf(context),
       ),
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: SmartStayColors.surfaceSubtleOf(context),
       side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       onSelected: (val) {
@@ -490,27 +490,27 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
               ),
               Text(
                 room.roomType,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 11, color: SmartStayColors.mutedInkOf(context)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              const Divider(height: 10, color: Color(0xFFF1F5F9)),
+              Divider(height: 10, color: SmartStayColors.dividerOf(context)),
               if (room.status == 'Đang ở' && room.residentName != null) ...[
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_rounded,
                       size: 14,
-                      color: Color(0xFF2563EB),
+                      color: SmartStayColors.accentOf(context),
                     ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
                         room.residentName!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: SmartStayColors.inkOf(context),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -520,9 +520,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                 ),
                 Text(
                   '${Formatters.formatCurrency(room.rentPrice)}/tháng',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF64748B),
+                    color: SmartStayColors.mutedInkOf(context),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -540,9 +540,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                 ),
                 Text(
                   'Giá: ${Formatters.formatCurrency(room.rentPrice)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF64748B),
+                    color: SmartStayColors.mutedInkOf(context),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -560,27 +560,27 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                 ),
                 Text(
                   Formatters.formatCurrency(room.depositAmount),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF64748B),
+                    color: SmartStayColors.mutedInkOf(context),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ] else ...[
-                const Text(
+                Text(
                   'Đang xử lý kỹ thuật',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFFEF4444),
+                    color: SmartStayColors.dangerOf(context),
                     fontWeight: FontWeight.w500,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const Text(
+                Text(
                   'Bảo trì định kỳ',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context)),
                 ),
               ],
               const SizedBox(height: 4),
@@ -596,22 +596,22 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                       ),
                       Text(
                         '${room.lastElectricIndex}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.water_drop_rounded,
                         size: 12,
-                        color: Color(0xFF0284C7),
+                        color: SmartStayColors.infoOf(context),
                       ),
                       Text(
                         '${room.lastWaterIndex}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                     ],
@@ -629,9 +629,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                       ),
                       Text(
                         '${room.smartLockBattery}%',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9,
-                          color: Color(0xFF94A3B8),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                     ],
@@ -691,8 +691,8 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: SmartStayColors.surfaceOf(context),
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: const EdgeInsets.all(20),
@@ -719,17 +719,17 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                     children: [
                       Text(
                         'Phòng ${room.roomCode} - ${room.roomType}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: SmartStayColors.inkOf(context),
                         ),
                       ),
                       Text(
                         '${room.buildingName} • Tầng ${room.floor} • ${room.area}m²',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: SmartStayColors.mutedInkOf(context),
                         ),
                       ),
                     ],
@@ -740,13 +740,13 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: SmartStayColors.infoSoftOf(context),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       room.status,
-                      style: const TextStyle(
-                        color: Color(0xFF2563EB),
+                      style: TextStyle(
+                        color: SmartStayColors.accentOf(context),
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -885,16 +885,16 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.lock_open_rounded,
                           size: 16,
-                          color: Color(0xFF0284C7),
+                          color: SmartStayColors.infoOf(context),
                         ),
-                        label: const Text(
+                        label: Text(
                           'Mở Khóa',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF0284C7),
+                            color: SmartStayColors.infoOf(context),
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -946,16 +946,16 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.receipt_long_rounded,
                           size: 15,
-                          color: Color(0xFF16A34A),
+                          color: SmartStayColors.successOf(context),
                         ),
-                        label: const Text(
+                        label: Text(
                           'Lập Hóa Đơn',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF16A34A),
+                            color: SmartStayColors.successOf(context),
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -977,16 +977,16 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.build_circle_outlined,
                           size: 15,
-                          color: Color(0xFFD97706),
+                          color: SmartStayColors.warningOf(context),
                         ),
-                        label: const Text(
+                        label: Text(
                           'Báo Sự Cố',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFFD97706),
+                            color: SmartStayColors.warningOf(context),
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -1014,9 +1014,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Chuyển trạng thái nhanh:',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
                   ),
                   DropdownButton<String>(
                     value: room.status,
@@ -1063,14 +1063,14 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
           ),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF0F172A),
+              color: SmartStayColors.inkOf(context),
             ),
           ),
         ],
@@ -1273,10 +1273,10 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                   children: [
                     Text(
                       'Cư dân: ${room.residentName ?? "Cư dân"} • HĐ: ${room.contractCode ?? "Chưa rõ"}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: SmartStayColors.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1285,20 +1285,20 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: SmartStayColors.surfaceSubtleOf(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: SmartStayColors.borderOf(context)),
                       ),
                       child: Column(
                         children: [
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
+                              Text(
                                 'Tiền cọc ban đầu:',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                               Text(
@@ -1314,19 +1314,19 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
+                              Text(
                                 'Nợ hóa đơn chưa đóng:',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                               Text(
                                 '- ${Formatters.formatCurrency(totalUnpaidDebt)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
-                                  color: Color(0xFFDC2626),
+                                  color: SmartStayColors.dangerOf(context),
                                 ),
                               ),
                             ],
@@ -1335,19 +1335,19 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
+                              Text(
                                 'Khấu trừ hư hao cơ sở vật chất:',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                  color: SmartStayColors.mutedInkOf(context),
                                 ),
                               ),
                               Text(
                                 '- ${Formatters.formatCurrency(damageCost)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
-                                  color: Color(0xFFDC2626),
+                                  color: SmartStayColors.dangerOf(context),
                                 ),
                               ),
                             ],
@@ -1365,10 +1365,10 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                               ),
                               Text(
                                 Formatters.formatCurrency(refundDisplay),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF16A34A),
+                                  color: SmartStayColors.successOf(context),
                                 ),
                               ),
                             ],
@@ -1462,9 +1462,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             return AlertDialog(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.add_home_work_rounded, color: Color(0xFF2563EB)),
+                  Icon(Icons.add_home_work_rounded, color: SmartStayColors.accentOf(context)),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
