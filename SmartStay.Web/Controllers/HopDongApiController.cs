@@ -435,6 +435,122 @@ public class HopDongApiController : ControllerBase
 
         return (hopDong, cuDan);
     }
+
+    /// <summary>Check-out trả phòng & thanh lý hợp đồng bền vững (lưu checkout_settlements + cập nhật HopDong/Phong).</summary>
+    [Authorize(Roles = "Admin,QuanLy")]
+    [HttpPost("checkout")]
+    public async Task<IActionResult> CheckoutRoom([FromBody] CheckoutRoomRequestDto req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.RoomCode) && !req.RoomId.HasValue)
+            return BadRequest(new { success = false, message = "Vui lòng cung cấp mã phòng để làm thủ tục Check-out." });
+
+        var strategy = _db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync<IActionResult>(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            Phong? room = req.RoomId.HasValue
+                ? await _db.Phongs.FirstOrDefaultAsync(p => p.MaPhong == req.RoomId.Value, ct)
+                : null;
+            if (room == null && !string.IsNullOrWhiteSpace(req.RoomCode))
+            {
+                var rc = req.RoomCode.Trim();
+                room = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong == rc, ct);
+            }
+
+            if (room == null)
+                return NotFound(new { success = false, message = "Không tìm thấy phòng cần Check-out." });
+
+            var activeContracts = await _db.HopDongs
+                .Where(h => h.MaPhong == room.MaPhong && (h.TrangThai == "Đang hiệu lực" || h.TrangThai == "Bản nháp"))
+                .ToListAsync(ct);
+
+            var activeIds = activeContracts.Select(h => h.MaHopDong).ToList();
+            var activeLinks = activeIds.Count == 0
+                ? new List<CuDanHopDong>()
+                : await _db.CuDanHopDongs
+                    .Where(c => activeIds.Contains(c.MaHopDong) && c.NgayChuyenRa == null)
+                    .ToListAsync(ct);
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            HopDong? primaryContract = activeContracts.FirstOrDefault();
+            foreach (var hd in activeContracts)
+            {
+                hd.TrangThai = "Đã thanh lý";
+                hd.NgayChamDut = today;
+                hd.LyDoChamDut = string.IsNullOrWhiteSpace(req.Note) ? "Thanh lý Check-out trả phòng" : req.Note.Trim();
+            }
+            foreach (var link in activeLinks)
+            {
+                link.NgayChuyenRa = today;
+            }
+
+            room.TrangThai = "Trống";
+
+            var initialDeposit = req.InitialDeposit > 0
+                ? req.InitialDeposit
+                : (primaryContract?.TienDatCoc ?? 0m);
+            var finalRefund = Math.Max(0m, initialDeposit - req.PropertyDamageDeduction - req.UnpaidDebt);
+            var code = $"BB-TLHD-{room.KyHieuPhong.Replace(".", "")}-{DateTime.UtcNow:yyMMddHHmm}";
+
+            var settlement = new CheckoutSettlement
+            {
+                SettlementCode = code,
+                ContractId = primaryContract?.MaHopDong,
+                RoomId = room.MaPhong,
+                RoomCode = room.KyHieuPhong,
+                ResidentName = string.IsNullOrWhiteSpace(req.ResidentName) ? "Cư dân" : req.ResidentName.Trim(),
+                ContractCode = primaryContract?.SoHopDong ?? (req.ContractCode ?? string.Empty),
+                InitialDeposit = initialDeposit,
+                UnpaidDebt = Math.Max(0m, req.UnpaidDebt),
+                DamageDeduction = Math.Max(0m, req.PropertyDamageDeduction),
+                FinalRefund = finalRefund,
+                InspectorName = string.IsNullOrWhiteSpace(req.InspectorName)
+                    ? (User.FindFirst("FullName")?.Value ?? "Ban Quản Lý")
+                    : req.InspectorName.Trim(),
+                Note = string.IsNullOrWhiteSpace(req.Note) ? "Đã nghiệm thu phòng và bàn giao khóa." : req.Note.Trim(),
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.CheckoutSettlements.Add(settlement);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return Ok(new
+            {
+                success = true,
+                message = $"Đã thanh lý Check-out phòng {room.KyHieuPhong} và lưu biên bản {settlement.SettlementCode} xuống Supabase.",
+                settlement = new
+                {
+                    id = settlement.Id,
+                    settlementCode = settlement.SettlementCode,
+                    roomCode = settlement.RoomCode,
+                    residentName = settlement.ResidentName,
+                    contractCode = settlement.ContractCode,
+                    initialDeposit = settlement.InitialDeposit,
+                    unpaidDebt = settlement.UnpaidDebt,
+                    damageDeduction = settlement.DamageDeduction,
+                    finalRefund = settlement.FinalRefund,
+                    inspectorName = settlement.InspectorName,
+                    note = settlement.Note,
+                    createdAt = settlement.CreatedAt
+                }
+            });
+        });
+    }
+}
+
+public sealed class CheckoutRoomRequestDto
+{
+    public int? RoomId { get; set; }
+    public string? RoomCode { get; set; }
+    public string? ResidentName { get; set; }
+    public string? ContractCode { get; set; }
+    public decimal InitialDeposit { get; set; }
+    public decimal UnpaidDebt { get; set; }
+    public decimal PropertyDamageDeduction { get; set; }
+    public string? InspectorName { get; set; }
+    public string? Note { get; set; }
 }
 
 public class CreateContractDto

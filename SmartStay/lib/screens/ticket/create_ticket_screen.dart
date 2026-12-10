@@ -181,8 +181,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
 
   Future<void> _captureLiveIncidentPhoto() async {
     final auth = context.read<AuthProvider>();
-    final userRoom =
-        auth.contract?.roomCode ?? auth.user?.effectiveRoomCode ?? 'P.305';
+    final userRoom = auth.assignedRoomCode ?? 'Chưa có phòng';
     final scenes = <String>[
       'Rò rỉ nước / Vòi sen hỏng',
       'Máy lạnh kêu to / Chảy nước',
@@ -548,8 +547,64 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
   Widget build(BuildContext context) {
     final ticketProv = context.watch<TicketProvider>();
     final auth = context.watch<AuthProvider>();
-    final userRoom =
-        auth.contract?.roomCode ?? auth.user?.effectiveRoomCode ?? 'P.101';
+    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final userRoom = auth.assignedRoomCode;
+
+    if (!hasRoom || userRoom == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          title: const Text('Báo sự cố mới'),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF0F172A),
+          elevation: 0,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.home_work_outlined,
+                  size: 56,
+                  color: Color(0xFF4F46E5),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Bạn chưa có phòng lưu trú',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Bạn cần có hợp đồng thuê phòng hiệu lực trước khi gửi phiếu báo hỏng hóc & sự cố.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('Quay lại'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final buildingLabel = auth.contract?.buildingName.trim().isNotEmpty == true
+        ? ' - ${auth.contract!.buildingName.trim()}'
+        : '';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -586,12 +641,14 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                       size: 20,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Địa điểm: Phòng $userRoom - ${auth.contract?.buildingName ?? "Tòa nhà A"}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1D4ED8),
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        'Địa điểm: Phòng $userRoom$buildingLabel',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1D4ED8),
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],

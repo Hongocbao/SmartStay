@@ -95,7 +95,7 @@ class UserAvatarWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fullName = _safeField(user?.fullName, 'Hồ Ngọc Bảo');
+    final fullName = _safeField(user?.fullName, 'Cư dân');
     final computedInitial = fullName
         .split(RegExp(r'\s+'))
         .last[0]
@@ -188,7 +188,9 @@ class UserAvatarWidget extends StatelessWidget {
 }
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  final Function(int)? onNavigateTab;
+
+  const ProfileScreen({super.key, this.onNavigateTab});
 
   Future<void> _openAvatarPicker(BuildContext context, UserModel? user) async {
     await showDialog<void>(
@@ -209,33 +211,35 @@ class ProfileScreen extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     final user = auth.user;
     final profile = user?.residentProfile;
-    final contract = auth.contract;
+    final hasRoom = auth.hasAssignedRoom;
+    final contract = hasRoom ? auth.contract : null;
 
-    final fullName = _safeField(user?.fullName, 'Hồ Ngọc Bảo');
-    final username = _safeField(user?.username, '2380600133');
+    const notUpdated = 'Chưa cập nhật';
+    final fullName = _safeField(user?.fullName, 'Người dùng SmartStay');
+    final username = _safeField(user?.username, notUpdated);
     final role = _safeField(user?.role, 'Cư dân');
-    final phone = _safeField(user?.phone, '0901234567');
-    final email = _safeField(user?.email, 'hongocbao@smartstay.vn');
-    final idCard = _safeField(profile?.idCardNumber, '079203001234');
-    final gender = _safeField(profile?.gender, 'Nam');
-    final dob = profile?.dateOfBirth ?? DateTime(2003, 5, 15);
-    final roomCode = _safeField(profile?.roomCode ?? user?.roomCode, 'P.305');
-    final buildingName = _safeField(
-      profile?.buildingName,
-      'Tòa nhà A - Co-Living SmartStay',
-    );
-    final permanentAddress = _safeField(
-      profile?.permanentAddress,
-      '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
-    );
-    final emergencyName = _safeField(
-      profile?.emergencyContactName,
-      'Hồ Văn Minh (Phụ huynh)',
-    );
-    final emergencyPhone = _safeField(
-      profile?.emergencyContactPhone,
-      '0988776655',
-    );
+    final phone = _safeField(user?.phone, notUpdated);
+    final email = _safeField(user?.email, notUpdated);
+    final idCard = _safeField(profile?.idCardNumber, notUpdated);
+    final gender = _safeField(profile?.gender, notUpdated);
+    final dobText = profile?.dateOfBirth != null
+        ? AppFormatters.date(profile!.dateOfBirth!)
+        : notUpdated;
+    final assignedRoom = auth.assignedRoomCode;
+    final buildingName = _safeField(profile?.buildingName, '');
+    final roomDisplay = hasRoom
+        ? (buildingName.isNotEmpty
+              ? '$assignedRoom ($buildingName)'
+              : 'Phòng $assignedRoom')
+        : 'Chưa có phòng lưu trú';
+    final permanentAddress = _safeField(profile?.permanentAddress, notUpdated);
+    final emergencyName = _safeField(profile?.emergencyContactName, '');
+    final emergencyPhone = _safeField(profile?.emergencyContactPhone, '');
+    final emergencyDisplay = (emergencyName.isEmpty && emergencyPhone.isEmpty)
+        ? notUpdated
+        : [emergencyName, emergencyPhone]
+              .where((e) => e.isNotEmpty)
+              .join(' - ');
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -376,12 +380,12 @@ class ProfileScreen extends StatelessWidget {
                       _buildProfileRow(
                         Icons.cake_outlined,
                         'Giới tính & Ngày sinh',
-                        '$gender • ${AppFormatters.date(dob)}',
+                        '$gender • $dobText',
                       ),
                       _buildProfileRow(
                         Icons.home_outlined,
                         'Phòng lưu trú',
-                        '$roomCode ($buildingName)',
+                        roomDisplay,
                       ),
                       _buildProfileRow(
                         Icons.location_on_outlined,
@@ -391,15 +395,80 @@ class ProfileScreen extends StatelessWidget {
                       _buildProfileRow(
                         Icons.contact_emergency_outlined,
                         'Liên hệ khẩn cấp',
-                        '$emergencyName - $emergencyPhone',
+                        emergencyDisplay,
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Thông tin Hợp đồng điện tử
-                if (contract != null) ...[
+                // Thông tin Hợp đồng điện tử (CHỈ hiển thị khi đã có hợp đồng thật từ Supabase)
+                if (contract == null && !auth.isAdmin) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEEF2FF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.description_outlined,
+                            color: Color(0xFF4F46E5),
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Chưa có hợp đồng hiệu lực',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Thông tin hợp đồng thuê phòng và danh mục tài sản bàn giao sẽ tự động hiển thị sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF64748B),
+                            height: 1.4,
+                          ),
+                        ),
+                        if (onNavigateTab != null) ...[
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            height: 44,
+                            child: ElevatedButton.icon(
+                              onPressed: () => onNavigateTab!.call(7),
+                              icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                              label: const Text('Khám Phá & Thuê Phòng'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF4F46E5),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ] else if (contract != null) ...[
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -524,7 +593,19 @@ class ProfileScreen extends StatelessWidget {
                           ),
                         ),
                         const Divider(height: 20),
-                        ...contract.assets.map((a) {
+                        if (contract.assets.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              'Chưa có biên bản kiểm kê tài sản bàn giao cho phòng này.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          )
+                        else
+                          ...contract.assets.map((a) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Row(
@@ -831,7 +912,7 @@ class _AvatarPickerDialogState extends State<_AvatarPickerDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _safeField(widget.user?.fullName, 'Hồ Ngọc Bảo'),
+                            _safeField(widget.user?.fullName, 'Cư dân SmartStay'),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -1056,7 +1137,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController _emergencyNameCtrl;
   late final TextEditingController _emergencyPhoneCtrl;
   late String _gender;
-  late DateTime _dateOfBirth;
+  DateTime? _dateOfBirth;
 
   @override
   void initState() {
@@ -1065,37 +1146,31 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     final profile = user?.residentProfile;
 
     _fullNameCtrl = TextEditingController(
-      text: _safeField(user?.fullName, 'Hồ Ngọc Bảo'),
+      text: _safeField(user?.fullName, ''),
     );
     _phoneCtrl = TextEditingController(
-      text: _safeField(user?.phone, '0901234567'),
+      text: _safeField(user?.phone, ''),
     );
     _emailCtrl = TextEditingController(
-      text: _safeField(user?.email, 'hongocbao@smartstay.vn'),
+      text: _safeField(user?.email, ''),
     );
     _idCardCtrl = TextEditingController(
-      text: _safeField(profile?.idCardNumber, '079203001234'),
+      text: _safeField(profile?.idCardNumber, ''),
     );
     _addressCtrl = TextEditingController(
-      text: _safeField(
-        profile?.permanentAddress,
-        '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
-      ),
+      text: _safeField(profile?.permanentAddress, ''),
     );
     _emergencyNameCtrl = TextEditingController(
-      text: _safeField(
-        profile?.emergencyContactName,
-        'Hồ Văn Minh (Phụ huynh)',
-      ),
+      text: _safeField(profile?.emergencyContactName, ''),
     );
     _emergencyPhoneCtrl = TextEditingController(
-      text: _safeField(profile?.emergencyContactPhone, '0988776655'),
+      text: _safeField(profile?.emergencyContactPhone, ''),
     );
 
     const allowedGenders = ['Nam', 'Nữ', 'Khác'];
-    final currentGender = _safeField(profile?.gender, 'Nam');
+    final currentGender = _safeField(profile?.gender, '');
     _gender = allowedGenders.contains(currentGender) ? currentGender : 'Nam';
-    _dateOfBirth = profile?.dateOfBirth ?? DateTime(2003, 5, 15);
+    _dateOfBirth = profile?.dateOfBirth;
   }
 
   @override
@@ -1113,7 +1188,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   Future<void> _pickDateOfBirth() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _dateOfBirth,
+      initialDate: _dateOfBirth ?? DateTime(2002, 1, 1),
       firstDate: DateTime(1940),
       lastDate: DateTime.now(),
       helpText: 'Chọn ngày sinh',
@@ -1307,7 +1382,9 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    AppFormatters.date(_dateOfBirth),
+                                    _dateOfBirth != null
+                                        ? AppFormatters.date(_dateOfBirth!)
+                                        : 'Chưa cập nhật',
                                     style: const TextStyle(fontSize: 14),
                                   ),
                                   const Icon(

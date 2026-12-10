@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/admin_models.dart';
 import '../models/invoice_model.dart';
@@ -52,6 +53,7 @@ class AdminProvider extends ChangeNotifier {
     final token = ApiService().authToken;
     if (token != null && token.isNotEmpty) {
       final invoicesFuture = _invoiceDataService.syncFromBackend();
+      unawaited(syncIotAccessLogsFromBackend());
 
       if (includeAdminEndpoints) {
         final summaryFuture = ApiService().getDashboardSummary(building: building);
@@ -818,39 +820,107 @@ class AdminProvider extends ChangeNotifier {
     }
 
     notifyListeners();
-    _supabase.syncRoomStatus(
-      roomCode: room.roomCode,
-      status: 'Trống',
-      price: room.rentPrice,
-    );
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      unawaited(
+        ApiService().checkoutContract({
+          'roomId': roomId,
+          'roomCode': room.roomCode,
+          'residentName': settlement.residentName,
+          'contractCode': settlement.contractCode,
+          'initialDeposit': initialDeposit,
+          'unpaidDebt': unpaidDebt,
+          'propertyDamageDeduction': propertyDamageDeduction,
+          'inspectorName': inspectorName,
+          'note': settlement.note,
+        }),
+      );
+    } else {
+      _supabase.syncRoomStatus(
+        roomCode: room.roomCode,
+        status: 'Trống',
+        price: room.rentPrice,
+      );
+    }
     return settlement;
   }
 
-  // Ghi chỉ số điện nước mới
+  // Ghi chỉ số điện nước mới & lưu bền vững vào bảng ChiSoSuDung trên Supabase
   void recordMeters(int roomId, int newElectric, int newWater) {
     final index = _rooms.indexWhere((r) => r.roomId == roomId);
     if (index != -1) {
+      final code = _rooms[index].roomCode;
       _rooms[index] = _rooms[index].copyWith(
         lastElectricIndex: newElectric,
         lastWaterIndex: newWater,
       );
       notifyListeners();
+      if (ApiService().authToken != null && ApiService().authToken!.isNotEmpty) {
+        unawaited(
+          ApiService().recordRoomMeter(
+            roomCode: code,
+            electricReading: newElectric,
+            waterReading: newWater,
+            note: 'Ghi từ Ma trận phòng Flutter Admin',
+          ),
+        );
+      }
     }
   }
 
-  // Mở khóa từ xa qua App (IoT Smart Lock)
+  /// Đồng bộ nhật ký mở khóa IoT từ Supabase (iot_access_logs)
+  Future<void> syncIotAccessLogsFromBackend() async {
+    if (ApiService().authToken == null || ApiService().authToken!.isEmpty) return;
+    final logs = await ApiService().getIotAccessLogs();
+    if (logs == null || logs.isEmpty) return;
+    _accessLogs
+      ..clear()
+      ..addAll(
+        logs.map(
+          (row) => AccessLogModel(
+            logId: (row['id'] as num?)?.toInt() ?? 0,
+            roomCode: (row['roomCode'] ?? '').toString(),
+            personName: (row['actorName'] ?? 'SmartStay').toString(),
+            method: (row['method'] ?? 'Mở khóa IoT').toString(),
+            timestamp: DateTime.tryParse((row['createdAt'] ?? '').toString()) ??
+                DateTime.now(),
+            isSuccess: row['isSuccess'] != false,
+          ),
+        ),
+      );
+    notifyListeners();
+  }
+
+  // Mở khóa từ xa qua App (IoT Smart Lock) & lưu bền vững xuống bảng iot_access_logs
   Future<bool> remoteUnlockRoom(String roomCode) async {
     _isLoading = true;
     notifyListeners();
-    await Future.delayed(const Duration(milliseconds: 700));
 
+    Map<String, dynamic>? saved;
+    if (ApiService().authToken != null && ApiService().authToken!.isNotEmpty) {
+      saved = await ApiService().logIotUnlock(
+        roomCode: roomCode,
+        method: 'Mở khóa từ xa qua App Admin',
+        note: 'Gửi xung mở khóa thông minh 5s',
+      );
+    } else {
+      await Future.delayed(const Duration(milliseconds: 300));
+    }
+
+    final item = saved?['item'];
     _accessLogs.insert(
       0,
       AccessLogModel(
-        logId: DateTime.now().millisecondsSinceEpoch % 10000,
+        logId: item is Map && item['id'] is num
+            ? (item['id'] as num).toInt()
+            : DateTime.now().millisecondsSinceEpoch % 10000,
         roomCode: roomCode,
-        personName: 'Ban Quản trị (Mở từ xa)',
-        method: 'Mở từ xa qua App',
+        personName: item is Map && item['actorName'] != null
+            ? item['actorName'].toString()
+            : 'Ban Quản trị (Mở từ xa)',
+        method: item is Map && item['method'] != null
+            ? item['method'].toString()
+            : 'Mở từ xa qua App',
         timestamp: DateTime.now(),
         isSuccess: true,
       ),

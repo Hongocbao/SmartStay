@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_response.dart';
 import 'webrtc_call_service.dart';
 
 final Map<String, String> _memoryStorage = {};
+SharedPreferences? _ioPrefs;
 Timer? _nativeRingTimer;
 
 final HttpClient _localClient = HttpClient()
@@ -120,9 +122,20 @@ Future<String?> pickImageDataUrl() async => (await pickImageFile())?.dataUrl;
 
 void writeLocalStorage(String key, String value) {
   _memoryStorage[key] = value;
+  if (_ioPrefs != null) {
+    unawaited(_ioPrefs!.setString(key, value));
+  } else {
+    unawaited(
+      SharedPreferences.getInstance().then((p) {
+        _ioPrefs = p;
+        return p.setString(key, value);
+      }).catchError((_) => false),
+    );
+  }
 }
 
-String? readLocalStorage(String key) => _memoryStorage[key];
+String? readLocalStorage(String key) =>
+    _ioPrefs?.getString(key) ?? _memoryStorage[key];
 
 void rtcStartRingtone() {
   rtcStopRingtone();

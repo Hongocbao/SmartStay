@@ -1,10 +1,12 @@
 @{
     var fullName = (ViewBag.FullName as string) ?? "Cư dân SmartStay";
-    var roomCode = (ViewBag.RoomCode as string) ?? "P.305";
+    var hasRoom = (ViewBag.HasRoom as bool?) == true;
+    var roomCode = ViewBag.RoomCode as string;
+    var roomLabel = hasRoom && !string.IsNullOrWhiteSpace(roomCode) ? $"Phòng {roomCode}" : "Chưa có phòng lưu trú";
     var contractCode = (ViewBag.ContractCode as string) ?? "Chưa có HĐ";
     var contractEnd = (ViewBag.ContractEnd as string) ?? "--";
     var depositAmount = (ViewBag.DepositAmount as string) ?? "0 đ";
-    ViewData["Title"] = $"Cổng Cư Dân - Tổng Quan Phòng {roomCode}";
+    ViewData["Title"] = hasRoom ? $"Cổng Cư Dân - Tổng Quan Phòng {roomCode}" : "Cổng Cư Dân - Chưa Có Phòng Lưu Trú";
 }
 
 @if (TempData["SuccessMessage"] != null)
@@ -22,68 +24,98 @@
     </div>
 }
 
-<!-- Welcome Banner -->
-<div class="card-custom mb-4" style="background: linear-gradient(135deg, #4F46E5, #3B82F6); color: #fff; border: none;">
+<!-- Flat Editorial Header Card (no blue-purple gradient, max 1 solid primary CTA) -->
+<div class="card-custom mb-4" style="border-left: 3px solid var(--ss-accent);">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge bg-white text-primary px-3 py-1 rounded-pill fw-bold mb-2">CỔNG CƯ DÂN TRỰC TUYẾN</span>
-            <h3 class="fw-bold mb-1">Xin chào, @fullName!</h3>
-            <p class="mb-0 text-white-50 fs-7">Căn hộ: <strong>Phòng @roomCode</strong> • Co-Living SmartStay (Supabase DB)</p>
+            <h4 class="fw-semibold mb-1 text-slate-900">Xin chào, @fullName</h4>
+            <p class="mb-0 text-muted fs-7 ss-tabular">@roomLabel</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="/CuDan/HoaDon" class="btn btn-light rounded-pill px-4 py-2 fw-bold text-primary shadow-sm">
-                <i class="bi bi-qr-code me-1"></i> Xem &amp; Thanh toán VietQR
-            </a>
-            <a href="/CuDan/SuCo" class="btn btn-outline-light rounded-pill px-3 py-2 fw-semibold">
-                <i class="bi bi-tools me-1"></i> Báo sự cố phòng
-            </a>
+            @if (hasRoom)
+            {
+                <a href="/CuDan/HoaDon" class="btn btn-primary px-3 py-2">
+                    <i class="bi bi-qr-code me-1"></i> Thanh toán VietQR
+                </a>
+                <a href="/CuDan/SuCo" class="btn btn-outline-secondary px-3 py-2">
+                    <i class="bi bi-tools me-1"></i> Báo sự cố
+                </a>
+            }
+            else
+            {
+                <a href="/Phong/SoDo" class="btn btn-primary px-3 py-2">
+                    <i class="bi bi-compass me-1"></i> Khám phá &amp; Thuê phòng
+                </a>
+            }
         </div>
     </div>
 </div>
 
-<!-- 4 KPI Thẻ nhanh Cư dân -->
+@if (!hasRoom)
+{
+    <div class="card-custom mb-4 py-4">
+        <h5 class="fw-semibold text-slate-900 mb-2">Bạn chưa có phòng lưu trú</h5>
+        <p class="text-muted fs-7 mb-3" style="max-width: 600px;">
+            Hóa đơn VietQR, hợp đồng, chia tiền phòng và phiếu sự cố sẽ tự động kích hoạt ngay sau khi Ban quản lý duyệt yêu cầu đăng ký thuê phòng của bạn.
+        </p>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="/ThongBao/Index" class="btn btn-outline-secondary px-3">
+                <i class="bi bi-megaphone me-1"></i> Xem thông báo tòa nhà
+            </a>
+        </div>
+    </div>
+}
+
+<!-- 4 Flat KPI Tiles (Sentence case, tabular-nums, no decorative badges) -->
 <div class="row g-3 mb-4">
     <div class="col-xl-3 col-6">
         <div class="card-custom mb-0 h-100">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="text-muted fs-8 fw-bold text-uppercase" id="idxInvPeriod">HÓA ĐƠN GẦN NHẤT</span>
-                <span class="badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill fs-9" id="idxInvStatus">Đang tải</span>
+                <span class="text-muted fs-8 fw-medium" id="idxInvPeriod">Hóa đơn gần nhất</span>
+                <span class="badge-status bg-secondary-subtle text-secondary" id="idxInvStatus">Đang tải</span>
             </div>
-            <h4 class="fw-bold text-danger mb-1" id="idxInvAmount">-- đ</h4>
-            <p class="fs-8 text-muted mb-0" id="idxInvDue">Hạn: --</p>
+            <h4 class="fw-semibold text-danger mb-1 ss-tabular" id="idxInvAmount">-- đ</h4>
+            <p class="fs-8 text-muted mb-0 ss-tabular" id="idxInvDue">Hạn: --</p>
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom mb-0 h-100">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="text-muted fs-8 fw-bold text-uppercase">HỢP ĐỒNG THUÊ</span>
-                <span class="badge bg-success-subtle text-success px-2 py-1 rounded-pill fs-9">Hiệu lực</span>
+                <span class="text-muted fs-8 fw-medium">Hợp đồng thuê</span>
+                <span class="badge-status @(hasRoom ? "badge-trong" : "bg-secondary-subtle text-secondary")">@(hasRoom ? "Hiệu lực" : "Chưa có")</span>
             </div>
-            <h4 class="fw-bold text-slate-800 mb-1">@contractCode</h4>
-            <p class="fs-8 text-muted mb-0">Hạn: <strong>@contractEnd</strong> (Cọc: @depositAmount)</p>
+            <h4 class="fw-semibold text-slate-900 mb-1 ss-tabular">@(hasRoom ? contractCode : "Chưa có")</h4>
+            <p class="fs-8 text-muted mb-0 ss-tabular">@(hasRoom ? $"Hạn: {contractEnd} · Cọc: {depositAmount}" : "Chưa có hợp đồng hiệu lực")</p>
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom mb-0 h-100">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="text-muted fs-8 fw-bold text-uppercase">TIỆN ÍCH CƯ DÂN</span>
-                <span class="badge bg-primary-subtle text-primary px-2 py-1 rounded-pill fs-9">Online</span>
+                <span class="text-muted fs-8 fw-medium">Tiện ích phòng</span>
             </div>
-            <h4 class="fw-bold text-success mb-1"><i class="bi bi-qr-code-scan me-1"></i> AI Quét Công Tơ</h4>
-            <p class="fs-8 text-muted mb-0"><a href="/CuDan/AiOcr" class="text-decoration-none">Mở AI OCR</a> • <a href="/CuDan/ChiaTien" class="text-decoration-none">Chia tiền phòng</a></p>
+            @if (hasRoom)
+            {
+                <h5 class="fw-semibold text-slate-900 mb-1">Chỉ số điện nước</h5>
+                <p class="fs-8 text-muted mb-0"><a href="/CuDan/AiOcr" class="text-decoration-none">Ghi công tơ</a> · <a href="/CuDan/ChiaTien" class="text-decoration-none">Chia tiền phòng</a></p>
+            }
+            else
+            {
+                <h5 class="fw-semibold text-muted mb-1">Chưa mở khóa</h5>
+                <p class="fs-8 text-muted mb-0">Mở sau khi nhận phòng</p>
+            }
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom mb-0 h-100">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="text-muted fs-8 fw-bold text-uppercase">SỰ CỐ PHÒNG @roomCode</span>
-                <span class="badge bg-info-subtle text-info px-2 py-1 rounded-pill fs-9" id="idxTicketCount">-- phiếu</span>
+                <span class="text-muted fs-8 fw-medium">Sự cố @(hasRoom ? $"phòng {roomCode}" : "cá nhân")</span>
+                <span class="badge-status bg-light text-secondary ss-tabular" id="idxTicketCount">-- phiếu</span>
             </div>
-            <h4 class="fw-bold text-slate-800 mb-1" id="idxTicketHeadline">Đang tải...</h4>
-            <p class="fs-8 text-muted mb-0" id="idxTicketSub">Đồng bộ Kanban thời gian thực</p>
+            <h5 class="fw-semibold text-slate-900 mb-1" id="idxTicketHeadline">Đang tải...</h5>
+            <p class="fs-8 text-muted mb-0" id="idxTicketSub">Theo dõi tiến độ sửa chữa</p>
         </div>
     </div>
 </div>
@@ -93,7 +125,7 @@
     <div class="col-lg-7">
         <div class="card-custom mb-4">
             <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-                <h6 class="fw-bold mb-0 text-slate-900" id="idxCardInvTitle"><i class="bi bi-receipt me-2 text-primary"></i>Hóa Đơn Phòng @roomCode</h6>
+                <h6 class="fw-bold mb-0 text-slate-900" id="idxCardInvTitle"><i class="bi bi-receipt me-2 text-primary"></i>@(hasRoom ? $"Hóa Đơn Phòng {roomCode}" : "Hóa Đơn Lưu Trú (Chưa có phòng)")</h6>
                 <a href="/CuDan/HoaDon" class="fs-8 text-primary fw-semibold text-decoration-none">Chi tiết hóa đơn &gt;</a>
             </div>
 

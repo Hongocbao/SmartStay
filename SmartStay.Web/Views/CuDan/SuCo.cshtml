@@ -1,6 +1,24 @@
 @{
     ViewData["Title"] = "Báo Cáo Sự Cố & Tiến Độ Sửa Chữa";
+    var hasRoom = (ViewBag.HasRoom as bool?) == true;
+    var roomCode = (ViewBag.RoomCode as string) ?? string.Empty;
 }
+
+@if (!hasRoom)
+{
+    <div class="card-custom text-center py-5">
+        <i class="bi bi-tools text-primary fs-1 mb-3 d-inline-block"></i>
+        <h5 class="fw-bold text-slate-900 mb-2">Bạn chưa có phòng lưu trú để báo sự cố</h5>
+        <p class="text-muted fs-8 mb-4 mx-auto" style="max-width: 520px;">
+            Vui lòng hoàn tất đăng ký thuê phòng và chờ Ban Quản Lý phê duyệt hợp đồng trước khi gửi phiếu báo hỏng hóc &amp; bảo trì phòng.
+        </p>
+        <a href="/CuDan/Index" class="btn btn-primary rounded-pill px-4">
+            <i class="bi bi-house-door me-1"></i> Quay lại Tổng Quan
+        </a>
+    </div>
+}
+else
+{
 
 @if (TempData["SuccessMessage"] != null)
 {
@@ -19,11 +37,11 @@
 <div class="card-custom mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h6 class="fw-bold mb-1 text-slate-900"><i class="bi bi-tools text-primary me-2"></i>Theo Dõi Tiến Độ Sửa Chữa (Phòng P.305)</h6>
+            <h6 class="fw-bold mb-1 text-slate-900"><i class="bi bi-tools text-primary me-2"></i>Theo Dõi Tiến Độ Sửa Chữa (Phòng @roomCode)</h6>
             <p class="fs-8 text-muted mb-0">Cho phép chụp ảnh trực tiếp hoặc quay video hiện trường để kỹ thuật viên Kanban xử lý chính xác.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 fw-semibold" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal('QuanLy', 'Ban Quản Lý (Báo sự cố P.305)', true)">
+            <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 fw-semibold" onclick="window.openSmartStayCallModal && window.openSmartStayCallModal('QuanLy', 'Ban Quản Lý (Báo sự cố @roomCode)', true)">
                 <i class="bi bi-camera-video-fill me-1"></i> Gọi Video báo Quản Lý
             </button>
             <button type="button" class="btn btn-outline-danger rounded-pill px-3 py-2 fw-semibold" onclick="openVisualIncidentModal('video')">
@@ -229,6 +247,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
 <script>

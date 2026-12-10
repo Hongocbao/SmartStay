@@ -116,6 +116,15 @@ public partial class SmartStayDbContext : DbContext
     public virtual DbSet<ChatMessage> ChatMessages { get; set; }
     public virtual DbSet<UserSpamPenalty> UserSpamPenalties { get; set; }
 
+    public virtual DbSet<PersonalMeterLog> PersonalMeterLogs { get; set; }
+    public virtual DbSet<AiCopilotMessage> AiCopilotMessages { get; set; }
+    public virtual DbSet<RoomSplitBill> RoomSplitBills { get; set; }
+    public virtual DbSet<CommunityEvent> CommunityEvents { get; set; }
+    public virtual DbSet<CommunityEventRsvp> CommunityEventRsvps { get; set; }
+    public virtual DbSet<GuestPassRecord> GuestPasses { get; set; }
+    public virtual DbSet<IotAccessLog> IotAccessLogs { get; set; }
+    public virtual DbSet<CheckoutSettlement> CheckoutSettlements { get; set; }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         if (!optionsBuilder.IsConfigured)
@@ -1376,6 +1385,144 @@ public partial class SmartStayDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.RevokedBy)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PersonalMeterLog>(entity =>
+        {
+            entity.ToTable("personal_meter_logs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RoomCode).HasColumnName("room_code").HasMaxLength(32);
+            entity.Property(e => e.Mode).HasColumnName("mode").HasMaxLength(20);
+            entity.Property(e => e.ElectricOld).HasColumnName("electric_old");
+            entity.Property(e => e.ElectricNew).HasColumnName("electric_new");
+            entity.Property(e => e.WaterOld).HasColumnName("water_old");
+            entity.Property(e => e.WaterNew).HasColumnName("water_new");
+            entity.Property(e => e.ElectricUsed).HasColumnName("electric_used");
+            entity.Property(e => e.WaterUsed).HasColumnName("water_used");
+            entity.Property(e => e.EstimatedCost).HasColumnName("estimated_cost");
+            entity.Property(e => e.ConsumptionSummary).HasColumnName("consumption_summary").HasMaxLength(300);
+            entity.Property(e => e.Note).HasColumnName("note").HasMaxLength(300);
+            entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(80);
+            entity.Property(e => e.IsLogEntry).HasColumnName("is_log_entry");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<AiCopilotMessage>(entity =>
+        {
+            entity.ToTable("ai_copilot_messages");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Role).HasColumnName("role").HasMaxLength(32);
+            entity.Property(e => e.Sender).HasColumnName("sender").HasMaxLength(16);
+            entity.Property(e => e.Content).HasColumnName("content");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => new { e.UserId, e.Role, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<RoomSplitBill>(entity =>
+        {
+            entity.ToTable("room_split_bills");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RoomCode).HasColumnName("room_code").HasMaxLength(32);
+            entity.Property(e => e.BillingPeriod).HasColumnName("billing_period").HasMaxLength(32);
+            entity.Property(e => e.InvoiceCode).HasColumnName("invoice_code").HasMaxLength(64);
+            entity.Property(e => e.SplitMethod).HasColumnName("split_method").HasMaxLength(24);
+            entity.Property(e => e.TotalAmount).HasColumnName("total_amount").HasPrecision(18, 2);
+            entity.Property(e => e.FixedCost).HasColumnName("fixed_cost").HasPrecision(18, 2);
+            entity.Property(e => e.UtilityCost).HasColumnName("utility_cost").HasPrecision(18, 2);
+            entity.Property(e => e.MembersJson).HasColumnName("members_json");
+            entity.Property(e => e.UpdatedByUserId).HasColumnName("updated_by_user_id");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.HasIndex(e => new { e.RoomCode, e.BillingPeriod }).IsUnique();
+        });
+
+        modelBuilder.Entity<CommunityEvent>(entity =>
+        {
+            entity.ToTable("community_events");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Title).HasColumnName("title").HasMaxLength(200);
+            entity.Property(e => e.Description).HasColumnName("description");
+            entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(200);
+            entity.Property(e => e.StartTime).HasColumnName("start_time");
+            entity.Property(e => e.EndTime).HasColumnName("end_time");
+            entity.Property(e => e.RegistrationDeadline).HasColumnName("registration_deadline");
+            entity.Property(e => e.MaxParticipants).HasColumnName("max_participants");
+            entity.Property(e => e.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+        });
+
+        modelBuilder.Entity<CommunityEventRsvp>(entity =>
+        {
+            entity.ToTable("community_event_rsvps");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.EventId).HasColumnName("event_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RegisteredAt).HasColumnName("registered_at");
+            entity.HasIndex(e => new { e.EventId, e.UserId }).IsUnique();
+        });
+
+        modelBuilder.Entity<GuestPassRecord>(entity =>
+        {
+            entity.ToTable("guest_passes");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.PassCode).HasColumnName("pass_code").HasMaxLength(40);
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RoomCode).HasColumnName("room_code").HasMaxLength(32);
+            entity.Property(e => e.GuestName).HasColumnName("guest_name").HasMaxLength(120);
+            entity.Property(e => e.GuestPhone).HasColumnName("guest_phone").HasMaxLength(30);
+            entity.Property(e => e.PinCode).HasColumnName("pin_code").HasMaxLength(20);
+            entity.Property(e => e.DurationLabel).HasColumnName("duration_label").HasMaxLength(80);
+            entity.Property(e => e.SingleUse).HasColumnName("single_use");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(32);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UsedAt).HasColumnName("used_at");
+            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at");
+            entity.HasIndex(e => e.PassCode).IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<IotAccessLog>(entity =>
+        {
+            entity.ToTable("iot_access_logs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RoomCode).HasColumnName("room_code").HasMaxLength(32);
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.ActorName).HasColumnName("actor_name").HasMaxLength(120);
+            entity.Property(e => e.Method).HasColumnName("method").HasMaxLength(80);
+            entity.Property(e => e.IsSuccess).HasColumnName("is_success");
+            entity.Property(e => e.Note).HasColumnName("note").HasMaxLength(300);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => e.CreatedAt);
+        });
+
+        modelBuilder.Entity<CheckoutSettlement>(entity =>
+        {
+            entity.ToTable("checkout_settlements");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.SettlementCode).HasColumnName("settlement_code").HasMaxLength(64);
+            entity.Property(e => e.ContractId).HasColumnName("contract_id");
+            entity.Property(e => e.RoomId).HasColumnName("room_id");
+            entity.Property(e => e.RoomCode).HasColumnName("room_code").HasMaxLength(32);
+            entity.Property(e => e.ResidentName).HasColumnName("resident_name").HasMaxLength(120);
+            entity.Property(e => e.ContractCode).HasColumnName("contract_code").HasMaxLength(64);
+            entity.Property(e => e.InitialDeposit).HasColumnName("initial_deposit").HasPrecision(18, 2);
+            entity.Property(e => e.UnpaidDebt).HasColumnName("unpaid_debt").HasPrecision(18, 2);
+            entity.Property(e => e.DamageDeduction).HasColumnName("damage_deduction").HasPrecision(18, 2);
+            entity.Property(e => e.FinalRefund).HasColumnName("final_refund").HasPrecision(18, 2);
+            entity.Property(e => e.InspectorName).HasColumnName("inspector_name").HasMaxLength(120);
+            entity.Property(e => e.Note).HasColumnName("note");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => e.CreatedAt);
         });
 
         OnModelCreatingPartial(modelBuilder);

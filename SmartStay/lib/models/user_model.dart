@@ -25,8 +25,24 @@ class UserModel {
     this.residentProfile,
   });
 
-  String get effectiveRoomCode =>
-      roomCode ?? residentProfile?.roomCode ?? 'P.101';
+  static bool isValidRoomCode(String? code) {
+    final c = code?.trim() ?? '';
+    return c.isNotEmpty &&
+        c.toUpperCase() != 'CHUA_CO_PHONG' &&
+        c != 'P.---';
+  }
+
+  String? get assignedRoomCode {
+    if (isValidRoomCode(roomCode)) return roomCode!.trim();
+    if (isValidRoomCode(residentProfile?.roomCode)) {
+      return residentProfile!.roomCode.trim();
+    }
+    return null;
+  }
+
+  bool get hasAssignedRoom => assignedRoomCode != null;
+
+  String get effectiveRoomCode => assignedRoomCode ?? 'Chưa có phòng';
 
   String get effectiveBackendRole {
     final canonical = (backendRole ?? '').trim();
@@ -81,6 +97,7 @@ class UserModel {
     String? role,
     String? backendRole,
     String? roomCode,
+    bool clearRoomCode = false,
     bool? mustChangePassword,
     String? avatarUrl,
     bool clearAvatar = false,
@@ -94,7 +111,7 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
       backendRole: backendRole ?? this.backendRole,
-      roomCode: roomCode ?? this.roomCode,
+      roomCode: clearRoomCode ? null : (roomCode ?? this.roomCode),
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
       avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       residentProfile: residentProfile ?? this.residentProfile,
@@ -141,7 +158,7 @@ class ResidentProfile {
   final String roomCode;
   final String buildingName;
   final int floorNumber;
-  final DateTime dateOfBirth;
+  final DateTime? dateOfBirth;
   final String gender;
   final String idCardNumber;
   final String permanentAddress;
@@ -153,7 +170,7 @@ class ResidentProfile {
     required this.roomCode,
     required this.buildingName,
     required this.floorNumber,
-    required this.dateOfBirth,
+    this.dateOfBirth,
     required this.gender,
     required this.idCardNumber,
     required this.permanentAddress,
@@ -167,6 +184,7 @@ class ResidentProfile {
     String? buildingName,
     int? floorNumber,
     DateTime? dateOfBirth,
+    bool clearDateOfBirth = false,
     String? gender,
     String? idCardNumber,
     String? permanentAddress,
@@ -178,7 +196,7 @@ class ResidentProfile {
       roomCode: roomCode ?? this.roomCode,
       buildingName: buildingName ?? this.buildingName,
       floorNumber: floorNumber ?? this.floorNumber,
-      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      dateOfBirth: clearDateOfBirth ? null : (dateOfBirth ?? this.dateOfBirth),
       gender: gender ?? this.gender,
       idCardNumber: idCardNumber ?? this.idCardNumber,
       permanentAddress: permanentAddress ?? this.permanentAddress,
@@ -189,18 +207,18 @@ class ResidentProfile {
   }
 
   factory ResidentProfile.fromJson(Map<String, dynamic> json) {
+    final rawDob = (json['dateOfBirth'] ?? '').toString().trim();
     return ResidentProfile(
-      residentId: json['residentId'] ?? 0,
-      roomCode: json['roomCode'] ?? '',
-      buildingName: json['buildingName'] ?? '',
-      floorNumber: json['floorNumber'] ?? 1,
-      dateOfBirth:
-          DateTime.tryParse(json['dateOfBirth'] ?? '') ?? DateTime(2003, 1, 1),
-      gender: json['gender'] ?? 'Nam',
-      idCardNumber: json['idCardNumber'] ?? '',
-      permanentAddress: json['permanentAddress'] ?? '',
-      emergencyContactName: json['emergencyContactName'] ?? '',
-      emergencyContactPhone: json['emergencyContactPhone'] ?? '',
+      residentId: (json['residentId'] as num?)?.toInt() ?? 0,
+      roomCode: (json['roomCode'] ?? '').toString(),
+      buildingName: (json['buildingName'] ?? '').toString(),
+      floorNumber: (json['floorNumber'] as num?)?.toInt() ?? 0,
+      dateOfBirth: rawDob.isEmpty ? null : DateTime.tryParse(rawDob),
+      gender: (json['gender'] ?? '').toString(),
+      idCardNumber: (json['idCardNumber'] ?? '').toString(),
+      permanentAddress: (json['permanentAddress'] ?? '').toString(),
+      emergencyContactName: (json['emergencyContactName'] ?? '').toString(),
+      emergencyContactPhone: (json['emergencyContactPhone'] ?? '').toString(),
     );
   }
 
@@ -210,7 +228,7 @@ class ResidentProfile {
       'roomCode': roomCode,
       'buildingName': buildingName,
       'floorNumber': floorNumber,
-      'dateOfBirth': dateOfBirth.toIso8601String(),
+      'dateOfBirth': dateOfBirth?.toIso8601String(),
       'gender': gender,
       'idCardNumber': idCardNumber,
       'permanentAddress': permanentAddress,
@@ -218,4 +236,53 @@ class ResidentProfile {
       'emergencyContactPhone': emergencyContactPhone,
     };
   }
+}
+
+class RoommateInfoModel {
+  final int userId;
+  final String name;
+  final String roleBadge;
+  final String mssv;
+  final String code;
+  final String phone;
+  final bool isPaid;
+  final int stayDays;
+  final double customRatio;
+
+  const RoommateInfoModel({
+    this.userId = 0,
+    required this.name,
+    required this.roleBadge,
+    required this.mssv,
+    required this.code,
+    this.phone = '',
+    this.isPaid = false,
+    this.stayDays = 30,
+    this.customRatio = 1.0,
+  });
+
+  factory RoommateInfoModel.fromJson(Map<String, dynamic> json) =>
+      RoommateInfoModel(
+        userId: (json['userId'] as num?)?.toInt() ?? 0,
+        name: (json['name'] ?? 'Thành viên').toString(),
+        roleBadge: (json['roleBadge'] ?? 'Thành viên').toString(),
+        mssv: (json['mssv'] ?? '').toString(),
+        code: (json['code'] ?? 'TV').toString(),
+        phone: (json['phone'] ?? '').toString(),
+        isPaid: json['isPaid'] == true,
+        stayDays: (json['stayDays'] as num?)?.toInt() ?? 30,
+        customRatio: (json['customRatio'] as num?)?.toDouble() ?? 1.0,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'userId': userId,
+    'name': name,
+    'roleBadge': roleBadge,
+    'mssv': mssv,
+    'code': code,
+    'phone': phone,
+    'isPaid': isPaid,
+    'stayDays': stayDays,
+    'customRatio': customRatio,
+  };
 }

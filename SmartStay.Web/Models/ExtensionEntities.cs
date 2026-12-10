@@ -13,7 +13,7 @@ public class ChoDoCuTin
     public string DanhMuc { get; set; } = "electronics";
     public decimal GiaBan { get; set; }
     public decimal GiaGoc { get; set; }
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string NguoiBan { get; set; } = "Cư dân SmartStay";
     public string TinhTrang { get; set; } = "Mới đăng";
     public string MoTa { get; set; } = string.Empty;
@@ -38,7 +38,7 @@ public class ChoDoCuDanhGia
     public int? MaCuDan { get; set; }
     public int? MaPhong { get; set; }
     public string NguoiDanhGia { get; set; } = string.Empty;
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public int SoSao { get; set; } = 5;
     public string BinhLuan { get; set; } = string.Empty;
     public string ThoiGian { get; set; } = "Vừa xong";
@@ -54,7 +54,7 @@ public class VeKhachVangLai
     public string MaVe { get; set; } = string.Empty;
     public int? MaPhong { get; set; }
     public int? MaCuDan { get; set; }
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string TenKhach { get; set; } = string.Empty;
     public string? SoDienThoai { get; set; }
     public string MaPin { get; set; } = string.Empty;
@@ -72,7 +72,7 @@ public class ChiaTienPhong
     public int? MaPhong { get; set; }
     public int? MaHoaDon { get; set; }
     public int? MaCuDanTao { get; set; }
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string TieuDe { get; set; } = string.Empty;
     public decimal TongTien { get; set; }
     public int SoThanhVien { get; set; } = 3;
@@ -91,7 +91,7 @@ public class ChiSoTuKiemTra
     public int? MaPhong { get; set; }
     public int? MaCuDan { get; set; }
     public long? MaChiSoChinhThuc { get; set; }
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string CheDo { get; set; } = "both";
     public double DienKyTruoc { get; set; } = 1420;
     public double DienMoiChup { get; set; } = 1540;

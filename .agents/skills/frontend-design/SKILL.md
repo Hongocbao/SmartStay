@@ -69,3 +69,18 @@ Use active voice as default. A CTA says exactly what happens when it is used: "S
 Treat failure and emptiness as moments for direction, not mood. Explain what went wrong and how to fix it, in the interface's voice rather than a person's. Errors don't apologize, and they are never vague about what happened. An empty screen is an invitation to act.
 
 Keep the tone conversational: plain verbs, sentence case, no filler, with tone matched to the brand and the audience. Let each written element do exactly one job.
+
+## SmartStay Product-Specific Rules (Web Admin & Flutter App)
+
+- **Product identity:** SmartStay is a real-world residential & co-living operations platform (not a flashy AI landing page). Aim for a calm, crisp, editorial-utility aesthetic (inspired by Linear, Stripe Dashboard, Airbnb Host).
+- **Strict Anti-AI Ban List:**
+  - NO emojis in headings, buttons, tabs, or navigation items. Use clean monochrome outline icons (Lucide / Phosphor / Material Symbols Rounded) at consistent stroke width.
+  - NO blue-purple gradients on buttons, headers, or cards. Use flat, disciplined surfaces with 1 primary brand accent color + neutral slates.
+  - NO decorative marketing badges ("Đột phá 2026", "AI Powered", "Realtime") cluttering operational screens. Keep only functional status badges (Chờ xử lý, Đã thanh toán, Quá hạn).
+  - NO nested cards inside cards. Use whitespace, subtle 1px hairline borders (`#E2E8F0`), and clean typographic hierarchy instead of heavy drop shadows.
+- **Vietnamese Typography:**
+  - Always use Vietnamese-optimized geometric sans-serif (`Be Vietnam Pro` or `Plus Jakarta Sans`).
+  - Use `tabular-nums` for all currency (VND), room numbers, and utility meter readings.
+- **Button Hierarchy:** Maximum ONE solid primary CTA button per screen/modal. Secondary actions must be subtle outline or ghost buttons.
+- **Cross-Platform Consistency:** Define shared color, spacing (4px/8px grid), and radius tokens in both ASP.NET Core CSS variables and Flutter `ThemeData` before editing individual screens.
+

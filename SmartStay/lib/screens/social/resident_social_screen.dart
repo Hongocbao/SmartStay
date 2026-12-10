@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/social_chat_provider.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
+import '../../widgets/smartstay_ui.dart';
 import 'chat_room_screen.dart';
 
 class ResidentSocialScreen extends StatefulWidget {
@@ -22,9 +24,12 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final auth = context.read<AuthProvider>();
       final prov = context.read<SocialChatProvider>();
-      prov.refreshAll(silent: false);
-      prov.searchResidents('');
+      prov.clearSearch();
+      if (auth.isAdmin || auth.hasAssignedRoom) {
+        prov.refreshAll(silent: false);
+      }
     });
   }
 
@@ -174,6 +179,24 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    if (!auth.isAdmin && !auth.hasAssignedRoom) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF8FAFC),
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: SmartStayEmptyState(
+              icon: Icons.lock_outline_rounded,
+              title: 'Tính năng dành cho cư dân chính thức',
+              subtitle:
+                  'Chức năng Bạn Bè & Nhắn Tin chỉ mở sau khi yêu cầu thuê phòng của bạn được Ban Quản Lý duyệt và gán phòng lưu trú.',
+            ),
+          ),
+        ),
+      );
+    }
+
     final prov = context.watch<SocialChatProvider>();
     final incomingCount = prov.incomingRequests.length;
 
@@ -480,22 +503,74 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
   }
 
   Widget _buildDiscoverAndRequestsTab(SocialChatProvider prov) {
+    final queryText = _searchCtrl.text.trim();
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        TextField(
-          controller: _searchCtrl,
-          onChanged: (v) => prov.searchResidents(v),
-          decoration: InputDecoration(
-            hintText: 'Tìm cư dân theo tên, số phòng (P.305), SĐT...',
-            prefixIcon: const Icon(Icons.search_rounded),
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                textInputAction: TextInputAction.search,
+                onChanged: (v) {
+                  setState(() {});
+                  if (v.trim().isEmpty) {
+                    prov.clearSearch();
+                  }
+                },
+                onSubmitted: (v) => prov.searchResidents(v),
+                decoration: InputDecoration(
+                  hintText: 'Nhập chính xác SĐT, email hoặc tên đăng nhập...',
+                  prefixIcon: const Icon(Icons.person_search_rounded),
+                  suffixIcon: queryText.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Xóa từ khóa',
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            prov.clearSearch();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 50,
+              child: FilledButton.icon(
+                onPressed: prov.isSearching || queryText.isEmpty
+                    ? null
+                    : () => prov.searchResidents(_searchCtrl.text),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: prov.isSearching
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.search_rounded, size: 18),
+                label: const Text('Tìm'),
+              ),
+            ),
+          ],
         ),
         if (prov.incomingRequests.isNotEmpty) ...[
           const SizedBox(height: 16),
@@ -517,7 +592,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
-                  req.roomCode.isNotEmpty ? 'Phòng ${req.roomCode}' : req.phone,
+                  req.phone.isNotEmpty ? req.phone : 'Cư dân SmartStay',
                 ),
                 trailing: Wrap(
                   spacing: 6,
@@ -554,90 +629,114 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           ),
         ],
         const SizedBox(height: 16),
-        const Text(
-          'Cư dân trong hệ thống',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-        ),
-        const SizedBox(height: 8),
-        ...prov.searchResults.map((peer) {
-          Widget trailing;
-          switch (peer.relationStatus) {
-            case 'accepted':
-              trailing = OutlinedButton.icon(
-                onPressed: () => _openDirectChat(peer.userId),
-                icon: const Icon(Icons.chat_rounded, size: 16),
-                label: const Text('Nhắn tin'),
-              );
-            case 'pending_sent':
-              trailing = TextButton(
-                onPressed: () async {
-                  final r = await prov.unfriendOrCancel(peer.userId);
-                  _showSnack(r.message, isError: !r.ok);
-                  prov.searchResidents(_searchCtrl.text);
-                },
-                child: const Text('Đã gửi (Hủy)'),
-              );
-            case 'pending_received':
-              trailing = FilledButton(
-                onPressed: peer.friendshipId == null
-                    ? null
-                    : () async {
-                        final r = await prov.acceptFriendRequest(
-                          peer.friendshipId!,
-                        );
-                        _showSnack(r.message, isError: !r.ok);
-                        prov.searchResidents(_searchCtrl.text);
-                      },
-                child: const Text('Chấp nhận'),
-              );
-            case 'blocked_by_me':
-              trailing = TextButton(
-                onPressed: () async {
-                  final r = await prov.unblockUser(peer.userId);
-                  _showSnack(r.message, isError: !r.ok);
-                  prov.searchResidents(_searchCtrl.text);
-                },
-                child: const Text('Bỏ chặn'),
-              );
-            default:
-              trailing = FilledButton.icon(
-                onPressed: () async {
-                  final r = await prov.sendFriendRequest(peer.userId);
-                  _showSnack(r.message, isError: !r.ok);
-                  prov.searchResidents(_searchCtrl.text);
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
-                ),
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-                label: const Text('Kết bạn'),
-              );
-          }
+        if (!prov.hasSearched || queryText.isEmpty)
+          const SmartStayEmptyState(
+            icon: Icons.person_search_rounded,
+            title: 'Tìm kiếm bạn bè bảo mật',
+            subtitle:
+                'Nhập chính xác số điện thoại của cư dân để tìm và gửi lời mời kết bạn (hỗ trợ tìm chính xác SĐT đủ số, email hoặc tên đăng nhập; không hiển thị danh sách công khai).',
+          )
+        else if (prov.searchResults.isEmpty)
+          SmartStayEmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'Không tìm thấy cư dân phù hợp',
+            subtitle: prov.lastError ??
+                'Không có tài khoản cư dân nào khớp chính xác với "${prov.lastSearchQuery}". Hãy kiểm tra đủ 9–12 chữ số SĐT hoặc email/username chính xác.',
+          )
+        else ...[
+          const Text(
+            'Kết quả tìm kiếm',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          ...prov.searchResults.map((peer) {
+            Widget trailing;
+            switch (peer.relationStatus) {
+              case 'accepted':
+                trailing = OutlinedButton.icon(
+                  onPressed: () => _openDirectChat(peer.userId),
+                  icon: const Icon(Icons.chat_rounded, size: 16),
+                  label: const Text('Nhắn tin'),
+                );
+              case 'pending_sent':
+                trailing = TextButton(
+                  onPressed: () async {
+                    final r = await prov.unfriendOrCancel(peer.userId);
+                    _showSnack(r.message, isError: !r.ok);
+                    prov.searchResidents(_searchCtrl.text);
+                  },
+                  child: const Text('Đã gửi (Hủy)'),
+                );
+              case 'pending_received':
+                trailing = FilledButton(
+                  onPressed: peer.friendshipId == null
+                      ? null
+                      : () async {
+                          final r = await prov.acceptFriendRequest(
+                            peer.friendshipId!,
+                          );
+                          _showSnack(r.message, isError: !r.ok);
+                          prov.searchResidents(_searchCtrl.text);
+                        },
+                  child: const Text('Chấp nhận'),
+                );
+              case 'blocked_by_me':
+                trailing = TextButton(
+                  onPressed: () async {
+                    final r = await prov.unblockUser(peer.userId);
+                    _showSnack(r.message, isError: !r.ok);
+                    prov.searchResidents(_searchCtrl.text);
+                  },
+                  child: const Text('Bỏ chặn'),
+                );
+              default:
+                trailing = FilledButton.icon(
+                  onPressed: () async {
+                    final r = await prov.sendFriendRequest(peer.userId);
+                    _showSnack(r.message, isError: !r.ok);
+                    prov.searchResidents(_searchCtrl.text);
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                  label: const Text('Kết bạn'),
+                );
+            }
 
-          return Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFF1F5F9),
-                child: Icon(Icons.person_outline, color: Color(0xFF334155)),
+            final isFriend = peer.relationStatus == 'accepted';
+            final subtitleText = (isFriend && peer.roomCode.isNotEmpty)
+                ? 'Phòng ${peer.roomCode} • ${peer.phone}'
+                : (peer.phone.isNotEmpty ? peer.phone : 'Cư dân SmartStay');
+
+            return Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
-              title: Text(
-                peer.fullName,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  backgroundImage: (peer.avatarUrl != null &&
+                          peer.avatarUrl!.startsWith('http'))
+                      ? NetworkImage(peer.avatarUrl!)
+                      : null,
+                  child: (peer.avatarUrl == null ||
+                          !peer.avatarUrl!.startsWith('http'))
+                      ? const Icon(Icons.person_outline, color: Color(0xFF334155))
+                      : null,
+                ),
+                title: Text(
+                  peer.fullName,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(subtitleText),
+                trailing: trailing,
               ),
-              subtitle: Text(
-                peer.roomCode.isNotEmpty
-                    ? 'Phòng ${peer.roomCode} • ${peer.phone}'
-                    : peer.phone,
-              ),
-              trailing: trailing,
-            ),
-          );
-        }),
+            );
+          }),
+        ],
         if (prov.blockedUsers.isNotEmpty) ...[
           const SizedBox(height: 16),
           const Text(

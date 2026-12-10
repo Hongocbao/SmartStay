@@ -272,8 +272,10 @@ public class AccountController : Controller
                     roomCode = await (from cdhd in _db.CuDanHopDongs
                                       join hd in _db.HopDongs on cdhd.MaHopDong equals hd.MaHopDong
                                       join p in _db.Phongs on hd.MaPhong equals p.MaPhong
-                                      where cdhd.MaCuDan == dbUser.CuDan!.MaCuDan && cdhd.NgayChuyenRa == null
-                                      select p.KyHieuPhong).FirstOrDefaultAsync() ?? "P.305";
+                                      where cdhd.MaCuDan == dbUser.CuDan!.MaCuDan
+                                            && cdhd.NgayChuyenRa == null
+                                            && hd.TrangThai == "Đang hiệu lực"
+                                      select p.KyHieuPhong).FirstOrDefaultAsync() ?? string.Empty;
                 }
             }
             else
@@ -284,7 +286,7 @@ public class AccountController : Controller
                     isAuthenticated = true;
                     fullName = demo.FullName;
                     email = demo.Email;
-                    roomCode = demo.RoomCode ?? "P.305";
+                    roomCode = demo.RoomCode ?? string.Empty;
                 }
             }
         }
@@ -297,7 +299,7 @@ public class AccountController : Controller
                 isAuthenticated = true;
                 fullName = demo.FullName;
                 email = demo.Email;
-                roomCode = demo.RoomCode ?? "P.305";
+                roomCode = demo.RoomCode ?? string.Empty;
             }
         }
 
@@ -316,9 +318,12 @@ public class AccountController : Controller
             new Claim(ClaimTypes.Email, email),
             new Claim("FullName", fullName),
             new Claim("Username", cleanUser),
-            new Claim("RoleName", "Cư Dân"),
-            new Claim("RoomCode", roomCode)
+            new Claim("RoleName", "Cư Dân")
         };
+        if (!string.IsNullOrWhiteSpace(roomCode))
+        {
+            claims.Add(new Claim("RoomCode", roomCode));
+        }
 
         var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var authProperties = new AuthenticationProperties
@@ -332,7 +337,9 @@ public class AccountController : Controller
             new ClaimsPrincipal(claimsIdentity),
             authProperties);
 
-        TempData["SuccessMessage"] = $"Chào mừng cư dân {fullName} đã quay trở lại căn hộ {roomCode}!";
+        TempData["SuccessMessage"] = string.IsNullOrWhiteSpace(roomCode)
+            ? $"Chào mừng {fullName}! Tài khoản của bạn hiện chưa có phòng lưu trú."
+            : $"Chào mừng cư dân {fullName} đã quay trở lại căn hộ {roomCode}!";
         return RedirectToAction("Index", "CuDan");
     }
     #endregion
@@ -343,8 +350,8 @@ public class AccountController : Controller
     {
         var model = new CuDanRegisterViewModel
         {
-            ToaNha = "Tòa A - Sapphire",
-            SoPhong = "P.305",
+            ToaNha = "Chưa đăng ký phòng",
+            SoPhong = string.Empty,
             GioiTinh = "Nam",
             DongYDieuKhoan = true
         };
@@ -405,16 +412,16 @@ public class AccountController : Controller
                 _db.NguoiDungs.Add(newUser);
                 await _db.SaveChangesAsync();
 
-                // Thêm bản ghi Cư dân liên kết
+                // Thêm bản ghi Cư dân liên kết (KHÔNG điền dữ liệu mẫu giả mạo)
                 var newCuDan = new CuDan
                 {
                     MaNguoiDung = newUser.MaNguoiDung,
                     SoCanCuoc = cleanCccd,
-                    NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : new DateOnly(2000, 1, 1),
-                    GioiTinh = model.GioiTinh,
-                    DiaChiThuongTru = $"{cleanRoom}, {model.ToaNha}, Chung cư SmartStay",
-                    TenNguoiLienHeKhanCap = "Ban Quản Lý Tòa Nhà",
-                    SoDienThoaiKhanCap = "1900888999"
+                    NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : null,
+                    GioiTinh = string.IsNullOrWhiteSpace(model.GioiTinh) ? null : model.GioiTinh.Trim(),
+                    DiaChiThuongTru = null,
+                    TenNguoiLienHeKhanCap = null,
+                    SoDienThoaiKhanCap = null
                 };
 
                 _db.CuDans.Add(newCuDan);

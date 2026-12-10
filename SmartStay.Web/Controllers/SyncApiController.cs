@@ -193,7 +193,7 @@ public class SyncApiController : ControllerBase
                 {
                     MaPhieuSuCo = s.MaPhieuSuCo,
                     SoPhieuSuCo = s.SoPhieuSuCo,
-                    KyHieuPhong = s.MaPhongNavigation != null ? s.MaPhongNavigation.KyHieuPhong : "P.305",
+                    KyHieuPhong = s.MaPhongNavigation != null ? s.MaPhongNavigation.KyHieuPhong : string.Empty,
                     TieuDe = s.TieuDe,
                     MoTa = s.MoTa ?? string.Empty,
                     UuTien = s.UuTien,
@@ -453,7 +453,7 @@ public class SyncApiController : ControllerBase
     {
         _latestResidentMeter = new SyncResidentMeterState
         {
-            KyHieuPhong = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? "P.305" : req.KyHieuPhong.Trim(),
+            KyHieuPhong = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? string.Empty : req.KyHieuPhong.Trim(),
             CheDo = string.IsNullOrWhiteSpace(req.CheDo) ? "both" : req.CheDo.Trim(),
             DienKyTruoc = req.DienKyTruoc > 0 ? req.DienKyTruoc : 1420,
             DienMoiChup = req.DienMoiChup > 0 ? req.DienMoiChup : 1540,
@@ -626,10 +626,32 @@ public class SyncApiController : ControllerBase
             {
                 phong.TrangThai = req.TrangThai.Trim();
                 if (req.GiaThue.HasValue && req.GiaThue.Value > 0)
-                {
                     phong.GiaThue = req.GiaThue.Value;
-                }
+                if (req.DienTich.HasValue && req.DienTich.Value > 0)
+                    phong.DienTich = req.DienTich.Value;
                 await _db.SaveChangesAsync();
+            }
+            else
+            {
+                var toaNha = await _db.ToaNhas.OrderBy(t => t.MaToaNha).FirstOrDefaultAsync();
+                var loaiPhong = await _db.LoaiPhongs.OrderBy(l => l.MaLoaiPhong).FirstOrDefaultAsync();
+                if (toaNha != null && loaiPhong != null)
+                {
+                    var newRoom = new Phong
+                    {
+                        MaToaNha = toaNha.MaToaNha,
+                        MaLoaiPhong = loaiPhong.MaLoaiPhong,
+                        KyHieuPhong = code.Length > 20 ? code[..20] : code,
+                        SoTang = req.SoTang ?? 3,
+                        DienTich = req.DienTich ?? 25m,
+                        SucChua = 2,
+                        GiaThue = req.GiaThue is > 0 ? req.GiaThue.Value : 3500000m,
+                        TrangThai = req.TrangThai.Trim()
+                    };
+                    _db.Phongs.Add(newRoom);
+                    await _db.SaveChangesAsync();
+                    _liveRooms[code].MaPhong = newRoom.MaPhong;
+                }
             }
         }
         catch (Exception ex)
@@ -659,7 +681,7 @@ public class SyncApiController : ControllerBase
         {
             MaPhieuSuCo = (int)(DateTime.UtcNow.Ticks % 10000),
             SoPhieuSuCo = code,
-            KyHieuPhong = string.IsNullOrWhiteSpace(kyHieuPhong) ? "P.305" : kyHieuPhong.Trim(),
+            KyHieuPhong = string.IsNullOrWhiteSpace(kyHieuPhong) ? string.Empty : kyHieuPhong.Trim(),
             TieuDe = string.IsNullOrWhiteSpace(tieuDe) ? "Sự cố kỹ thuật" : tieuDe.Trim(),
             MoTa = string.IsNullOrWhiteSpace(moTa) ? (tieuDe ?? "") : moTa.Trim(),
             UuTien = string.IsNullOrWhiteSpace(uuTien) ? "Cao" : uuTien.Trim(),
@@ -799,8 +821,8 @@ public class SyncApiController : ControllerBase
             DanhMuc = string.IsNullOrWhiteSpace(req.DanhMuc) ? "electronics" : req.DanhMuc.Trim(),
             GiaBan = req.GiaBan,
             GiaGoc = req.GiaGoc,
-            KyHieuPhong = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? "P.305" : req.KyHieuPhong.Trim(),
-            NguoiBan = string.IsNullOrWhiteSpace(req.NguoiBan) ? "Hồ Ngọc Bảo (P.305)" : req.NguoiBan.Trim(),
+            KyHieuPhong = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? string.Empty : req.KyHieuPhong.Trim(),
+            NguoiBan = string.IsNullOrWhiteSpace(req.NguoiBan) ? "Cư dân SmartStay" : req.NguoiBan.Trim(),
             TinhTrang = string.IsNullOrWhiteSpace(req.TinhTrang) ? "Mới đăng" : req.TinhTrang.Trim(),
             MoTa = string.IsNullOrWhiteSpace(req.MoTa) ? "Còn mới tốt, liên hệ trao đổi trực tiếp tại sảnh tòa nhà." : req.MoTa.Trim(),
             HinhAnhUrl = req.HinhAnhUrl,
@@ -937,8 +959,8 @@ public class SyncApiController : ControllerBase
         });
 
         var stars = Math.Clamp(req.SoSao, 1, 5);
-        var reviewer = string.IsNullOrWhiteSpace(req.NguoiDanhGia) ? "Hồ Ngọc Bảo" : req.NguoiDanhGia.Trim();
-        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? "P.305" : req.KyHieuPhong.Trim();
+        var reviewer = string.IsNullOrWhiteSpace(req.NguoiDanhGia) ? "Cư dân SmartStay" : req.NguoiDanhGia.Trim();
+        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? string.Empty : req.KyHieuPhong.Trim();
         var comment = req.BinhLuan.Trim();
 
         lock (item.DanhGias)
@@ -1021,7 +1043,7 @@ public class SyncApiController : ControllerBase
             return BadRequest(new { success = false, message = "Tên khách là bắt buộc." });
 
         var maVe = string.IsNullOrWhiteSpace(req.MaVe) ? $"GP-{DateTime.UtcNow.Ticks % 9000 + 1000}" : req.MaVe.Trim();
-        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? "P.305" : req.KyHieuPhong.Trim();
+        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? string.Empty : req.KyHieuPhong.Trim();
         var pin = string.IsNullOrWhiteSpace(req.MaPin) ? $"{DateTime.UtcNow.Millisecond % 900000 + 100000}" : req.MaPin.Trim();
         var validUntil = string.IsNullOrWhiteSpace(req.HieuLucDen) ? "23:59 Hôm nay" : req.HieuLucDen.Trim();
 
@@ -1065,7 +1087,7 @@ public class SyncApiController : ControllerBase
             return BadRequest(new { success = false, message = "Tiêu đề khoản chia là bắt buộc." });
 
         var maChia = string.IsNullOrWhiteSpace(req.MaChia) ? $"SPL-{DateTime.UtcNow.Ticks % 9000 + 1000}" : req.MaChia.Trim();
-        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? "P.305" : req.KyHieuPhong.Trim();
+        var room = string.IsNullOrWhiteSpace(req.KyHieuPhong) ? string.Empty : req.KyHieuPhong.Trim();
         var members = Math.Max(1, req.SoThanhVien);
         var perMember = Math.Round(req.TongTien / members, 0);
 
@@ -1472,7 +1494,7 @@ public class SyncTicketItem
 {
     public int MaPhieuSuCo { get; set; }
     public string SoPhieuSuCo { get; set; } = string.Empty;
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string TieuDe { get; set; } = string.Empty;
     public string MoTa { get; set; } = string.Empty;
     public string UuTien { get; set; } = "Cao";
@@ -1524,7 +1546,7 @@ public class DangThongBaoSyncDto
 
 public class SyncResidentMeterState
 {
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string CheDo { get; set; } = "both";
     public double DienKyTruoc { get; set; } = 1420;
     public double DienMoiChup { get; set; } = 1540;
@@ -1565,7 +1587,7 @@ public class SyncMarketReviewItem
     public int? MaCuDan { get; set; }
     public int? MaPhong { get; set; }
     public string NguoiDanhGia { get; set; } = string.Empty;
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public int SoSao { get; set; } = 5;
     public string BinhLuan { get; set; } = string.Empty;
     public string ThoiGian { get; set; } = "Vừa xong";
@@ -1581,7 +1603,7 @@ public class SyncMarketItem
     public string DanhMuc { get; set; } = "electronics";
     public decimal GiaBan { get; set; }
     public decimal GiaGoc { get; set; }
-    public string KyHieuPhong { get; set; } = "P.305";
+    public string KyHieuPhong { get; set; } = string.Empty;
     public string NguoiBan { get; set; } = string.Empty;
     public string TinhTrang { get; set; } = "Mới đăng";
     public string MoTa { get; set; } = string.Empty;

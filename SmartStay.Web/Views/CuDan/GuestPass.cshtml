@@ -1,6 +1,24 @@
 @{
     ViewData["Title"] = "Cấp Mã Khách Vãng Lai & Khóa Thông Minh IoT - SmartStay";
+    var hasRoom = (ViewBag.HasRoom as bool?) == true;
+    var roomCode = (ViewBag.RoomCode as string) ?? string.Empty;
 }
+
+@if (!hasRoom)
+{
+    <div class="card-custom text-center py-5">
+        <i class="bi bi-door-closed-fill text-primary fs-1 mb-3 d-inline-block"></i>
+        <h5 class="fw-bold text-slate-900 mb-2">Bạn chưa có phòng lưu trú</h5>
+        <p class="text-muted fs-8 mb-4 mx-auto" style="max-width: 520px;">
+            Chức năng cấp mã khách vãng lai &amp; điều khiển khóa IoT chỉ mở khi Ban Quản Lý duyệt phòng và gán hợp đồng thật cho tài khoản của bạn.
+        </p>
+        <a href="/CuDan/Index" class="btn btn-primary rounded-pill px-4">
+            <i class="bi bi-house-door me-1"></i> Quay lại Tổng Quan
+        </a>
+    </div>
+}
+else
+{
 
 <!-- Alert thông báo -->
 <div id="passAlert" class="alert alert-success alert-dismissible fade d-none rounded-3 shadow-sm mb-4" role="alert">
@@ -17,7 +35,7 @@
                 <span class="badge bg-primary-subtle text-primary border px-2 py-1 fs-9 rounded-pill">Smart IoT Pass</span>
             </div>
             <h4 class="fw-bold mb-1 text-slate-900"><i class="bi bi-qr-code text-success me-2"></i>Cấp Mã Khách Vãng Lai & Vé Điện Tử Tạm Thời (Digital Guest Pass)</h4>
-            <p class="text-muted fs-8 mb-0">Cư dân P.305 tự tạo mã QR hoặc mã PIN tạm thời có giới hạn giờ cho bạn bè/người thân đến thăm. Hệ thống tự động ghi nhật ký ra vào bảo đảm an ninh</p>
+            <p class="text-muted fs-8 mb-0">Cư dân @roomCode tự tạo mã QR hoặc mã PIN tạm thời có giới hạn giờ cho bạn bè/người thân đến thăm. Hệ thống tự động ghi nhật ký ra vào bảo đảm an ninh</p>
         </div>
         <div>
             <button class="btn btn-sm btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalCreatePass">
@@ -31,7 +49,7 @@
     <!-- Thẻ Khóa Thông Minh Căn Hộ -->
     <div class="col-lg-4">
         <div class="card-custom h-100">
-            <h6 class="fw-bold text-slate-800 mb-3"><i class="bi bi-door-closed-fill text-primary me-2"></i>Khóa Cửa Căn Hộ P.305</h6>
+            <h6 class="fw-bold text-slate-800 mb-3"><i class="bi bi-door-closed-fill text-primary me-2"></i>Khóa Cửa Căn Hộ @roomCode</h6>
             <div class="p-3 rounded-3 bg-light border text-center mb-3">
                 <i class="bi bi-lock-fill fs-1 text-success mb-2 d-inline-block"></i>
                 <div class="fw-bold fs-6 text-slate-900">LOCK-A-305 (Trạng Thái: Đang Khóa)</div>
@@ -48,66 +66,12 @@
     <div class="col-lg-8">
         <div class="card-custom h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h6 class="fw-bold text-slate-800 mb-0"><i class="bi bi-ticket-perforated-fill text-warning me-2"></i>Mã Khách Vãng Lai Đang Có Hiệu Lực (2 Vé)</h6>
-                <span class="fs-9 text-muted">Tự động hủy khi hết hạn</span>
+                <h6 class="fw-bold text-slate-800 mb-0"><i class="bi bi-ticket-perforated-fill text-warning me-2"></i>Mã Khách Vãng Lai Đang Có Hiệu Lực (<span id="activePassCount">0</span> Vé)</h6>
+                <span class="fs-9 text-muted">Lưu trực tiếp trên Supabase</span>
             </div>
 
             <div class="row g-3" id="activePassList">
-                <!-- Vé 1: Bạn đại học -->
-                <div class="col-md-6" id="pass-01">
-                    <div class="p-3 rounded-3 bg-light border position-relative h-100">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div>
-                                <span class="badge bg-success text-white fs-9">Còn 1 giờ 45 phút</span>
-                                <h6 class="fw-bold mb-0 mt-1">Lê Minh Tuấn (Bạn ĐH)</h6>
-                            </div>
-                            <button class="btn btn-xs btn-outline-danger rounded-pill" onclick="revokePass('pass-01', 'Lê Minh Tuấn')">
-                                <i class="bi bi-x-circle"></i> Hủy vé
-                            </button>
-                        </div>
-                        <div class="fs-8 text-muted mb-2">Mã PIN cửa sảnh: <strong class="text-primary fs-6">#8821</strong></div>
-                        <div class="text-center p-2 rounded-2 bg-white border mb-2" style="cursor:pointer;" onclick="openGateScannerModal('pass-01', 'Lê Minh Tuấn (Bạn ĐH)', '#8821', 'Còn 1 giờ 45 phút', false)" title="Bấm để mở Đầu Đọc QR Cổng Sảnh">
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=SMARTSTAY_GUEST_PASS_P305_TUAN" alt="QR Pass" class="img-fluid" style="width: 100px; height: 100px;">
-                            <div class="fs-9 text-primary fw-semibold mt-1"><i class="bi bi-qr-code-scan"></i> Bấm vào QR để Quét Thử Cổng Sảnh A</div>
-                        </div>
-                        <div class="d-flex gap-1">
-                            <button class="btn btn-xs btn-dark flex-fill rounded-pill" onclick="openGateScannerModal('pass-01', 'Lê Minh Tuấn (Bạn ĐH)', '#8821', 'Còn 1 giờ 45 phút', false)">
-                                <i class="bi bi-qr-code-scan me-1"></i> Quét Thử QR Cổng
-                            </button>
-                            <button class="btn btn-xs btn-outline-primary flex-fill rounded-pill" onclick="sharePass('Lê Minh Tuấn', '#8821')">
-                                <i class="bi bi-share me-1"></i> Gửi Zalo
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Vé 2: Shipper Shopee -->
-                <div class="col-md-6" id="pass-02">
-                    <div class="p-3 rounded-3 bg-light border position-relative h-100">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div>
-                                <span class="badge bg-warning text-dark fs-9">Vé 1 lần (Single-use)</span>
-                                <h6 class="fw-bold mb-0 mt-1">Shipper Giao Hàng</h6>
-                            </div>
-                            <button class="btn btn-xs btn-outline-danger rounded-pill" onclick="revokePass('pass-02', 'Shipper Giao Hàng')">
-                                <i class="bi bi-x-circle"></i> Hủy vé
-                            </button>
-                        </div>
-                        <div class="fs-8 text-muted mb-2">Mã PIN cửa sảnh: <strong class="text-primary fs-6">#4902</strong></div>
-                        <div class="text-center p-2 rounded-2 bg-white border mb-2" style="cursor:pointer;" onclick="openGateScannerModal('pass-02', 'Shipper Giao Hàng', '#4902', 'Vé 1 lần (Single-use)', true)" title="Bấm để mở Đầu Đọc QR Cổng Sảnh">
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=SMARTSTAY_GUEST_PASS_P305_SHIPPER" alt="QR Pass" class="img-fluid" style="width: 100px; height: 100px;">
-                            <div class="fs-9 text-primary fw-semibold mt-1"><i class="bi bi-qr-code-scan"></i> Bấm vào QR để Quét Thử (Tự hủy sau quẹt)</div>
-                        </div>
-                        <div class="d-flex gap-1">
-                            <button class="btn btn-xs btn-dark flex-fill rounded-pill" onclick="openGateScannerModal('pass-02', 'Shipper Giao Hàng', '#4902', 'Vé 1 lần (Single-use)', true)">
-                                <i class="bi bi-qr-code-scan me-1"></i> Quét Thử QR Cổng
-                            </button>
-                            <button class="btn btn-xs btn-outline-primary flex-fill rounded-pill" onclick="sharePass('Shipper', '#4902')">
-                                <i class="bi bi-share me-1"></i> Gửi Zalo
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <div class="col-12 text-center text-muted py-4 fs-8">Đang tải danh sách vé khách từ Supabase...</div>
             </div>
         </div>
     </div>
@@ -198,78 +162,154 @@
 
 <script>
     let currentGatePass = null;
+    let guestPassItems = [];
 
-    function openGateScannerModal(id, name, pin, duration, singleUse) {
-        currentGatePass = { id, name, pin, duration, singleUse };
-        document.getElementById('gateQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=SMARTSTAY_GUEST_${encodeURIComponent(pin)}`;
+    function escGp(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderGuestPasses() {
+        const listEl = document.getElementById('activePassList');
+        const countEl = document.getElementById('activePassCount');
+        if (countEl) countEl.innerText = String(guestPassItems.length);
+        if (!listEl) return;
+
+        if (!guestPassItems.length) {
+            listEl.innerHTML = '<div class="col-12 text-center text-muted py-4 fs-8">Chưa có vé khách vãng lai nào đang hiệu lực. Bấm <strong>"Tạo Mã Vé Khách Mới"</strong> để sinh mã QR!</div>';
+            return;
+        }
+
+        listEl.innerHTML = guestPassItems.map(p => {
+            const code = escGp(p.passCode);
+            const name = escGp(p.guestName);
+            const pin = escGp(p.pinCode);
+            const dur = escGp(p.durationLabel || '2 giờ');
+            const badgeCls = p.singleUse ? 'bg-warning text-dark' : 'bg-success text-white';
+            return `
+                <div class="col-md-6" id="gp-${code}">
+                    <div class="p-3 rounded-3 bg-light border position-relative h-100 shadow-sm">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge ${badgeCls} fs-9">${dur}</span>
+                                <h6 class="fw-bold mb-0 mt-1">${name}</h6>
+                            </div>
+                            <button type="button" class="btn btn-xs btn-outline-danger rounded-pill" onclick="revokePass('${code}', '${name}')">
+                                <i class="bi bi-x-circle"></i> Hủy vé
+                            </button>
+                        </div>
+                        <div class="fs-8 text-muted mb-2">Mã PIN cửa sảnh: <strong class="text-primary fs-6">${pin}</strong></div>
+                        <div class="text-center p-2 rounded-2 bg-white border mb-2" style="cursor:pointer;" onclick="openGateScannerModal('${code}', '${name}', '${pin}', '${dur}', ${p.singleUse ? 'true' : 'false'})">
+                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=SMARTSTAY_GUEST_${encodeURIComponent(p.passCode)}" alt="QR Pass" class="img-fluid" style="width: 100px; height: 100px;">
+                            <div class="fs-9 text-primary fw-semibold mt-1"><i class="bi bi-qr-code-scan"></i> Bấm vào QR để Quét Cổng Sảnh A</div>
+                        </div>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-xs btn-dark flex-fill rounded-pill" onclick="openGateScannerModal('${code}', '${name}', '${pin}', '${dur}', ${p.singleUse ? 'true' : 'false'})">
+                                <i class="bi bi-qr-code-scan me-1"></i> Quét QR Cổng
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-primary flex-fill rounded-pill" onclick="sharePass('${name}', '${pin}')">
+                                <i class="bi bi-share me-1"></i> Gửi Zalo
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    async function loadGuestPasses() {
+        try {
+            const res = await fetch('/api/guest-passes', { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.items)) {
+                guestPassItems = data.items;
+                renderGuestPasses();
+            }
+        } catch (_) { }
+    }
+
+    function openGateScannerModal(passCode, name, pin, duration, singleUse) {
+        currentGatePass = { passCode, name, pin, duration, singleUse };
+        document.getElementById('gateQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=SMARTSTAY_GUEST_${encodeURIComponent(passCode)}`;
         document.getElementById('gateGuestName').innerText = name;
         document.getElementById('gateGuestPin').innerText = pin;
         document.getElementById('gateGuestDuration').innerText = duration;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalGateQrScanner')).show();
     }
 
-    function confirmGateUnlock() {
+    async function confirmGateUnlock() {
         bootstrap.Modal.getInstance(document.getElementById('modalGateQrScanner')).hide();
         if (!currentGatePass) return;
-        if (currentGatePass.singleUse) {
-            const el = document.getElementById(currentGatePass.id);
-            if (el) el.remove();
-            showPassAlert(`✓ Đã quét QR mở cổng Sảnh A cho [${currentGatePass.name}]! Vì là Vé 1 lần nên hệ thống đã tự động thu hồi mã ngay sau khi khách qua cổng.`);
-        } else {
-            showPassAlert(`✓ Đã quét QR mở cổng Sảnh A cho [${currentGatePass.name}] (${currentGatePass.pin})! Đã ghi nhận vào Nhật ký an ninh tòa nhà.`);
+        const res = await fetch(`/api/guest-passes/${encodeURIComponent(currentGatePass.passCode)}/use`, {
+            method: 'POST',
+            credentials: 'same-origin'
+        });
+        if (res.ok && currentGatePass.singleUse) {
+            guestPassItems = guestPassItems.filter(p => p.passCode !== currentGatePass.passCode);
+            renderGuestPasses();
+            showPassAlert(`✓ Đã quét QR mở cổng Sảnh A cho [${currentGatePass.name}] & thu hồi vĩnh viễn vé 1 lần trên Supabase!`);
+        } else if (res.ok) {
+            showPassAlert(`✓ Đã mở cổng Sảnh A cho [${currentGatePass.name}] (${currentGatePass.pin}) & ghi nhật ký IoT lên Supabase!`);
         }
     }
 
-    function sendUnlockSignal() {
-        showPassAlert('Đã gửi lệnh mở khóa qua giao thức MQTT tới khóa phòng P.305! Cửa mở 5 giây và sẽ tự động đóng chốt an toàn.');
+    async function sendUnlockSignal() {
+        const res = await fetch('/api/iot/unlock', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ method: 'Mở khóa từ xa IoT (Web Cư Dân)', note: 'Cửa mở 5 giây và tự động khóa chốt an toàn.' })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            showPassAlert(data.message || 'Đã gửi lệnh mở khóa từ xa & lưu nhật ký IoT xuống Supabase!');
+        } else {
+            showPassAlert('⚠️ Không thể ghi nhận lệnh mở khóa lúc này.');
+        }
     }
 
-    function revokePass(id, name) {
-        if (confirm(`Bạn có chắc chắn muốn thu hồi mã khách của [${name}]? Mã sẽ bị vô hiệu hóa ngay lập tức.`)) {
-            document.getElementById(id).remove();
-            showPassAlert(`Đã hủy vé của [${name}] thành công! Cổng sảnh sẽ từ chối mã này.`);
+    async function revokePass(passCode, name) {
+        if (!confirm(`Bạn có chắc chắn muốn thu hồi mã khách của [${name}]?`)) return;
+        const res = await fetch(`/api/guest-passes/${encodeURIComponent(passCode)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin'
+        });
+        if (res.ok) {
+            guestPassItems = guestPassItems.filter(p => p.passCode !== passCode);
+            renderGuestPasses();
+            showPassAlert(`Đã hủy vĩnh viễn vé của [${name}] trên Supabase!`);
         }
     }
 
     function sharePass(name, pin) {
-        prompt(`Sao chép đường link gửi cho [${name}]:`, `https://smartstay.vn/pass?room=P305&pin=${pin.replace('#', '')}&token=SECURE_${Date.now()}`);
+        prompt(`Sao chép đường link gửi cho [${name}]:`, `https://smartstay.vn/pass?pin=${encodeURIComponent(pin.replace('#', ''))}`);
         showPassAlert(`Đã tạo link chia sẻ vé khách cho [${name}].`);
     }
 
-    function handleCreatePass(e) {
+    async function handleCreatePass(e) {
         e.preventDefault();
-        const name = document.getElementById('gpName').value;
-        const duration = document.getElementById('gpDuration').value;
-        const randomPin = `#${Math.floor(1000 + Math.random() * 9000)}`;
-        const passId = `pass-${Date.now()}`;
+        const guestName = document.getElementById('gpName').value.trim();
+        const guestPhone = document.getElementById('gpPhone').value.trim();
+        const durationLabel = document.getElementById('gpDuration').value;
+        const singleUse = durationLabel.toLowerCase().includes('1 lần');
 
-        const newPassCard = `
-            <div class="col-md-6" id="${passId}">
-                <div class="p-3 rounded-3 bg-light border position-relative h-100 border-primary-subtle shadow-sm">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div>
-                            <span class="badge bg-primary text-white fs-9">${duration}</span>
-                            <h6 class="fw-bold mb-0 mt-1">${name}</h6>
-                        </div>
-                        <button class="btn btn-xs btn-outline-danger rounded-pill" onclick="revokePass('${passId}', '${name}')">
-                            <i class="bi bi-x-circle"></i> Hủy vé
-                        </button>
-                    </div>
-                    <div class="fs-8 text-muted mb-2">Mã PIN cửa sảnh: <strong class="text-primary fs-6">${randomPin}</strong></div>
-                    <div class="text-center p-2 rounded-2 bg-white border mb-2">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=SMARTSTAY_GUEST_${randomPin}" alt="QR Pass" class="img-fluid" style="width: 100px; height: 100px;">
-                        <div class="fs-9 text-muted mt-1">Quét tại đầu đọc RFID sảnh A</div>
-                    </div>
-                    <button class="btn btn-xs btn-outline-primary w-100 rounded-pill" onclick="sharePass('${name}', '${randomPin}')">
-                        <i class="bi bi-share me-1"></i> Gửi link mã qua Zalo / SMS
-                    </button>
-                </div>
-            </div>
-        `;
-
-        document.getElementById('activePassList').insertAdjacentHTML('afterbegin', newPassCard);
-        bootstrap.Modal.getInstance(document.getElementById('modalCreatePass')).hide();
-        showPassAlert(`Đã tạo thành công vé khách cho [${name}] với mã PIN ${randomPin}!`);
+        const res = await fetch('/api/guest-passes', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guestName, guestPhone, durationLabel, singleUse })
+        });
+        if (!res.ok) {
+            showPassAlert('⚠️ Không thể tạo vé khách lúc này. Vui lòng thử lại.');
+            return;
+        }
+        const data = await res.json();
+        if (data.item) {
+            guestPassItems.unshift(data.item);
+            renderGuestPasses();
+            document.getElementById('createPassForm').reset();
+            bootstrap.Modal.getInstance(document.getElementById('modalCreatePass')).hide();
+            showPassAlert(`✅ Đã lưu vé khách [${data.item.guestName}] (PIN ${data.item.pinCode}) xuống Supabase!`);
+        }
     }
 
     function showPassAlert(msg) {
@@ -280,6 +320,9 @@
         setTimeout(() => {
             box.classList.remove('show');
             box.classList.add('d-none');
-        }, 5000);
+        }, 5500);
     }
+
+    document.addEventListener('DOMContentLoaded', loadGuestPasses);
 </script>
+}

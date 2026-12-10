@@ -113,23 +113,23 @@ class SmartStayDashboardSkeleton extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: SmartStayShimmerBox(height: 108, borderRadius: 16)),
+              Expanded(child: SmartStayShimmerBox(height: 104, borderRadius: 12)),
               SizedBox(width: 12),
-              Expanded(child: SmartStayShimmerBox(height: 108, borderRadius: 16)),
+              Expanded(child: SmartStayShimmerBox(height: 104, borderRadius: 12)),
             ],
           ),
           SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: SmartStayShimmerBox(height: 108, borderRadius: 16)),
+              Expanded(child: SmartStayShimmerBox(height: 104, borderRadius: 12)),
               SizedBox(width: 12),
-              Expanded(child: SmartStayShimmerBox(height: 108, borderRadius: 16)),
+              Expanded(child: SmartStayShimmerBox(height: 104, borderRadius: 12)),
             ],
           ),
           SizedBox(height: 20),
-          SmartStayShimmerBox(height: 210, borderRadius: 16),
+          SmartStayShimmerBox(height: 200, borderRadius: 12),
           SizedBox(height: 16),
-          SmartStayShimmerBox(height: 120, borderRadius: 16),
+          SmartStayShimmerBox(height: 112, borderRadius: 12),
         ],
       ),
     );
@@ -163,37 +163,36 @@ class SmartStayEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 72,
-              height: 72,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: isDark
-                    ? SmartStayColors.primary.withValues(alpha: 0.2)
-                    : SmartStayColors.primaryLight,
-                shape: BoxShape.circle,
+                color: isDark ? SmartStayColors.surfaceDark : SmartStayColors.surface,
+                borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+                border: Border.all(
+                  color: isDark ? SmartStayColors.borderDark : SmartStayColors.border,
+                ),
               ),
-              child: Icon(icon, size: 34, color: SmartStayColors.primary),
+              child: Icon(
+                icon,
+                size: 26,
+                color: isDark
+                    ? SmartStayColors.textSecondaryDark
+                    : SmartStayColors.inkMuted,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isDark
-                    ? SmartStayColors.textPrimaryDark
-                    : SmartStayColors.textPrimaryLight,
-              ),
+              style: SmartStayTypography.sectionTitle(context),
             ),
             const SizedBox(height: 6),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: isDark
-                    ? SmartStayColors.textSecondaryDark
-                    : SmartStayColors.textSecondaryLight,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: SmartStayTypography.label(context),
               ),
             ),
             if (actionLabel != null && onAction != null) ...[
@@ -201,14 +200,15 @@ class SmartStayEmptyState extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onAction,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: SmartStayColors.primary,
+                  backgroundColor: SmartStayColors.accent,
                   foregroundColor: Colors.white,
+                  elevation: 0,
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
                   ),
                 ),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(Icons.refresh_outlined, size: 18),
                 label: Text(actionLabel!),
               ),
             ],

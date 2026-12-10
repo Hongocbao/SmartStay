@@ -1057,48 +1057,103 @@ public class RoomDiscoveryApiController : ControllerBase
 
                 if (approve && dbRoomId > 0)
                 {
-                    // Chuyển trạng thái phòng sang 'Đã đặt' và tạm ẩn nút mở cho thuê
+                    // Chuyển trạng thái phòng sang 'Đang ở' và tạm ẩn nút mở cho thuê (trừ trường hợp phòng ở ghép còn chỗ)
                     using (var cmdRoom = conn.CreateCommand())
                     {
-                        cmdRoom.CommandText = @"UPDATE ""Phong"" SET ""TrangThai"" = 'Đã đặt', ""DangMoChoThue"" = FALSE, ""CapNhatLuc"" = NOW() WHERE ""MaPhong"" = @p0";
+                        cmdRoom.CommandText = @"UPDATE ""Phong"" SET ""TrangThai"" = 'Đang ở', ""DangMoChoThue"" = FALSE, ""CapNhatLuc"" = NOW() WHERE ""MaPhong"" = @p0";
                         AddParam(cmdRoom, "@p0", dbRoomId);
                         await cmdRoom.ExecuteNonQueryAsync();
                     }
 
-                    // Tạo bản nháp Hợp Đồng nếu thỏa mãn ràng buộc bảng HopDong
-                    draftContractCode = $"HD-NHAP-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(100, 999)}";
+                    // Nếu MaCuDan chưa điền trên phiếu đăng ký, đối chiếu từ NguoiDung.SoDienThoai
+                    if (!targetResidentId.HasValue && !string.IsNullOrWhiteSpace(applicantPhone))
+                    {
+                        using var cmdFindRes = conn.CreateCommand();
+                        cmdFindRes.CommandText = @"
+                            SELECT c.""MaCuDan""
+                            FROM ""CuDan"" c
+                            INNER JOIN ""NguoiDung"" u ON u.""MaNguoiDung"" = c.""MaNguoiDung""
+                            WHERE u.""SoDienThoai"" = @p0
+                            LIMIT 1";
+                        AddParam(cmdFindRes, "@p0", applicantPhone.Trim());
+                        var resObj = await cmdFindRes.ExecuteScalarAsync();
+                        if (resObj != null && resObj != DBNull.Value)
+                        {
+                            targetResidentId = Convert.ToInt32(resObj);
+                        }
+                    }
+
+                    // Nếu là chuyển phòng, đánh dấu ngày chuyển ra ở hợp đồng cũ trước khi gắn phòng mới
+                    if (targetResidentId.HasValue && requestType.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using var cmdCloseOld = conn.CreateCommand();
+                        cmdCloseOld.CommandText = @"
+                            UPDATE ""CuDanHopDong""
+                            SET ""NgayChuyenRa"" = CURRENT_DATE
+                            WHERE ""MaCuDan"" = @p0 AND ""NgayChuyenRa"" IS NULL";
+                        AddParam(cmdCloseOld, "@p0", targetResidentId.Value);
+                        await cmdCloseOld.ExecuteNonQueryAsync();
+                    }
+
+                    // Kích hoạt hợp đồng chính thức 'Đang hiệu lực' (hoặc gắn vào hợp đồng ở ghép đang hiệu lực của phòng)
+                    draftContractCode = $"HD-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(100, 999)}";
                     try
                     {
-                        using var cmdHd = conn.CreateCommand();
-                        cmdHd.CommandText = @"
-                            INSERT INTO ""HopDong"" (""SoHopDong"", ""MaPhong"", ""NgayBatDau"", ""NgayKetThuc"", ""TienThueHangThang"", ""TienDatCoc"", ""TrangThai"", ""NguoiTao"")
-                            SELECT @p0, p.""MaPhong"", CURRENT_DATE, CURRENT_DATE + INTERVAL '12 months', p.""GiaThue"", p.""GiaThue"" * 2, 'Bản nháp',
-                                   COALESCE((SELECT ""MaNguoiDung"" FROM ""NguoiDung"" ORDER BY ""MaNguoiDung"" LIMIT 1), 1)
-                            FROM ""Phong"" p
-                            WHERE p.""MaPhong"" = @p1
-                              AND NOT EXISTS (SELECT 1 FROM ""HopDong"" h WHERE h.""MaPhong"" = p.""MaPhong"" AND h.""TrangThai"" IN ('Đang hiệu lực', 'Bản nháp'))
-                            RETURNING ""MaHopDong""";
-                        AddParam(cmdHd, "@p0", draftContractCode);
-                        AddParam(cmdHd, "@p1", dbRoomId);
-                        var hdObj = await cmdHd.ExecuteScalarAsync();
-                        if (hdObj != null && hdObj != DBNull.Value)
+                        using (var cmdExisting = conn.CreateCommand())
                         {
-                            createdContractId = Convert.ToInt32(hdObj);
+                            cmdExisting.CommandText = @"
+                                SELECT ""MaHopDong""
+                                FROM ""HopDong""
+                                WHERE ""MaPhong"" = @p0 AND ""TrangThai"" = 'Đang hiệu lực'
+                                ORDER BY ""MaHopDong"" DESC
+                                LIMIT 1";
+                            AddParam(cmdExisting, "@p0", dbRoomId);
+                            var existingObj = await cmdExisting.ExecuteScalarAsync();
+                            if (existingObj != null && existingObj != DBNull.Value)
+                            {
+                                createdContractId = Convert.ToInt32(existingObj);
+                            }
+                        }
+
+                        if (!createdContractId.HasValue)
+                        {
+                            using var cmdHd = conn.CreateCommand();
+                            cmdHd.CommandText = @"
+                                INSERT INTO ""HopDong"" (""SoHopDong"", ""MaPhong"", ""NgayBatDau"", ""NgayKetThuc"", ""TienThueHangThang"", ""TienDatCoc"", ""TrangThai"", ""NguoiTao"")
+                                SELECT @p0, p.""MaPhong"", CURRENT_DATE, CURRENT_DATE + INTERVAL '12 months', p.""GiaThue"", p.""GiaThue"" * 2, 'Đang hiệu lực',
+                                       COALESCE((SELECT ""MaNguoiDung"" FROM ""NguoiDung"" ORDER BY ""MaNguoiDung"" LIMIT 1), 1)
+                                FROM ""Phong"" p
+                                WHERE p.""MaPhong"" = @p1
+                                RETURNING ""MaHopDong""";
+                            AddParam(cmdHd, "@p0", draftContractCode);
+                            AddParam(cmdHd, "@p1", dbRoomId);
+                            var hdObj = await cmdHd.ExecuteScalarAsync();
+                            if (hdObj != null && hdObj != DBNull.Value)
+                            {
+                                createdContractId = Convert.ToInt32(hdObj);
+                            }
+                        }
+
+                        if (createdContractId.HasValue && targetResidentId.HasValue)
+                        {
                             using var cmdLink = conn.CreateCommand();
                             cmdLink.CommandText = @"
                                 INSERT INTO ""CuDanHopDong"" (""MaHopDong"", ""MaCuDan"", ""LaDaiDien"", ""NgayChuyenVao"")
-                                SELECT @hdId, pk.""MaCuDan"", TRUE, COALESCE(pk.""NgayDuKienVaoO"", CURRENT_DATE)
-                                FROM ""PhieuDangKyPhong"" pk
-                                WHERE pk.""MaPhieu"" = @maPhieu AND pk.""MaCuDan"" IS NOT NULL
+                                VALUES (
+                                    @hdId,
+                                    @cuDanId,
+                                    NOT EXISTS (SELECT 1 FROM ""CuDanHopDong"" WHERE ""MaHopDong"" = @hdId AND ""NgayChuyenRa"" IS NULL),
+                                    CURRENT_DATE
+                                )
                                 ON CONFLICT DO NOTHING";
                             AddParam(cmdLink, "@hdId", createdContractId.Value);
-                            AddParam(cmdLink, "@maPhieu", maPhieu);
+                            AddParam(cmdLink, "@cuDanId", targetResidentId.Value);
                             await cmdLink.ExecuteNonQueryAsync();
                         }
                     }
                     catch (Exception hdEx)
                     {
-                        _logger.LogWarning(hdEx, "Could not create draft HopDong for registration {MaPhieu}.", maPhieu);
+                        _logger.LogWarning(hdEx, "Could not create/link active HopDong for registration {MaPhieu}.", maPhieu);
                     }
                 }
 

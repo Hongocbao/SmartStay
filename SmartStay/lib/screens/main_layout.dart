@@ -5,6 +5,7 @@ import '../utils/provider_scope.dart';
 import '../theme/smartstay_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/admin_provider.dart';
+import '../providers/invoice_provider.dart';
 import '../providers/room_discovery_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../providers/community_provider.dart';
@@ -32,14 +33,12 @@ import 'admin/admin_system_config_screen.dart';
 class _SidebarMenuItem {
   final String title;
   final IconData icon;
-  final Color iconColor;
   final int screenIndex;
   final int? residentServiceTab;
 
   const _SidebarMenuItem({
     required this.title,
     required this.icon,
-    required this.iconColor,
     required this.screenIndex,
     this.residentServiceTab,
   });
@@ -53,15 +52,24 @@ class MainLayout extends StatefulWidget {
 }
 
 class _MainLayoutState extends State<MainLayout> {
+  static const Set<int> _roomlessAllowedIndices = {7, 0, 3, 5, 6};
+
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   int _currentIndex = 0;
   int _residentServiceTab = 1; // Mặc định mở tab AI Quét Công Tơ hoặc tab được chọn
   Timer? _realtimeSyncTimer;
   bool _isSyncing = false;
+  bool? _lastKnownHasRoom;
 
   @override
   void initState() {
     super.initState();
+    final initialAuth = context.read<AuthProvider>();
+    _lastKnownHasRoom = initialAuth.hasAssignedRoom;
+    // Tài khoản CHUA_CO_PHONG mặc định mở ngay trang "Khám Phá & Thuê Phòng" (index 7)
+    if (!initialAuth.isAdmin && !initialAuth.hasAssignedRoom) {
+      _currentIndex = 7;
+    }
     // Đồng bộ thời gian thực mỗi 30 giây giữa Web Admin, Web App và Mobile App (tối ưu CPU Render Free)
     _realtimeSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _triggerRealtimeSync(silent: true);
@@ -83,25 +91,52 @@ class _MainLayoutState extends State<MainLayout> {
     try {
       final authProv = context.read<AuthProvider>();
       final adminProv = context.read<AdminProvider>();
+      final invoiceProv = context.read<InvoiceProvider>();
       final discoveryProv = context.read<RoomDiscoveryProvider>();
       final ticketProv = context.read<TicketProvider>();
       final commProv = context.read<CommunityProvider>();
 
+      final hadRoomBefore = _lastKnownHasRoom ?? authProv.hasAssignedRoom;
+      // Luôn làm mới hồ sơ + hợp đồng + phòng từ server trước để nhận diện ngay khi Admin duyệt phòng
+      await authProv.refreshProfileFromServer();
+      final hasRoomNow = authProv.hasAssignedRoom;
+      _lastKnownHasRoom = hasRoomNow;
+
+      final canAccessResidentRoomFeatures = authProv.isAdmin || hasRoomNow;
       await Future.wait([
+        if (canAccessResidentRoomFeatures)
+          invoiceProv.syncForUser(authProv.user)
+        else
+          Future<void>.sync(() => invoiceProv.setActiveRoom(null)),
         adminProv.syncWithCloudSupabase(includeAdminEndpoints: authProv.isAdmin),
         SystemConfig().loadFromBackend(),
         discoveryProv.syncAll(silent: true, emitToasts: true),
-        ticketProv.syncTicketsFromCloud(),
+        if (canAccessResidentRoomFeatures)
+          ticketProv.syncTicketsFromCloud()
+        else
+          Future<void>.sync(ticketProv.clear),
         commProv.syncAnnouncementsFromCloud(),
       ]);
 
-      if (!silent && mounted) {
+      if (!hadRoomBefore && hasRoomNow && !authProv.isAdmin && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Phòng ${authProv.assignedRoomCode} đã được phê duyệt. Toàn bộ tính năng cư dân đã mở khóa.',
+              ),
+              backgroundColor: SmartStayColors.success,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+      } else if (!silent && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(
-              content: Text('Đã đồng bộ dữ liệu Realtime từ Supabase Cloud & Web Admin!'),
-              backgroundColor: Color(0xFF16A34A),
+              content: Text('Đã làm mới dữ liệu mới nhất.'),
+              backgroundColor: SmartStayColors.success,
               duration: Duration(seconds: 2),
             ),
           );
@@ -112,149 +147,164 @@ class _MainLayoutState extends State<MainLayout> {
   }
 
   void _onTabSelected(int index, {int? serviceTab}) {
+    final auth = context.read<AuthProvider>();
+    final targetIndex = (!auth.isAdmin &&
+            !auth.hasAssignedRoom &&
+            !_roomlessAllowedIndices.contains(index))
+        ? 7
+        : index;
     setState(() {
-      _currentIndex = index;
+      _currentIndex = targetIndex;
       if (serviceTab != null) {
         _residentServiceTab = serviceTab;
       }
     });
   }
 
-  List<_SidebarMenuItem> _getSidebarItems(bool isAdmin) {
+  List<_SidebarMenuItem> _getSidebarItems(bool isAdmin, {required bool hasRoom}) {
     if (isAdmin) {
       return const [
         _SidebarMenuItem(
-          title: 'Trung Tâm Điều Hành',
-          icon: Icons.grid_view_rounded,
-          iconColor: Color(0xFF60A5FA),
+          title: 'Tổng quan điều hành',
+          icon: Icons.dashboard_outlined,
           screenIndex: 0,
         ),
         _SidebarMenuItem(
-          title: 'Ma Trận Phòng & Duyệt ĐK',
-          icon: Icons.apartment_rounded,
-          iconColor: Color(0xFF38BDF8),
+          title: 'Sơ đồ phòng & Duyệt ĐK',
+          icon: Icons.grid_view_outlined,
           screenIndex: 1,
         ),
         _SidebarMenuItem(
-          title: 'Quản Lý Đăng Phòng & Tour',
-          icon: Icons.video_camera_front_rounded,
-          iconColor: Color(0xFF34D399),
+          title: 'Đăng phòng & Video Tour',
+          icon: Icons.video_camera_front_outlined,
           screenIndex: 10,
         ),
         _SidebarMenuItem(
-          title: 'Khám Phá & Video Tour Phòng',
-          icon: Icons.travel_explore_rounded,
-          iconColor: Color(0xFF818CF8),
+          title: 'Khám phá phòng trống',
+          icon: Icons.travel_explore_outlined,
           screenIndex: 9,
         ),
         _SidebarMenuItem(
-          title: 'Bảo Trì & Sự Cố (Kanban)',
-          icon: Icons.build_circle_rounded,
-          iconColor: Color(0xFFFBBF24),
+          title: 'Sự cố Kanban',
+          icon: Icons.handyman_outlined,
           screenIndex: 2,
         ),
         _SidebarMenuItem(
-          title: 'Tài Chính & Điện Nước',
-          icon: Icons.receipt_long_rounded,
-          iconColor: Color(0xFFA78BFA),
+          title: 'Tài chính & VietQR',
+          icon: Icons.receipt_long_outlined,
           screenIndex: 4,
         ),
         _SidebarMenuItem(
-          title: 'Hợp Đồng & Cư Dân',
-          icon: Icons.badge_rounded,
-          iconColor: Color(0xFFF472B6),
+          title: 'Hợp đồng & Cư dân',
+          icon: Icons.badge_outlined,
           screenIndex: 5,
         ),
         _SidebarMenuItem(
-          title: 'Bảng Tin & Thông Báo',
-          icon: Icons.campaign_rounded,
-          iconColor: Color(0xFFFB923C),
+          title: 'Thông báo & Sự kiện',
+          icon: Icons.campaign_outlined,
           screenIndex: 6,
         ),
         _SidebarMenuItem(
-          title: 'Cấu Hình Hệ Thống',
-          icon: Icons.tune_rounded,
-          iconColor: Color(0xFF94A3B8),
+          title: 'Cấu hình hệ thống',
+          icon: Icons.tune_outlined,
           screenIndex: 7,
         ),
         _SidebarMenuItem(
-          title: 'Trợ Lý AI Quản Trị',
-          icon: Icons.smart_toy_rounded,
-          iconColor: Color(0xFFA78BFA),
+          title: 'Trợ lý SmartStay',
+          icon: Icons.chat_bubble_outline_rounded,
           screenIndex: 8,
         ),
       ];
-    } else {
-      // Cổng Cư Dân (P.305) giống hệt Sidebar bên trái của bản Web (_Layout.cshtml)
+    } else if (!hasRoom) {
+      // Tài khoản chưa có phòng: CHỈ hiển thị 5 mục được phép (Khám phá & Thuê phòng làm mặc định)
       return const [
         _SidebarMenuItem(
-          title: 'Tổng Quan Phòng Tôi',
-          icon: Icons.home_rounded,
-          iconColor: Color(0xFF94A3B8),
-          screenIndex: 0,
-        ),
-        _SidebarMenuItem(
-          title: 'Khám Phá & Thuê Phòng',
-          icon: Icons.travel_explore_rounded,
-          iconColor: Color(0xFF818CF8),
+          title: 'Khám phá & Thuê phòng',
+          icon: Icons.travel_explore_outlined,
           screenIndex: 7,
         ),
         _SidebarMenuItem(
-          title: 'Bạn Bè & Nhắn Tin',
-          icon: Icons.forum_rounded,
-          iconColor: Color(0xFF38BDF8),
+          title: 'Tổng quan',
+          icon: Icons.home_outlined,
+          screenIndex: 0,
+        ),
+        _SidebarMenuItem(
+          title: 'Trợ lý SmartStay',
+          icon: Icons.chat_bubble_outline_rounded,
+          screenIndex: 3,
+        ),
+        _SidebarMenuItem(
+          title: 'Thông báo & Nội quy',
+          icon: Icons.campaign_outlined,
+          screenIndex: 5,
+        ),
+        _SidebarMenuItem(
+          title: 'Hồ sơ & Hợp đồng',
+          icon: Icons.person_outline_rounded,
+          screenIndex: 6,
+        ),
+      ];
+    } else {
+      // Cư dân chính thức đã được gán phòng (đủ 10 mục)
+      return const [
+        _SidebarMenuItem(
+          title: 'Tổng quan',
+          icon: Icons.home_outlined,
+          screenIndex: 0,
+        ),
+        _SidebarMenuItem(
+          title: 'Khám phá & Thuê phòng',
+          icon: Icons.travel_explore_outlined,
+          screenIndex: 7,
+        ),
+        _SidebarMenuItem(
+          title: 'Bạn bè & Nhắn tin',
+          icon: Icons.forum_outlined,
           screenIndex: 8,
         ),
         _SidebarMenuItem(
-          title: 'Hóa Đơn & Mã VietQR',
-          icon: Icons.receipt_long_rounded,
-          iconColor: Color(0xFF94A3B8),
+          title: 'Hóa đơn & VietQR',
+          icon: Icons.receipt_long_outlined,
           screenIndex: 1,
         ),
         _SidebarMenuItem(
-          title: 'Chia Tiền Phòng Ở Ghép',
-          icon: Icons.pie_chart_rounded,
-          iconColor: Color(0xFFFBBF24),
+          title: 'Chia tiền phòng',
+          icon: Icons.pie_chart_outline_rounded,
           screenIndex: 2,
           residentServiceTab: 0,
         ),
         _SidebarMenuItem(
-          title: 'AI Quét Công Tơ Điện Nước',
-          icon: Icons.camera_alt_rounded,
-          iconColor: Color(0xFFF87171),
+          title: 'Ghi chỉ số điện nước',
+          icon: Icons.speed_outlined,
           screenIndex: 2,
           residentServiceTab: 1,
         ),
         _SidebarMenuItem(
-          title: 'Trợ Lý Ảo AI Tự Hành',
-          icon: Icons.smart_toy_rounded,
-          iconColor: Color(0xFFA78BFA),
+          title: 'Trợ lý SmartStay',
+          icon: Icons.chat_bubble_outline_rounded,
           screenIndex: 3,
         ),
         _SidebarMenuItem(
-          title: 'Báo Hỏng Hóc & Sự Cố',
-          icon: Icons.handyman_rounded,
-          iconColor: Color(0xFF94A3B8),
+          title: 'Báo sự cố',
+          icon: Icons.handyman_outlined,
           screenIndex: 4,
         ),
         _SidebarMenuItem(
-          title: 'Thông Báo & Nội Quy',
-          icon: Icons.campaign_rounded,
-          iconColor: Color(0xFF94A3B8),
+          title: 'Thông báo & Nội quy',
+          icon: Icons.campaign_outlined,
           screenIndex: 5,
         ),
         _SidebarMenuItem(
-          title: 'Hồ Sơ & Hợp Đồng',
-          icon: Icons.person_rounded,
-          iconColor: Color(0xFF94A3B8),
+          title: 'Hồ sơ & Hợp đồng',
+          icon: Icons.person_outline_rounded,
           screenIndex: 6,
         ),
       ];
     }
   }
 
-  String _getCurrentPageTitle(bool isAdmin, int safeIndex) {
-    final items = _getSidebarItems(isAdmin);
+  String _getCurrentPageTitle(bool isAdmin, bool hasRoom, int safeIndex) {
+    final items = _getSidebarItems(isAdmin, hasRoom: hasRoom);
     for (final item in items) {
       if (item.screenIndex == safeIndex) {
         if (!isAdmin &&
@@ -263,73 +313,95 @@ class _MainLayoutState extends State<MainLayout> {
             item.residentServiceTab != _residentServiceTab) {
           continue;
         }
-        if (!isAdmin && safeIndex == 2 && _residentServiceTab == 1) {
-          return 'AI Camera Quét Công Tơ Điện Nước Tự Động - SmartStay';
-        }
-        return '${item.title} - SmartStay';
+        return item.title;
       }
     }
-    return 'Hệ Sinh Thái Quản Trị Lưu Trú - SmartStay';
+    return 'Tổng quan';
   }
 
-  Widget _buildDarkSidebar(BuildContext context, AuthProvider auth, int safeIndex, {bool isDrawer = false}) {
-    final items = _getSidebarItems(auth.isAdmin);
+  Widget _buildEditorialSidebar(
+    BuildContext context,
+    AuthProvider auth,
+    int safeIndex, {
+    bool isDrawer = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sidebarBg = isDark ? SmartStayColors.surfaceDark : SmartStayColors.canvas;
+    final borderColor = SmartStayColors.borderOf(context);
+    final inkColor = SmartStayColors.inkOf(context);
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+    final accentColor = SmartStayColors.accentOf(context);
+    final activeBg = isDark ? const Color(0xFF1E1B4B) : SmartStayColors.accentSoft;
+
+    final items = _getSidebarItems(auth.isAdmin, hasRoom: auth.hasAssignedRoom);
     final pendingRegCount = auth.isAdmin
         ? context.watch<RoomDiscoveryProvider>().pendingRegistrationsCount
         : 0;
     final sectionTitle = auth.isAdmin
-        ? 'BAN QUẢN LÝ & KỸ THUẬT'
-        : 'CỔNG CƯ DÂN (${auth.user?.effectiveRoomCode ?? "P.305"})';
+        ? 'Ban quản lý'
+        : (auth.hasAssignedRoom
+              ? 'Cổng cư dân · ${auth.assignedRoomCode}'
+              : 'Cổng cư dân · Chưa có phòng');
+    final fullName = (auth.user?.fullName.trim().isNotEmpty == true)
+        ? auth.user!.fullName.trim()
+        : 'Người dùng SmartStay';
+    final initials = fullName.split(' ').first.toUpperCase();
 
     return Container(
-      width: 265,
-      color: const Color(0xFF0F172A),
+      width: 256,
+      decoration: BoxDecoration(
+        color: sidebarBg,
+        border: Border(right: BorderSide(color: borderColor, width: 1)),
+      ),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Brand Header giống hệt _Layout.cshtml
+            // Flat Brand Header (no gradient, no glow)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-              decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFF1E293B), width: 1),
-                ),
+              height: 60,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: borderColor, width: 1)),
               ),
               child: Row(
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                      color: SmartStayColors.accent,
+                      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
                     ),
-                    child: const Icon(Icons.apartment_rounded, color: Colors.white, size: 22),
+                    child: const Icon(
+                      Icons.apartment_outlined,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'SmartStay',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
+                            color: inkColor,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            height: 1.15,
                           ),
                         ),
                         Text(
-                          'Hệ sinh thái Quản trị Lưu trú',
+                          'Quản lý lưu trú',
                           style: TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 11,
+                            color: mutedColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                            height: 1.2,
                           ),
                         ),
                       ],
@@ -339,78 +411,85 @@ class _MainLayoutState extends State<MainLayout> {
               ),
             ),
 
-            // Section Label
+            // Sentence-case section label (no ALL-CAPS tracking)
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 18, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Text(
                 sectionTitle,
-                style: const TextStyle(
-                  color: Color(0xFF475569),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                ),
+                style: SmartStayTypography.meta(context, tabular: true),
               ),
             ),
 
-            // Menu Items
+            // Menu Items (monochrome outline icons, flat active indicator)
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 itemCount: items.length,
                 itemBuilder: (context, idx) {
                   final item = items[idx];
                   final bool isSelected = item.screenIndex == safeIndex &&
-                      (item.residentServiceTab == null || item.residentServiceTab == _residentServiceTab);
+                      (item.residentServiceTab == null ||
+                          item.residentServiceTab == _residentServiceTab);
 
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: 2),
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
                         onTap: () {
-                          _onTabSelected(item.screenIndex, serviceTab: item.residentServiceTab);
+                          _onTabSelected(
+                            item.screenIndex,
+                            serviceTab: item.residentServiceTab,
+                          );
                           if (isDrawer && Navigator.canPop(context)) {
                             Navigator.pop(context);
                           }
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          constraints: const BoxConstraints(minHeight: 42),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            gradient: isSelected
-                                ? const LinearGradient(
-                                    colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  )
-                                : null,
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ]
-                                : null,
+                            color: isSelected ? activeBg : Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              SmartStaySpacing.radiusSm,
+                            ),
                           ),
                           child: Row(
                             children: [
+                              Container(
+                                width: 3,
+                                height: 18,
+                                margin: const EdgeInsets.only(right: 10),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? accentColor
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
                               Icon(
                                 item.icon,
                                 size: 19,
-                                color: isSelected ? Colors.white : item.iconColor,
+                                color: isSelected ? accentColor : mutedColor,
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   item.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+                                    color: isSelected
+                                        ? accentColor
+                                        : SmartStayColors.secondaryInkOf(context),
                                     fontSize: 13.5,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -419,19 +498,21 @@ class _MainLayoutState extends State<MainLayout> {
                                   pendingRegCount > 0)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
+                                    horizontal: 6,
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: SmartStayColors.danger,
-                                    borderRadius: BorderRadius.circular(99),
+                                    color: SmartStayColors.dangerSoft,
+                                    borderRadius: BorderRadius.circular(
+                                      SmartStaySpacing.radiusXs,
+                                    ),
                                   ),
                                   child: Text(
                                     '$pendingRegCount',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
+                                    style: SmartStayTypography.meta(
+                                      context,
+                                      color: SmartStayColors.danger,
+                                      tabular: true,
                                     ),
                                   ),
                                 ),
@@ -445,26 +526,65 @@ class _MainLayoutState extends State<MainLayout> {
               ),
             ),
 
-            // Footer Sidebar
+            // Account Footer (replaces decorative DB badge)
             Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0xFF1E293B))),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: borderColor, width: 1)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.storage_rounded, color: Color(0xFF10B981), size: 16),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Supabase PostgreSQL: SmartStayDB',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                      overflow: TextOverflow.ellipsis,
+                  UserAvatarWidget(
+                    user: auth.user,
+                    radius: 15,
+                    fontSize: 11,
+                    fallbackText:
+                        initials.length > 2 ? initials.substring(0, 2) : initials,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: inkColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          auth.isAdmin
+                              ? 'Quản trị viên'
+                              : (auth.hasAssignedRoom
+                                    ? 'Phòng ${auth.assignedRoomCode}'
+                                    : 'Chưa có phòng'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SmartStayTypography.meta(
+                            context,
+                            tabular: true,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  InkWell(
-                    onTap: auth.logout,
-                    child: const Icon(Icons.logout_rounded, color: Color(0xFFF87171), size: 18),
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    onPressed: auth.logout,
+                    icon: Icon(
+                      Icons.logout_outlined,
+                      size: 18,
+                      color: mutedColor,
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
                   ),
                 ],
               ),
@@ -475,29 +595,40 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
-  Widget _buildWebTopbar(BuildContext context, AuthProvider auth, int safeIndex, bool isDesktop) {
+  Widget _buildWebTopbar(
+    BuildContext context,
+    AuthProvider auth,
+    int safeIndex,
+    bool isDesktop,
+  ) {
     final themeCtrl = context.watch<ThemeController>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final topbarBg = isDark ? SmartStayColors.surfaceDark : Colors.white;
-    final topbarBorder = isDark ? SmartStayColors.borderDark : const Color(0xFFE2E8F0);
-    final titleColor = isDark ? SmartStayColors.textPrimaryDark : const Color(0xFF1E293B);
-    final fullName = auth.user?.fullName ?? 'Hồ Ngọc Bảo';
-    final initials = fullName.trim().isNotEmpty
-        ? fullName.trim().split(' ').first.toUpperCase()
-        : 'HB';
-    final roleBadge = auth.isAdmin ? 'QuanLy_KyThuat' : 'CuDan';
+    final topbarBg = SmartStayColors.surfaceOf(context);
+    final topbarBorder = SmartStayColors.borderOf(context);
+    final inkColor = SmartStayColors.inkOf(context);
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+
+    final fullName = (auth.user?.fullName.trim().isNotEmpty == true)
+        ? auth.user!.fullName.trim()
+        : 'Người dùng SmartStay';
+    final initials = fullName.split(' ').first.toUpperCase();
+    final roleLabel = auth.isAdmin
+        ? 'Quản trị viên'
+        : (auth.hasAssignedRoom
+              ? 'Cư dân · ${auth.assignedRoomCode}'
+              : 'Chưa có phòng');
     final isCompact = MediaQuery.of(context).size.width < 600;
-    final rawTitle = _getCurrentPageTitle(auth.isAdmin, safeIndex);
-    final displayTitle = isCompact ? rawTitle.replaceAll(' - SmartStay', '') : rawTitle;
+    final displayTitle = _getCurrentPageTitle(
+      auth.isAdmin,
+      auth.hasAssignedRoom,
+      safeIndex,
+    );
 
     return Container(
-      height: 64,
-      padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 20),
+      height: 60,
+      padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 24),
       decoration: BoxDecoration(
         color: topbarBg,
-        border: Border(
-          bottom: BorderSide(color: topbarBorder, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: topbarBorder, width: 1)),
       ),
       child: Row(
         children: [
@@ -508,158 +639,101 @@ class _MainLayoutState extends State<MainLayout> {
               child: IconButton(
                 padding: EdgeInsets.zero,
                 onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                icon: Icon(Icons.menu_rounded, color: titleColor),
-                tooltip: 'Mở danh mục tính năng',
+                icon: Icon(Icons.menu_rounded, color: inkColor, size: 22),
+                tooltip: 'Mở danh mục',
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
           ],
           Expanded(
             child: Text(
               displayTitle,
-              style: TextStyle(
-                fontSize: isCompact ? 14 : 16,
-                fontWeight: FontWeight.w800,
-                color: titleColor,
-              ),
+              style: SmartStayTypography.pageTitle(context, compact: isCompact),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           IconButton(
-            tooltip: themeCtrl.isDark ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối',
-            onPressed: themeCtrl.toggle,
+            tooltip: 'Làm mới dữ liệu',
+            onPressed: _isSyncing ? null : () => _triggerRealtimeSync(silent: false),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             icon: Icon(
-              themeCtrl.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              color: themeCtrl.isDark ? const Color(0xFFFBBF24) : SmartStayColors.primary,
+              Icons.refresh_outlined,
+              color: mutedColor,
               size: 20,
             ),
           ),
-          const SizedBox(width: 4),
-          if (isDesktop) ...[
-            InkWell(
-              onTap: () => _triggerRealtimeSync(silent: false),
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF86EFAC)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.sync_rounded, size: 14, color: Color(0xFF16A34A)),
-                    SizedBox(width: 6),
-                    Text(
-                      'Supabase Realtime: SmartStayDB',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF15803D),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-          ],
-          SizedBox(width: isCompact ? 6 : 10),
-          // User Pill
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 10, vertical: isCompact ? 4 : 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UserAvatarWidget(
-                  user: auth.user,
-                  radius: isCompact ? 12 : 14,
-                  fontSize: 10,
-                  fallbackText:
-                      initials.length > 3 ? initials.substring(0, 3) : initials,
-                ),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: isCompact ? 92 : 160),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        fullName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: isCompact ? 11 : 12,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF0F172A),
-                          height: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          isCompact ? (auth.isAdmin ? 'Admin' : 'Cư dân') : roleBadge,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          IconButton(
+            tooltip: themeCtrl.isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối',
+            onPressed: themeCtrl.toggle,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon: Icon(
+              themeCtrl.isDark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              color: mutedColor,
+              size: 20,
             ),
           ),
-          SizedBox(width: isCompact ? 6 : 10),
-          // Nút Đăng xuất giống bản Web (40x40 IconButton gọn trên mobile 375px)
-          if (isCompact)
-            Tooltip(
-              message: 'Đăng xuất',
-              child: InkWell(
-                onTap: auth.logout,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
+          if (!isCompact) ...[
+            const SizedBox(width: 8),
+            Container(width: 1, height: 22, color: topbarBorder),
+            const SizedBox(width: 12),
+            UserAvatarWidget(
+              user: auth.user,
+              radius: 15,
+              fontSize: 11,
+              fallbackText:
+                  initials.length > 2 ? initials.substring(0, 2) : initials,
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: inkColor,
+                      height: 1.15,
+                    ),
                   ),
-                  child: const Icon(Icons.logout_rounded, size: 18, color: Color(0xFFDC2626)),
-                ),
-              ),
-            )
-          else
-            OutlinedButton.icon(
-              onPressed: auth.logout,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFDC2626),
-                side: const BorderSide(color: Color(0xFFFCA5A5)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              icon: const Icon(Icons.logout_rounded, size: 15),
-              label: const Text(
-                'Đăng xuất',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  Text(
+                    roleLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SmartStayTypography.meta(context, tabular: true),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: auth.logout,
+              style: TextButton.styleFrom(
+                foregroundColor: mutedColor,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              icon: const Icon(Icons.logout_outlined, size: 17),
+              label: const Text('Đăng xuất', style: TextStyle(fontSize: 13)),
+            ),
+          ] else ...[
+            const SizedBox(width: 4),
+            UserAvatarWidget(
+              user: auth.user,
+              radius: 14,
+              fontSize: 10,
+              fallbackText:
+                  initials.length > 2 ? initials.substring(0, 2) : initials,
+            ),
+          ],
         ],
       ),
     );
@@ -744,16 +818,26 @@ class _MainLayoutState extends State<MainLayout> {
         ),
       ];
     } else {
+      final isRoomless = !auth.hasAssignedRoom;
       screens = [
         HomeScreen(onNavigateTab: (idx) => _onTabSelected(idx)),
-        const InvoiceListScreen(),
-        ResidentServicesScreen(initialTab: _residentServiceTab),
+        isRoomless
+            ? const SizedBox.shrink()
+            : InvoiceListScreen(onNavigateTab: (idx) => _onTabSelected(idx)),
+        isRoomless
+            ? const SizedBox.shrink()
+            : ResidentServicesScreen(
+                initialTab: _residentServiceTab,
+                onNavigateTab: (idx) => _onTabSelected(idx),
+              ),
         const AiChatScreen(),
-        const TicketListScreen(),
+        isRoomless
+            ? const SizedBox.shrink()
+            : TicketListScreen(onNavigateTab: (idx) => _onTabSelected(idx)),
         const CommunityScreen(),
-        const ProfileScreen(),
+        ProfileScreen(onNavigateTab: (idx) => _onTabSelected(idx)),
         const RoomDiscoveryScreen(),
-        const ResidentSocialScreen(),
+        isRoomless ? const SizedBox.shrink() : const ResidentSocialScreen(),
       ];
       navItems = const [
         BottomNavigationBarItem(
@@ -804,11 +888,18 @@ class _MainLayoutState extends State<MainLayout> {
       ];
     }
 
-    final safeIndex = _currentIndex < screens.length ? _currentIndex : 0;
+    final isRoomlessResident = !auth.isAdmin && !auth.hasAssignedRoom;
+    final rawSafeIndex = _currentIndex < screens.length ? _currentIndex : 0;
+    final safeIndex = (isRoomlessResident &&
+            !_roomlessAllowedIndices.contains(rawSafeIndex))
+        ? 7
+        : rawSafeIndex;
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
 
-    final List<int> mobileScreenMap = auth.isAdmin ? const [0, 1, 10, 2] : const [0, 7, 1, 2];
+    final List<int> mobileScreenMap = auth.isAdmin
+        ? const [0, 1, 10, 2]
+        : (isRoomlessResident ? const [7, 0, 3, 6] : const [0, 7, 1, 2]);
     final List<BottomNavigationBarItem> mobileNavItems = auth.isAdmin
         ? const [
             BottomNavigationBarItem(
@@ -837,33 +928,61 @@ class _MainLayoutState extends State<MainLayout> {
               label: 'Danh mục',
             ),
           ]
-        : const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Trang chủ',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.travel_explore_outlined),
-              activeIcon: Icon(Icons.travel_explore_rounded),
-              label: 'Thuê phòng',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined),
-              activeIcon: Icon(Icons.receipt_long_rounded),
-              label: 'Hóa đơn',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.apps_outlined),
-              activeIcon: Icon(Icons.apps_rounded),
-              label: 'Tiện ích',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.menu_open_rounded),
-              activeIcon: Icon(Icons.menu_open_rounded),
-              label: 'Danh mục',
-            ),
-          ];
+        : (isRoomlessResident
+            ? const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.travel_explore_outlined),
+                  activeIcon: Icon(Icons.travel_explore_rounded),
+                  label: 'Thuê phòng',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_outlined),
+                  activeIcon: Icon(Icons.home_rounded),
+                  label: 'Tổng quan',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.smart_toy_outlined),
+                  activeIcon: Icon(Icons.smart_toy_rounded),
+                  label: 'Trợ lý AI',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person_outline_rounded),
+                  activeIcon: Icon(Icons.person_rounded),
+                  label: 'Hồ sơ',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.menu_open_rounded),
+                  activeIcon: Icon(Icons.menu_open_rounded),
+                  label: 'Danh mục',
+                ),
+              ]
+            : const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_outlined),
+                  activeIcon: Icon(Icons.home_rounded),
+                  label: 'Trang chủ',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.travel_explore_outlined),
+                  activeIcon: Icon(Icons.travel_explore_rounded),
+                  label: 'Thuê phòng',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  activeIcon: Icon(Icons.receipt_long_rounded),
+                  label: 'Hóa đơn',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.apps_outlined),
+                  activeIcon: Icon(Icons.apps_rounded),
+                  label: 'Tiện ích',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.menu_open_rounded),
+                  activeIcon: Icon(Icons.menu_open_rounded),
+                  label: 'Danh mục',
+                ),
+              ]);
 
     final mappedMobileIdx = mobileScreenMap.indexOf(safeIndex);
     final mobileNavCurrentIdx = mappedMobileIdx != -1 ? mappedMobileIdx : 4;
@@ -874,12 +993,17 @@ class _MainLayoutState extends State<MainLayout> {
       drawer: isDesktop
           ? null
           : Drawer(
-              backgroundColor: const Color(0xFF0F172A),
-              child: _buildDarkSidebar(context, auth, safeIndex, isDrawer: true),
+              backgroundColor: SmartStayColors.canvasOf(context),
+              child: _buildEditorialSidebar(
+                context,
+                auth,
+                safeIndex,
+                isDrawer: true,
+              ),
             ),
       body: Row(
         children: [
-          if (isDesktop) _buildDarkSidebar(context, auth, safeIndex),
+          if (isDesktop) _buildEditorialSidebar(context, auth, safeIndex),
           Expanded(
             child: Column(
               children: [
@@ -915,16 +1039,13 @@ class _MainLayoutState extends State<MainLayout> {
           ? null
           : Container(
               decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? SmartStayColors.surfaceDark
-                    : Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, -3),
+                color: SmartStayColors.surfaceOf(context),
+                border: Border(
+                  top: BorderSide(
+                    color: SmartStayColors.borderOf(context),
+                    width: 1,
                   ),
-                ],
+                ),
               ),
               child: SafeArea(
                 child: BottomNavigationBar(
@@ -937,13 +1058,17 @@ class _MainLayoutState extends State<MainLayout> {
                     }
                   },
                   type: BottomNavigationBarType.fixed,
-                  backgroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? SmartStayColors.surfaceDark
-                      : Colors.white,
-                  selectedItemColor: SmartStayColors.primary,
-                  unselectedItemColor: const Color(0xFF94A3B8),
-                  selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                  unselectedLabelStyle: const TextStyle(fontSize: 11),
+                  backgroundColor: SmartStayColors.surfaceOf(context),
+                  selectedItemColor: SmartStayColors.accentOf(context),
+                  unselectedItemColor: SmartStayColors.mutedInkOf(context),
+                  selectedLabelStyle: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11.5,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 11.5,
+                  ),
                   elevation: 0,
                   items: mobileNavItems,
                 ),

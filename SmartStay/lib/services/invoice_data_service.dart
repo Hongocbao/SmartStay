@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import '../models/invoice_model.dart';
 import '../models/admin_models.dart';
 import '../services/api_service.dart';
-import '../services/mock_data_service.dart';
 import '../services/tiered_utility_service.dart';
 import '../services/system_config.dart';
 
@@ -11,12 +10,14 @@ class InvoiceDataService extends ChangeNotifier {
   static final InvoiceDataService _instance = InvoiceDataService._internal();
   factory InvoiceDataService() => _instance;
 
-  final MockDataService _mock = MockDataService();
   final List<InvoiceModel> _invoices = [];
   String? lastSyncError;
 
-  InvoiceDataService._internal() {
-    _invoices.addAll(_mock.invoices);
+  InvoiceDataService._internal();
+
+  void clear() {
+    _invoices.clear();
+    notifyListeners();
   }
 
   List<InvoiceModel> get allInvoices => List.unmodifiable(_invoices);

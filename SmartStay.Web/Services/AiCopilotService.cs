@@ -29,7 +29,6 @@ public interface IAiCopilotService
 public sealed class AiCopilotService : IAiCopilotService
 {
     private static readonly HttpClient _geminiHttp = new() { Timeout = TimeSpan.FromSeconds(22) };
-    private static readonly ConcurrentDictionary<string, List<AiCopilotHistoryItemDto>> _sessionHistory = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, StagedAiAction> _pendingActions = new(StringComparer.Ordinal);
 
     private readonly SmartStayDbContext _db;
@@ -145,29 +144,63 @@ public sealed class AiCopilotService : IAiCopilotService
         return false;
     }
 
-    private static List<AiCopilotHistoryItemDto> GetRecentHistory(UserScopeContext ctx)
+    private async Task<List<AiCopilotHistoryItemDto>> GetRecentHistoryAsync(UserScopeContext ctx, CancellationToken ct)
     {
-        var list = _sessionHistory.GetOrAdd(HistoryKey(ctx), _ => new List<AiCopilotHistoryItemDto>());
-        lock (list)
+        try
         {
-            return list.TakeLast(12).ToList();
+            var rows = await _db.AiCopilotMessages.AsNoTracking()
+                .Where(m => m.UserId == ctx.UserId && m.Role == ctx.Role)
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.Id)
+                .Take(16)
+                .ToListAsync(ct);
+
+            rows.Reverse();
+            return rows.Select(m => new AiCopilotHistoryItemDto
+            {
+                Role = m.Sender,
+                Content = m.Content,
+                TimestampUtc = m.CreatedAt
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not load AI Copilot history from database for user {UserId}.", ctx.UserId);
+            return new List<AiCopilotHistoryItemDto>();
         }
     }
 
-    private static void AppendHistory(UserScopeContext ctx, string role, string content, List<AiCopilotCardDto>? cards = null)
+    private async Task AppendHistoryAsync(UserScopeContext ctx, string sender, string content, CancellationToken ct)
     {
-        var list = _sessionHistory.GetOrAdd(HistoryKey(ctx), _ => new List<AiCopilotHistoryItemDto>());
-        lock (list)
+        if (string.IsNullOrWhiteSpace(content)) return;
+        try
         {
-            list.Add(new AiCopilotHistoryItemDto
+            _db.AiCopilotMessages.Add(new AiCopilotMessage
             {
-                Role = role,
+                UserId = ctx.UserId,
+                Role = ctx.Role,
+                Sender = sender,
                 Content = content,
-                TimestampUtc = DateTime.UtcNow,
-                Cards = cards is { Count: > 0 } ? cards : null
+                CreatedAt = DateTime.UtcNow
             });
-            if (list.Count > 16)
-                list.RemoveRange(0, list.Count - 16);
+            await _db.SaveChangesAsync(ct);
+
+            // Giữ tối đa 24 tin nhắn gần nhất mỗi cặp (UserId, Role) để DB gọn nhẹ
+            var excess = await _db.AiCopilotMessages
+                .Where(m => m.UserId == ctx.UserId && m.Role == ctx.Role)
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.Id)
+                .Skip(24)
+                .ToListAsync(ct);
+            if (excess.Count > 0)
+            {
+                _db.AiCopilotMessages.RemoveRange(excess);
+                await _db.SaveChangesAsync(ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not persist AI Copilot message for user {UserId}.", ctx.UserId);
         }
     }
 
@@ -227,7 +260,7 @@ public sealed class AiCopilotService : IAiCopilotService
             RoomCode = ctx.Role == "CuDan" ? (ctx.ActiveRoomCode ?? "Chưa gán phòng") : "Toàn khu",
             Greeting = BuildGreeting(ctx),
             QuickChips = GetQuickChipsForRole(ctx.Role),
-            History = GetRecentHistory(ctx)
+            History = await GetRecentHistoryAsync(ctx, ct)
         };
     }
 
@@ -235,7 +268,14 @@ public sealed class AiCopilotService : IAiCopilotService
     {
         var ctx = await _security.ResolveUserContextAsync(principal, ct);
         if (ctx == null) return false;
-        _sessionHistory.TryRemove(HistoryKey(ctx), out _);
+        var rows = await _db.AiCopilotMessages
+            .Where(m => m.UserId == ctx.UserId && m.Role == ctx.Role)
+            .ToListAsync(ct);
+        if (rows.Count > 0)
+        {
+            _db.AiCopilotMessages.RemoveRange(rows);
+            await _db.SaveChangesAsync(ct);
+        }
         return true;
     }
 
@@ -247,9 +287,9 @@ public sealed class AiCopilotService : IAiCopilotService
         var userMsg = (req.TinNhan ?? string.Empty).Trim();
         var q = userMsg.ToLowerInvariant();
         var qNorm = NormalizeVi(userMsg);
-        var history = GetRecentHistory(ctx);
+        var history = await GetRecentHistoryAsync(ctx, ct);
 
-        AppendHistory(ctx, "user", userMsg);
+        await AppendHistoryAsync(ctx, "user", userMsg, ct);
 
         AiCopilotChatResponseDto response = ctx.Role switch
         {
@@ -263,7 +303,7 @@ public sealed class AiCopilotService : IAiCopilotService
         response.QuickChips = GetQuickChipsForRole(ctx.Role);
         response.ThoiGian = DateTime.UtcNow;
 
-        AppendHistory(ctx, "assistant", response.TraLoi, response.Cards);
+        await AppendHistoryAsync(ctx, "assistant", response.TraLoi, ct);
         return response;
     }
 
@@ -840,7 +880,7 @@ public sealed class AiCopilotService : IAiCopilotService
                 await _db.SaveChangesAsync(ct);
 
                 var msg = $"📢 Đã phát thông báo **\"{title}\"** tới phạm vi **{scope}** và lưu xuống Supabase!";
-                AppendHistory(ctx, "assistant", msg);
+                await AppendHistoryAsync(ctx, "assistant", msg, ct);
                 return new AiCopilotActionConfirmResponseDto
                 {
                     Success = true,
@@ -877,7 +917,7 @@ public sealed class AiCopilotService : IAiCopilotService
                     return new AiCopilotActionConfirmResponseDto { Success = false, Message = update.Message };
 
                 var msg = $"✅ Đã gán kỹ thuật viên **{staged.Params.GetValueOrDefault("technicianName")}** cho phiếu **{staged.Params.GetValueOrDefault("ticketCode")}** và chuyển sang **Đang xử lý**.";
-                AppendHistory(ctx, "assistant", msg);
+                await AppendHistoryAsync(ctx, "assistant", msg, ct);
                 return new AiCopilotActionConfirmResponseDto
                 {
                     Success = true,
@@ -913,7 +953,7 @@ public sealed class AiCopilotService : IAiCopilotService
                     return new AiCopilotActionConfirmResponseDto { Success = false, Message = update.Message };
 
                 var msg = $"🔧 Đã cập nhật phiếu **{staged.Params.GetValueOrDefault("ticketCode")}** sang trạng thái **{IncidentStatus.ToLegacyStatus(status)}** và ghi nhận lịch sử bảo trì.";
-                AppendHistory(ctx, "assistant", msg);
+                await AppendHistoryAsync(ctx, "assistant", msg, ct);
                 return new AiCopilotActionConfirmResponseDto
                 {
                     Success = true,
@@ -940,7 +980,7 @@ public sealed class AiCopilotService : IAiCopilotService
                     return new AiCopilotActionConfirmResponseDto { Success = false, Message = created.Message };
 
                 var msg = $"🎫 Đã tạo thành công phiếu sự cố **{created.Data.TicketCode}** cho phòng **{created.Data.RoomCode}** (Mức độ: **{created.Data.Severity}**) và đồng bộ lên Bảng Kanban Kỹ thuật!";
-                AppendHistory(ctx, "assistant", msg);
+                await AppendHistoryAsync(ctx, "assistant", msg, ct);
                 return new AiCopilotActionConfirmResponseDto
                 {
                     Success = true,

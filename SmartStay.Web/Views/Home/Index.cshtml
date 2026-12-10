@@ -1,59 +1,55 @@
 @{
-    ViewData["Title"] = "Dashboard Tổng quan Hệ thống";
+    ViewData["Title"] = "Tổng quan vận hành";
 }
 
-<!-- Top KPI Cards -->
-<div class="row g-4 mb-4">
+<!-- Top KPI Cards (Sentence case, flat 1px border, tabular-nums, no DB badges or rainbow icon boxes) -->
+<div class="row g-3 mb-4">
     <div class="col-xl-3 col-6">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <span class="text-muted fw-semibold fs-7">TỶ LỆ LẤP ĐẦY PHÒNG</span>
-                <span class="badge bg-primary-subtle text-primary p-2 rounded-3"><i class="bi bi-pie-chart-fill fs-5"></i></span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted fw-medium fs-7">Tỷ lệ lấp đầy</span>
+                <span class="badge-status bg-light text-muted ss-tabular" id="kpiOccupancyBadge">-- trống</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
-                <h3 class="fw-bold mb-0 text-slate-900" id="kpiOccupancyRate">--%</h3>
-                <span class="badge bg-primary-subtle text-primary fs-8" id="kpiOccupancyBadge">Supabase DB</span>
+                <h3 class="fw-semibold mb-0 text-slate-900 ss-tabular" id="kpiOccupancyRate">--%</h3>
             </div>
-            <p class="text-muted fs-8 mt-2 mb-0" id="kpiOccupancySub">Đang tải số liệu phòng thực tế...</p>
+            <p class="text-muted fs-8 mt-2 mb-0 ss-tabular" id="kpiOccupancySub">Đang tải số liệu phòng...</p>
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <span class="text-muted fw-semibold fs-7" id="kpiRevenueTitle">DOANH THU KỲ HIỆN TẠI</span>
-                <span class="badge bg-success-subtle text-success p-2 rounded-3"><i class="bi bi-wallet2 fs-5"></i></span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted fw-medium fs-7" id="kpiRevenueTitle">Doanh thu kỳ hiện tại</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
-                <h3 class="fw-bold mb-0 text-slate-900" id="kpiRevenueTotal">-- đ</h3>
+                <h3 class="fw-semibold mb-0 text-slate-900 ss-tabular" id="kpiRevenueTotal">-- đ</h3>
             </div>
-            <p class="text-muted fs-8 mt-2 mb-0" id="kpiRevenueSub">Đang tải tổng thu thực tế...</p>
+            <p class="text-muted fs-8 mt-2 mb-0 ss-tabular" id="kpiRevenueSub">Đang tải tổng thu...</p>
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <span class="text-muted fw-semibold fs-7">CÔNG NỢ CHƯA THU</span>
-                <span class="badge bg-danger-subtle text-danger p-2 rounded-3"><i class="bi bi-clock-history fs-5"></i></span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted fw-medium fs-7">Công nợ chưa thu</span>
+                <span class="badge-status bg-warning-subtle text-warning ss-tabular" id="kpiDebtBadge">-- hóa đơn</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
-                <h3 class="fw-bold mb-0 text-danger" id="kpiDebtTotal">-- đ</h3>
-                <span class="badge bg-warning-subtle text-warning fs-8" id="kpiDebtBadge">-- hóa đơn</span>
+                <h3 class="fw-semibold mb-0 text-danger ss-tabular" id="kpiDebtTotal">-- đ</h3>
             </div>
-            <p class="text-muted fs-8 mt-2 mb-0" id="kpiDebtDueSub">Đang tải hạn thanh toán...</p>
+            <p class="text-muted fs-8 mt-2 mb-0 ss-tabular" id="kpiDebtDueSub">Đang tải hạn thanh toán...</p>
         </div>
     </div>
 
     <div class="col-xl-3 col-6">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <span class="text-muted fw-semibold fs-7">SỰ CỐ KANBAN</span>
-                <span class="badge bg-warning-subtle text-warning p-2 rounded-3"><i class="bi bi-tools fs-5"></i></span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted fw-medium fs-7">Sự cố đang mở</span>
+                <span class="badge-status bg-danger-subtle text-danger ss-tabular" id="kpiTicketBadge">-- khẩn cấp</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
-                <h3 class="fw-bold mb-0 text-slate-900" id="kpiTicketCount">-- phiếu</h3>
-                <span class="badge bg-danger-subtle text-danger fs-8" id="kpiTicketBadge">-- Khẩn cấp</span>
+                <h3 class="fw-semibold mb-0 text-slate-900 ss-tabular" id="kpiTicketCount">-- phiếu</h3>
             </div>
             <p class="text-muted fs-8 mt-2 mb-0" id="kpiTicketSub">Đang tải trạng thái sự cố...</p>
         </div>
@@ -61,17 +57,17 @@
 </div>
 
 <!-- Charts Section -->
-<div class="row g-4 mb-4">
+<div class="row g-3 mb-4">
     <!-- Doanh thu 6 tháng gần nhất -->
     <div class="col-lg-8">
-        <div class="card-custom h-100">
+        <div class="card-custom h-100 mb-0">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
                 <div>
-                    <h6 class="fw-bold mb-1">Thống kê Doanh thu & Công nợ (6 tháng gần nhất)</h6>
-                    <p class="text-muted fs-8 mb-0">Dữ liệu đồng bộ trực tiếp từ PostgreSQL (HoaDon &amp; ThanhToan)</p>
+                    <h6 class="fw-semibold mb-1">Doanh thu &amp; Công nợ 6 tháng gần nhất</h6>
+                    <p class="text-muted fs-8 mb-0">Tổng hợp từ hóa đơn và giao dịch đã đối soát</p>
                 </div>
                 <div class="dropdown">
-                    <button id="buildingDropdownBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle rounded-3" type="button" data-bs-toggle="dropdown">
+                    <button id="buildingDropdownBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
                         Tất cả tòa nhà
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
@@ -89,32 +85,32 @@
 
     <!-- Tỷ lệ trạng thái phòng -->
     <div class="col-lg-4">
-        <div class="card-custom h-100">
-            <h6 class="fw-bold mb-1">Tỷ lệ Trạng thái Phòng</h6>
-            <p class="text-muted fs-8 mb-4" id="roomChartTotalText">Đang tải tổng số phòng...</p>
+        <div class="card-custom h-100 mb-0">
+            <h6 class="fw-semibold mb-1">Phân bổ trạng thái phòng</h6>
+            <p class="text-muted fs-8 mb-4 ss-tabular" id="roomChartTotalText">Đang tải tổng số phòng...</p>
             <div style="height: 230px; position: relative;">
                 <canvas id="roomStatusChart"></canvas>
             </div>
-            <div class="d-flex justify-content-around mt-4 pt-2 border-top">
+            <div class="d-flex justify-content-around mt-4 pt-3 border-top">
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #4F46E5;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #4338CA;"></span>
                     <span class="fs-8 text-muted">Đang ở</span>
-                    <p class="fw-bold mb-0 fs-7" id="statDangO">0</p>
+                    <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statDangO">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #10B981;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #047857;"></span>
                     <span class="fs-8 text-muted">Trống</span>
-                    <p class="fw-bold mb-0 fs-7" id="statTrong">0</p>
+                    <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statTrong">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #F59E0B;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #B45309;"></span>
                     <span class="fs-8 text-muted">Bảo trì</span>
-                    <p class="fw-bold mb-0 fs-7" id="statBaoTri">0</p>
+                    <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statBaoTri">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #8B5CF6;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #64748B;"></span>
                     <span class="fs-8 text-muted">Đã đặt</span>
-                    <p class="fw-bold mb-0 fs-7" id="statDaDat">0</p>
+                    <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statDaDat">0</p>
                 </div>
             </div>
         </div>
@@ -124,27 +120,27 @@
 <!-- Việc cần xử lý ngay -->
 <div class="card-custom">
     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <h6 class="fw-bold mb-0"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Nhiệm vụ cần Ban Quản lý xử lý ngay</h6>
-        <span class="badge bg-danger-subtle text-danger px-3 py-1 rounded-pill" id="urgentTasksCountBadge">Đang tải...</span>
+        <h6 class="fw-semibold mb-0">Nhiệm vụ cần xử lý ngay</h6>
+        <span class="badge-status bg-danger-subtle text-danger ss-tabular" id="urgentTasksCountBadge">Đang tải...</span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light fs-8">
                 <tr>
-                    <th>PHÂN LOẠI</th>
-                    <th>NỘI DUNG / MÃ PHIẾU</th>
-                    <th>PHÒNG</th>
-                    <th>CƯ DÂN / NGƯỜI LIÊN HỆ</th>
-                    <th>HẠN XỬ LÝ</th>
-                    <th>TRẠNG THÁI</th>
-                    <th class="text-end">THAO TÁC</th>
+                    <th>Phân loại</th>
+                    <th>Nội dung / Mã phiếu</th>
+                    <th>Phòng</th>
+                    <th>Cư dân / Liên hệ</th>
+                    <th>Hạn xử lý</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
                 </tr>
             </thead>
-            <tbody class="fs-7" id="urgentTasksBody">
+            <tbody class="fs-7 ss-tabular" id="urgentTasksBody">
                 <tr>
                     <td colspan="7" class="text-center text-muted py-4">
                         <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                        Đang truy vấn dữ liệu thời gian thực từ Supabase SmartStayDB...
+                        Đang tải danh sách công việc...
                     </td>
                 </tr>
             </tbody>
@@ -190,14 +186,14 @@
                 {
                     label: 'Đã thu (triệu đồng)',
                     data: [0, 0, 0, 0, 0, 0],
-                    backgroundColor: '#4F46E5',
-                    borderRadius: 8
+                    backgroundColor: '#4338CA',
+                    borderRadius: 6
                 },
                 {
                     label: 'Công nợ (triệu đồng)',
                     data: [0, 0, 0, 0, 0, 0],
-                    backgroundColor: '#F87171',
-                    borderRadius: 8
+                    backgroundColor: '#BE123C',
+                    borderRadius: 6
                 }
             ]
         },
@@ -205,11 +201,11 @@
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { position: 'top', labels: { font: { family: 'Plus Jakarta Sans', size: 12 } } }
+                legend: { position: 'top', labels: { font: { family: 'Be Vietnam Pro', size: 12 } } }
             },
             scales: {
-                y: { grid: { color: 'rgba(148, 163, 184, 0.18)' }, ticks: { font: { family: 'Plus Jakarta Sans' } } },
-                x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans' } } }
+                y: { grid: { color: 'rgba(148, 163, 184, 0.16)' }, ticks: { font: { family: 'Be Vietnam Pro' } } },
+                x: { grid: { display: false }, ticks: { font: { family: 'Be Vietnam Pro' } } }
             }
         }
     });
@@ -222,7 +218,7 @@
             labels: ['Đang ở', 'Trống', 'Bảo trì', 'Đã đặt'],
             datasets: [{
                 data: [0, 0, 0, 0],
-                backgroundColor: ['#4F46E5', '#10B981', '#F59E0B', '#8B5CF6'],
+                backgroundColor: ['#4338CA', '#047857', '#B45309', '#64748B'],
                 borderWidth: 0,
                 cutout: '76%'
             }]
@@ -250,7 +246,7 @@
 
         // KPI 2: Revenue
         const periodLabel = data.latestBillingMonthLabel || 'kỳ gần nhất';
-        document.getElementById('kpiRevenueTitle').innerText = `DOANH THU ${periodLabel.toUpperCase()}`;
+        document.getElementById('kpiRevenueTitle').innerText = `Doanh thu ${periodLabel}`;
         const collected = Number(data.monthlyRevenue || 0);
         const billed = Number(data.totalBilledThisMonth || 0);
         const pct = billed > 0 ? Math.round((collected * 100) / billed) : 0;
@@ -304,14 +300,14 @@
 
         tbody.innerHTML = tasks.map(t => `
             <tr>
-                <td><span class="badge ${escapeHtml(t.badgeClass || 'bg-primary text-white')}">${escapeHtml(t.category)}</span></td>
-                <td class="fw-bold">${escapeHtml(t.title)}</td>
-                <td><span class="badge bg-primary-subtle text-primary">${escapeHtml(t.roomCode)}</span></td>
+                <td><span class="badge-status ${escapeHtml(t.badgeClass || 'bg-light text-dark')}">${escapeHtml(t.category)}</span></td>
+                <td class="fw-semibold">${escapeHtml(t.title)}</td>
+                <td><span class="badge-status bg-light text-slate-900 ss-tabular">${escapeHtml(t.roomCode)}</span></td>
                 <td>${escapeHtml(t.contactInfo)}</td>
-                <td>${escapeHtml(t.deadlineText)}</td>
-                <td><span class="badge bg-warning-subtle text-warning">${escapeHtml(t.status)}</span></td>
+                <td class="ss-tabular">${escapeHtml(t.deadlineText)}</td>
+                <td><span class="badge-status bg-warning-subtle text-warning">${escapeHtml(t.status)}</span></td>
                 <td class="text-end">
-                    <a href="${escapeHtml(t.actionUrl || '/')}" class="btn btn-sm btn-primary rounded-3">${escapeHtml(t.actionLabel || 'Xem')}</a>
+                    <a href="${escapeHtml(t.actionUrl || '/')}" class="btn btn-sm btn-outline-secondary">${escapeHtml(t.actionLabel || 'Xem')}</a>
                 </td>
             </tr>
         `).join('');

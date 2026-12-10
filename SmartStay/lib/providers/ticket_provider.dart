@@ -1,12 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
-import '../services/mock_data_service.dart';
 import '../services/supabase_direct_service.dart';
 import '../services/api_service.dart';
 
 class TicketProvider extends ChangeNotifier {
-  final MockDataService _mock = MockDataService();
   final SupabaseDirectService _supabase = SupabaseDirectService();
 
   List<TicketModel> _tickets = [];
@@ -43,13 +41,23 @@ class TicketProvider extends ChangeNotifier {
   }
 
   TicketProvider() {
-    loadTickets();
     syncTicketsFromCloud();
   }
 
-  void loadTickets() {
-    _tickets = List.from(_mock.tickets);
+  void clear() {
+    _tickets = [];
+    _commentsByTicket.clear();
     notifyListeners();
+  }
+
+  void loadTickets() {
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      syncTicketsFromCloud();
+    } else {
+      _tickets = [];
+      notifyListeners();
+    }
   }
 
   /// Đồng bộ danh sách phiếu sự cố từ Supabase (Phương án A) / Web Admin (smartstay-admin)
@@ -256,9 +264,9 @@ class TicketProvider extends ChangeNotifier {
       return false;
     }
 
-    final effectiveRoom = (roomCode != null && roomCode.isNotEmpty)
-        ? roomCode
-        : 'P.305';
+    final effectiveRoom = (roomCode != null && roomCode.trim().isNotEmpty)
+        ? roomCode.trim()
+        : '';
     final effectiveAuthor = (authorName != null && authorName.isNotEmpty)
         ? authorName
         : 'Cư dân';
@@ -451,6 +459,14 @@ class TicketProvider extends ChangeNotifier {
           ..add(log),
       );
       notifyListeners();
+
+      if (ApiService().authToken != null && ApiService().authToken!.isNotEmpty) {
+        await ApiService().rateIncident(
+          incidentId: ticketId,
+          rating: rating,
+          comment: comment,
+        );
+      }
     }
   }
 

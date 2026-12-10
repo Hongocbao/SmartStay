@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../widgets/smartstay_ui.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import 'invoice_detail_screen.dart';
 
 class InvoiceListScreen extends StatelessWidget {
-  const InvoiceListScreen({super.key});
+  final Function(int)? onNavigateTab;
+
+  const InvoiceListScreen({super.key, this.onNavigateTab});
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final invoiceProv = context.watch<InvoiceProvider>();
-    final invoices = invoiceProv.invoices;
+    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final invoices = hasRoom ? invoiceProv.invoices : const [];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor =
         isDark ? SmartStayColors.surfaceDark : SmartStayColors.surfaceLight;
@@ -32,24 +37,50 @@ class InvoiceListScreen extends StatelessWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          invoiceProv.loadInvoices();
-          showSmartStayToast(
-            context,
-            'Đã cập nhật danh sách hóa đơn!',
-            isSuccess: true,
-          );
+          await auth.refreshProfileFromServer();
+          await invoiceProv.syncForUser(auth.user);
+          if (context.mounted) {
+            showSmartStayToast(
+              context,
+              'Đã cập nhật danh sách hóa đơn!',
+              isSuccess: true,
+            );
+          }
         },
-        child: invoices.isEmpty
+        child: !hasRoom
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  SmartStayEmptyState(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'Bạn chưa có phòng lưu trú',
+                    subtitle:
+                        'Hóa đơn tiền phòng, điện nước bậc thang và mã thanh toán VietQR sẽ tự động hiển thị sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt.',
+                    actionLabel: onNavigateTab != null
+                        ? 'Khám Phá & Thuê Phòng'
+                        : 'Kiểm tra lại trạng thái',
+                    onAction: () {
+                      if (onNavigateTab != null) {
+                        onNavigateTab!.call(7);
+                      } else {
+                        auth.refreshProfileFromServer();
+                      }
+                    },
+                  ),
+                ],
+              )
+            : invoices.isEmpty
             ? ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   SmartStayEmptyState(
                     icon: Icons.receipt_long_rounded,
                     title: 'Chưa có hóa đơn nào',
-                    subtitle:
-                        'Các hóa đơn tiền phòng và điện nước hàng tháng sẽ hiển thị tại đây.',
+                    subtitle: auth.assignedRoomCode != null
+                        ? 'Phòng ${auth.assignedRoomCode} hiện chưa có hóa đơn nào được phát hành.'
+                        : 'Các hóa đơn tiền phòng và điện nước hàng tháng sẽ hiển thị tại đây.',
                     actionLabel: 'Tải lại',
-                    onAction: invoiceProv.loadInvoices,
+                    onAction: () => invoiceProv.syncForUser(auth.user),
                   ),
                 ],
               )

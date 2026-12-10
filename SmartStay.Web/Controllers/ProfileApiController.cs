@@ -39,21 +39,148 @@ public sealed class ProfileApiController : ControllerBase
         if (row == null) return Unauthorized();
         var resident = await _db.CuDans.AsNoTracking()
             .Where(x => x.MaNguoiDung == scope.UserId)
-            .Select(x => new { x.NgaySinh, x.GioiTinh, x.SoCanCuoc, x.DiaChiThuongTru,
-                x.TenNguoiLienHeKhanCap, x.SoDienThoaiKhanCap })
+            .Select(x => new
+            {
+                x.MaCuDan,
+                x.NgaySinh,
+                x.GioiTinh,
+                x.SoCanCuoc,
+                x.DiaChiThuongTru,
+                x.TenNguoiLienHeKhanCap,
+                x.SoDienThoaiKhanCap
+            })
             .FirstOrDefaultAsync(ct);
 
-        return Ok(new { success = true, data = new {
-            fullName = row.HoTen, email = row.ThuDienTu, phone = row.SoDienThoai,
-            avatarUrl = row.AvatarUrl,
-            idCardNumber = resident?.SoCanCuoc,
-            gender = resident?.GioiTinh,
-            dateOfBirth = resident?.NgaySinh?.ToString("yyyy-MM-dd"),
-            permanentAddress = resident?.DiaChiThuongTru,
-            emergencyContactName = resident?.TenNguoiLienHeKhanCap,
-            emergencyContactPhone = resident?.SoDienThoaiKhanCap,
-            roomCode = scope.ActiveRoomCode
-        }});
+        object? activeContractDto = null;
+        string? activeRoomCode = null;
+        int? activeRoomId = null;
+        string? buildingName = null;
+        int? floorNumber = null;
+        var roommatesList = new List<object>();
+
+        if (resident != null)
+        {
+            var activeLink = await (
+                from cdhd in _db.CuDanHopDongs.AsNoTracking()
+                join hd in _db.HopDongs.AsNoTracking() on cdhd.MaHopDong equals hd.MaHopDong
+                join p in _db.Phongs.AsNoTracking() on hd.MaPhong equals p.MaPhong
+                join tn in _db.ToaNhas.AsNoTracking() on p.MaToaNha equals tn.MaToaNha into tnJoin
+                from tn in tnJoin.DefaultIfEmpty()
+                where cdhd.MaCuDan == resident.MaCuDan
+                      && cdhd.NgayChuyenRa == null
+                      && hd.TrangThai == "Đang hiệu lực"
+                orderby hd.MaHopDong descending
+                select new
+                {
+                    Contract = hd,
+                    Room = p,
+                    BuildingName = tn != null ? tn.TenToaNha : null
+                }
+            ).FirstOrDefaultAsync(ct);
+
+            if (activeLink != null)
+            {
+                activeRoomId = activeLink.Room.MaPhong;
+                activeRoomCode = activeLink.Room.KyHieuPhong;
+                buildingName = activeLink.BuildingName ?? $"Tầng {activeLink.Room.SoTang}";
+                floorNumber = activeLink.Room.SoTang;
+
+                var roomAssets = await _db.TaiSanPhongs.AsNoTracking()
+                    .Where(a => a.MaPhong == activeLink.Room.MaPhong)
+                    .OrderBy(a => a.MaTaiSan)
+                    .Select(a => new
+                    {
+                        assetId = a.MaTaiSan,
+                        assetName = a.TenTaiSan,
+                        quantity = a.SoLuong,
+                        condition = a.TinhTrang,
+                        compensationValue = 0m
+                    })
+                    .ToListAsync(ct);
+
+                activeContractDto = new
+                {
+                    contractId = activeLink.Contract.MaHopDong,
+                    contractCode = activeLink.Contract.SoHopDong,
+                    roomCode = activeLink.Room.KyHieuPhong,
+                    buildingName,
+                    startDate = activeLink.Contract.NgayBatDau.ToString("yyyy-MM-dd"),
+                    endDate = activeLink.Contract.NgayKetThuc.ToString("yyyy-MM-dd"),
+                    monthlyRent = activeLink.Contract.TienThueHangThang,
+                    depositAmount = activeLink.Contract.TienDatCoc,
+                    terms = activeLink.Contract.DieuKhoan ?? string.Empty,
+                    status = activeLink.Contract.TrangThai,
+                    assets = roomAssets
+                };
+
+                var coTenants = await (
+                    from cdhd in _db.CuDanHopDongs.AsNoTracking()
+                    join hd in _db.HopDongs.AsNoTracking() on cdhd.MaHopDong equals hd.MaHopDong
+                    join cd in _db.CuDans.AsNoTracking() on cdhd.MaCuDan equals cd.MaCuDan
+                    join u in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals u.MaNguoiDung
+                    where hd.MaPhong == activeLink.Room.MaPhong
+                          && hd.TrangThai == "Đang hiệu lực"
+                          && cdhd.NgayChuyenRa == null
+                    orderby cdhd.LaDaiDien descending, cd.MaCuDan ascending
+                    select new
+                    {
+                        userId = u.MaNguoiDung,
+                        fullName = u.HoTen,
+                        username = u.TenDangNhap,
+                        phone = u.SoDienThoai ?? string.Empty,
+                        isRepresentative = cdhd.LaDaiDien
+                    }
+                ).ToListAsync(ct);
+
+                for (var i = 0; i < coTenants.Count; i++)
+                {
+                    var m = coTenants[i];
+                    var cleanCode = Regex.Replace(m.username ?? $"TV{i + 1}", @"[^a-zA-Z0-9]", "").ToUpperInvariant();
+                    if (cleanCode.Length > 8) cleanCode = cleanCode[^8..];
+                    if (string.IsNullOrEmpty(cleanCode)) cleanCode = $"TV{i + 1}";
+                    roommatesList.Add(new
+                    {
+                        userId = m.userId,
+                        name = m.fullName,
+                        roleBadge = m.isRepresentative ? "Đại diện phòng" : $"Thành viên {i + 1}",
+                        mssv = m.username ?? string.Empty,
+                        code = cleanCode,
+                        phone = m.phone,
+                        isPaid = false,
+                        stayDays = 30,
+                        customRatio = coTenants.Count > 0 ? Math.Round(1.0 / coTenants.Count, 4) : 1.0
+                    });
+                }
+            }
+        }
+
+        var hasRoom = !string.IsNullOrWhiteSpace(activeRoomCode);
+
+        return Ok(new
+        {
+            success = true,
+            data = new
+            {
+                fullName = row.HoTen,
+                email = row.ThuDienTu,
+                phone = row.SoDienThoai,
+                avatarUrl = row.AvatarUrl,
+                residentId = resident?.MaCuDan ?? 0,
+                idCardNumber = resident?.SoCanCuoc,
+                gender = resident?.GioiTinh,
+                dateOfBirth = resident?.NgaySinh?.ToString("yyyy-MM-dd"),
+                permanentAddress = resident?.DiaChiThuongTru,
+                emergencyContactName = resident?.TenNguoiLienHeKhanCap,
+                emergencyContactPhone = resident?.SoDienThoaiKhanCap,
+                hasRoom,
+                roomId = activeRoomId,
+                roomCode = activeRoomCode,
+                buildingName,
+                floorNumber,
+                activeContract = activeContractDto,
+                roommates = roommatesList
+            }
+        });
     }
 
     [HttpPut]

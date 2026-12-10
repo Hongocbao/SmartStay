@@ -445,7 +445,7 @@ class _AdminContractsScreenState extends State<AdminContractsScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                       Text(
-                        'SĐT: ${c.residentPhone} • CCCD: ${c.nationalId.isEmpty ? "079203001234" : c.nationalId}',
+                        'SĐT: ${c.residentPhone} • CCCD: ${c.nationalId.isEmpty ? "Chưa cập nhật" : c.nationalId}',
                         style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
                       ),
                       Text(

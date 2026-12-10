@@ -5,6 +5,7 @@ import '../providers/ai_chat_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/community_provider.dart';
 import '../providers/ticket_provider.dart';
+import '../theme/smartstay_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/provider_scope.dart';
 import 'ai_message_rich_blocks.dart';
@@ -37,9 +38,10 @@ Future<AiToolExecutionResult?> executeSmartStayAiTools({
   final adminProv = context.read<AdminProvider>();
   final commProv = context.read<CommunityProvider>();
   final q = query.trim().toLowerCase();
-  final roomCode = auth.user?.effectiveRoomCode ?? 'P.305';
+  final hasRoom = auth.hasAssignedRoom;
+  final roomCode = auth.assignedRoomCode ?? 'Chưa có phòng';
   final userName =
-      auth.user?.fullName ?? (isAdminMode ? 'Quản Trị Viên' : 'Hồ Ngọc Bảo');
+      auth.user?.fullName ?? (isAdminMode ? 'Quản Trị Viên' : 'Cư dân');
 
   if (isAdminMode) {
     if ((q.contains('phát thông báo') || q.contains('gửi thông báo')) &&
@@ -173,6 +175,11 @@ Future<AiToolExecutionResult?> executeSmartStayAiTools({
   }
 
   // Chế độ Cư dân (Resident Agentic Concierge)
+  // Tài khoản CHUA_CO_PHONG không được chạy các công cụ gắn phòng/hóa đơn/khóa cửa mẫu
+  if (!hasRoom) {
+    return null;
+  }
+
   if (q.contains('rỉ nước') ||
       q.contains('vòi sen') ||
       q.contains('sửa') ||
@@ -219,15 +226,14 @@ Future<AiToolExecutionResult?> executeSmartStayAiTools({
   }
 
   if (q.contains('vietqr') || q.contains('thanh toán')) {
-    return const AiToolExecutionResult(
+    return AiToolExecutionResult(
       toolBadge: 'Kích hoạt Tool: generate_vietqr_link()',
-      toolColor: Color(0xFFD97706),
+      toolColor: const Color(0xFFD97706),
       details: [
-        'Ngân hàng: MB Bank - 0389999888',
-        'Số tiền: 3.924.000 đ',
-        'Nội dung: SMARTSTAY P305 T10',
+        'Phòng lưu trú: $roomCode',
+        'Mở mục "Hóa Đơn & Mã VietQR" để xem mã QR động khớp chính xác công nợ phòng bạn.',
       ],
-      statusSummary: 'Đã sinh mã động VietQR Napas247 thành công!',
+      statusSummary: 'Đã kiểm tra thông tin thanh toán VietQR của phòng $roomCode.',
     );
   }
 
@@ -236,11 +242,11 @@ Future<AiToolExecutionResult?> executeSmartStayAiTools({
       toolBadge: 'Kích hoạt Tool: remote_iot_lock_control()',
       toolColor: const Color(0xFF8B5CF6),
       details: [
-        'Thiết bị: SmartLock-P305 (MQTT TLS)',
+        'Thiết bị: SmartLock-$roomCode (MQTT TLS)',
         'Lệnh: UNLOCK_TEMPORARY (5s)',
         'Người yêu cầu: $userName',
       ],
-      statusSummary: 'Đã gửi xung mở khóa từ xa thành công!',
+      statusSummary: 'Đã gửi xung mở khóa từ xa cho phòng $roomCode thành công!',
     );
   }
 
@@ -307,33 +313,16 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
     _scrollToBottom();
   }
 
-  List<Color> _roleGradient(String roleMode) {
-    return switch (roleMode) {
-      'admin' => const [Color(0xFF4F46E5), Color(0xFF2563EB)],
-      'manager' => const [Color(0xFF0F766E), Color(0xFF2563EB)],
-      'technician' => const [Color(0xFFD97706), Color(0xFF4F46E5)],
-      _ => const [Color(0xFF4F46E5), Color(0xFF0EA5E9)],
-    };
-  }
-
   Widget _buildLauncherButton(String roleMode, bool isCompactScreen) {
-    final gradColors = _roleGradient(roleMode);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final labelText = _isOpen
-        ? 'Thu gọn AI'
-        : (isCompactScreen
-            ? 'AI 24/7'
-            : switch (roleMode) {
-                'admin' => 'AI Hỗ Trợ Admin',
-                'manager' => 'AI Ban Quản Lý',
-                'technician' => 'AI Kỹ Thuật Viên',
-                _ => 'AI Hỗ Trợ Cư Dân',
-              });
+        ? 'Thu gọn'
+        : (isCompactScreen ? 'Trợ lý' : 'Trợ lý SmartStay');
 
     return Material(
-      color: Colors.transparent,
-      elevation: 8,
-      shadowColor: const Color(0xFF4F46E5).withValues(alpha: 0.4),
-      borderRadius: BorderRadius.circular(999),
+      color: isDark ? SmartStayColors.surfaceDark : SmartStayColors.ink,
+      elevation: 0,
+      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
       child: InkWell(
         onTap: () {
           final auth = context.read<AuthProvider>();
@@ -347,37 +336,38 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
           setState(() => _isOpen = !_isOpen);
           if (_isOpen) _scrollToBottom();
         },
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 44),
           padding: EdgeInsets.symmetric(
-            horizontal: isCompactScreen ? 14 : 18,
+            horizontal: isCompactScreen ? 12 : 14,
             vertical: 10,
           ),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: gradColors),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.25),
+              color: isDark
+                  ? const Color(0xFF334155)
+                  : const Color(0xFF1E293B),
               width: 1,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: SmartStayColors.ink.withValues(alpha: 0.10),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 9,
-                height: 9,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF34D399),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
               Icon(
-                _isOpen ? Icons.close_rounded : Icons.smart_toy_rounded,
+                _isOpen
+                    ? Icons.close_rounded
+                    : Icons.chat_bubble_outline_rounded,
                 color: Colors.white,
-                size: 20,
+                size: 18,
               ),
               const SizedBox(width: 8),
               Text(
@@ -385,7 +375,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -450,28 +440,24 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
             height: popupHeight,
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
+              color: SmartStayColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+              border: Border.all(color: SmartStayColors.borderStrong),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.2),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12),
+                  color: SmartStayColors.ink.withValues(alpha: 0.10),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                // Header
+                // Flat Header (no blue-purple gradient)
                 Container(
                   padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: _roleGradient(effectiveRoleMode),
-                    ),
-                  ),
+                  color: SmartStayColors.ink,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

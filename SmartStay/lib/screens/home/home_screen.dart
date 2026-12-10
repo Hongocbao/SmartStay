@@ -8,7 +8,6 @@ import '../../providers/ticket_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
-import 'breakthrough_modal.dart';
 import '../invoice/invoice_detail_screen.dart';
 import '../ticket/ticket_detail_screen.dart';
 import '../ticket/create_ticket_screen.dart';
@@ -27,1056 +26,1081 @@ class HomeScreen extends StatelessWidget {
     final ticketProv = context.watch<TicketProvider>();
     final commProv = context.watch<CommunityProvider>();
     final adminProv = context.read<AdminProvider>();
-    final themeCtrl = context.watch<ThemeController>();
 
     final user = auth.user;
     final profile = user?.residentProfile;
-    final unpaidInvoice = invoiceProv.currentUnpaidInvoice;
-    final activeTicket = ticketProv.activeTicket;
-    final roomCode = profile?.roomCode ?? user?.roomCode ?? 'P.305';
+    final hasRoom = auth.hasAssignedRoom;
+    final roomCode = auth.assignedRoomCode;
+    final buildingName = (profile?.buildingName.trim().isNotEmpty == true)
+        ? profile!.buildingName.trim()
+        : '';
+    final contract = hasRoom ? auth.contract : null;
+    final unpaidInvoice = hasRoom ? invoiceProv.currentUnpaidInvoice : null;
+    final activeTicket = hasRoom ? ticketProv.activeTicket : null;
+
+    final surfaceColor = SmartStayColors.surfaceOf(context);
+    final borderColor = SmartStayColors.borderOf(context);
+    final inkColor = SmartStayColors.inkOf(context);
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+    final accentColor = SmartStayColors.accentOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary = isDark ? SmartStayColors.textPrimaryDark : SmartStayColors.textPrimaryLight;
-    final textSecondary = isDark ? SmartStayColors.textSecondaryDark : SmartStayColors.textSecondaryLight;
+
+    final roomSubtitle = hasRoom
+        ? (buildingName.isNotEmpty
+              ? 'Phòng $roomCode · $buildingName'
+              : 'Phòng $roomCode')
+        : 'Chưa có phòng lưu trú';
 
     return Scaffold(
+      backgroundColor: SmartStayColors.canvasOf(context),
       body: SafeArea(
         child: RefreshIndicator(
+          color: accentColor,
           onRefresh: () async {
-            invoiceProv.loadInvoices();
-            ticketProv.loadTickets();
+            await auth.refreshProfileFromServer();
+            if (auth.hasAssignedRoom) {
+              await invoiceProv.syncForUser(auth.user);
+              await ticketProv.syncTicketsFromCloud();
+            }
             commProv.loadData();
             final synced = await adminProv.syncWithCloudSupabase();
             if (context.mounted) {
+              final refreshedRoom = auth.assignedRoomCode;
               showSmartStayToast(
                 context,
                 synced
-                    ? 'Đã đồng bộ dữ liệu phòng $roomCode từ Cloud!'
-                    : 'Đã làm mới dữ liệu cục bộ phòng $roomCode.',
+                    ? (refreshedRoom != null
+                          ? 'Đã cập nhật dữ liệu phòng $refreshedRoom.'
+                          : 'Đã cập nhật trạng thái tài khoản.')
+                    : 'Đã làm mới dữ liệu cục bộ.',
                 isSuccess: synced,
               );
             }
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Header: User Greeting & Room badge
-                Row(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1080),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: SmartStayColors.primary,
-                      child: Text(
-                        (user?.fullName.isNotEmpty == true)
-                            ? user!.fullName.trim().split(' ').last[0]
-                            : 'B',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Xin chào, ${user?.fullName ?? "Cư dân"}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.waving_hand, color: Colors.amber, size: 16),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? SmartStayColors.primary.withValues(alpha: 0.22)
-                                  : SmartStayColors.primaryLight,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              '$roomCode - ${profile?.buildingName ?? "Tòa nhà A"}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? const Color(0xFFA5B4FC) : SmartStayColors.primaryDark,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        themeCtrl.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                        size: 22,
-                        color: themeCtrl.isDark ? Colors.amber : textSecondary,
-                      ),
-                      tooltip: themeCtrl.isDark ? 'Giao diện Sáng' : 'Giao diện Tối',
-                      onPressed: themeCtrl.toggle,
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.notifications_none_rounded, size: 26, color: textPrimary),
-                      tooltip: 'Thông báo & Nội quy',
-                      onPressed: () {
-                        onNavigateTab?.call(5); // Mở tab Bảng tin
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // 4 KPI Thẻ Nhanh Cư Dân (tương đương 4 KPI trên /CuDan/Index Web)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final crossAxisCount = constraints.maxWidth >= 660 ? 4 : 2;
-                    return GridView(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        mainAxisExtent: 104,
-                      ),
+                    // Compact editorial greeting (no duplicate topbar / dark toggle / waving icon)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        _buildResidentKpiCard(
-                          title: 'HÓA ĐƠN THÁNG 10',
-                          badge: unpaidInvoice?.status ?? 'Chờ đối soát',
-                          badgeColor: const Color(0xFFD97706),
-                          value: AppFormatters.currency(unpaidInvoice?.remainingAmount ?? 4159000),
-                          subtitle: 'Hạn chót: 05/11/2026',
-                          valueColor: const Color(0xFFDC2626),
-                          onTap: () => onNavigateTab?.call(1),
-                        ),
-                        _buildResidentKpiCard(
-                          title: 'HỢP ĐỒNG THUÊ',
-                          badge: 'Hiệu lực',
-                          badgeColor: const Color(0xFF16A34A),
-                          value: auth.contract?.contractCode ?? 'HĐ-2026-0305',
-                          subtitle: 'Hạn: 31/12/2026 (Cọc: 7tr)',
-                          valueColor: const Color(0xFF0F172A),
-                          onTap: () => onNavigateTab?.call(6),
-                        ),
-                        _buildResidentKpiCard(
-                          title: 'AI QUÉT CÔNG TƠ',
-                          badge: 'Gemini OCR',
-                          badgeColor: const Color(0xFF2563EB),
-                          value: '⚡ Điện • 💧 Nước',
-                          subtitle: 'Chụp ảnh đồng hồ & dự toán',
-                          valueColor: const Color(0xFF16A34A),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const ResidentServicesScreen(initialTab: 1),
-                            ),
-                          ),
-                        ),
-                        _buildResidentKpiCard(
-                          title: 'SỰ CỐ ĐANG XỬ LÝ',
-                          badge: activeTicket != null ? '1 phiếu' : 'Ổn định',
-                          badgeColor: const Color(0xFF0284C7),
-                          value: activeTicket != null ? 'Máy Lạnh $roomCode' : 'Không có sự cố',
-                          subtitle: activeTicket?.technicianName != null
-                              ? 'KTV ${activeTicket!.technicianName} đang sửa'
-                              : 'Bấm để báo hỏng thiết bị',
-                          valueColor: const Color(0xFF0F172A),
-                          onTap: () => onNavigateTab?.call(4),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 18),
-
-                // Card Hóa đơn nổi bật
-                if (unpaidInvoice != null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.35),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                'Hóa đơn tháng ${AppFormatters.monthYear(unpaidInvoice.billingMonth)}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                'Cần thanh toán',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Tổng tiền cần đóng:',
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          AppFormatters.currency(unpaidInvoice.remainingAmount),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(Icons.calendar_today_outlined,
-                                size: 14, color: Colors.white70),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Hạn chót: ${AppFormatters.date(unpaidInvoice.dueDate)}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => InvoiceDetailScreen(
-                                    invoiceId: unpaidInvoice.invoiceId,
-                                  ),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-                            label: const Text(
-                              'Thanh toán VietQR ngay',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: const Color(0xFF1E3A8A),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              elevation: 0,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-
-                // 4 Tiện ích nhanh (Quick Actions)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Tiện ích nhanh',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => BreakthroughFeaturesModal.show(context),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.rocket_launch, size: 13, color: Color(0xFF2563EB)),
-                            SizedBox(width: 4),
-                            Text(
-                              'Đột phá 2026',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildQuickAction(
-                        context,
-                        icon: Icons.build_circle_outlined,
-                        color: const Color(0xFFEA580C),
-                        label: 'Báo sự cố',
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const CreateTicketScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildQuickAction(
-                        context,
-                        icon: Icons.grid_view_rounded,
-                        color: const Color(0xFF2563EB),
-                        label: 'Tiện ích',
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const ResidentServicesScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildQuickAction(
-                        context,
-                        icon: Icons.celebration_outlined,
-                        color: const Color(0xFF16A34A),
-                        label: 'Sự kiện',
-                        onTap: () {
-                          onNavigateTab?.call(5); // Mở tab Bảng tin & Sự kiện
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildQuickAction(
-                        context,
-                        icon: Icons.auto_awesome,
-                        color: const Color(0xFF9333EA),
-                        label: 'AI 24/7',
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AiChatScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // 5 Chức năng Đột phá Cư dân (hiển thị trực tiếp giống menu bên trái của Web)
-                const Text(
-                  'Hệ Sinh Thái Tiện Ích Cư Dân Đột Phá',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _buildBreakthroughShortcutTile(
-                  context,
-                  icon: Icons.pie_chart_rounded,
-                  color: const Color(0xFFF59E0B),
-                  title: 'Chia Tiền Phòng Ở Ghép (Co-Living Split)',
-                  subtitle: 'Tự động chia tiền phòng, điện nước bậc thang & tạo mã VietQR riêng từng thành viên',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 0)),
-                  ),
-                ),
-                _buildBreakthroughShortcutTile(
-                  context,
-                  icon: Icons.camera_enhance_rounded,
-                  color: const Color(0xFFEF4444),
-                  title: 'AI Quét Công Tơ Điện Nước (AI OCR)',
-                  subtitle: 'Chụp ảnh đồng hồ điện nước, AI Gemini Vision tự nhận diện và tính tiền lũy tiến',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 1)),
-                  ),
-                ),
-                _buildBreakthroughShortcutTile(
-                  context,
-                  icon: Icons.travel_explore_rounded,
-                  color: const Color(0xFF0284C7),
-                  title: 'Khám Phá Phòng Trống & Video Tour',
-                  subtitle: 'Xem ảnh thực tế, video tour các phòng đang mở cho thuê & gửi yêu cầu đăng ký',
-                  onTap: () => onNavigateTab?.call(7),
-                ),
-                _buildBreakthroughShortcutTile(
-                  context,
-                  icon: Icons.smart_toy_rounded,
-                  color: const Color(0xFF8B5CF6),
-                  title: 'Trợ Lý Ảo AI Tự Hành 24/7 (AI Concierge)',
-                  subtitle: 'Giải đáp biểu giá điện nước bậc thang, tra cứu công nợ, nội quy & chẩn đoán sự cố',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AiChatScreen()),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Card Theo dõi tiến độ sự cố đang xử lý
-                if (activeTicket != null) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Tiến độ xử lý sự cố',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => onNavigateTab?.call(4),
-                        child: const Text('Xem tất cả'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => TicketDetailScreen(ticket: activeTicket),
-                        ),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.02),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppFormatters.priorityColor(activeTicket.priority)
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  activeTicket.priority,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppFormatters.priorityColor(activeTicket.priority),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                activeTicket.ticketCode,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppFormatters.ticketStatusColor(activeTicket.status)
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  activeTicket.status,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color:
-                                        AppFormatters.ticketStatusColor(activeTicket.status),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            activeTicket.title,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 3-step visual tracker
-                          Row(
-                            children: [
-                              _buildStepIndicator(
-                                step: 1,
-                                title: 'Chờ xử lý',
-                                isPassed: activeTicket.statusStep >= 0,
-                                isActive: activeTicket.statusStep == 0,
-                              ),
-                              _buildStepConnector(isPassed: activeTicket.statusStep >= 1),
-                              _buildStepIndicator(
-                                step: 2,
-                                title: 'Đang sửa',
-                                isPassed: activeTicket.statusStep >= 1,
-                                isActive: activeTicket.statusStep == 1,
-                              ),
-                              _buildStepConnector(isPassed: activeTicket.statusStep >= 2),
-                              _buildStepIndicator(
-                                step: 3,
-                                title: 'Hoàn thành',
-                                isPassed: activeTicket.statusStep >= 2,
-                                isActive: activeTicket.statusStep == 2,
-                              ),
-                            ],
-                          ),
-                          if (activeTicket.technicianName != null) ...[
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                const Icon(Icons.person_outline,
-                                    size: 15, color: Color(0xFF64748B)),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Kỹ thuật: ${activeTicket.technicianName}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF475569),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-
-                // Bảng tin thông báo mới nhất
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Bảng tin tòa nhà',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => onNavigateTab?.call(5),
-                      child: const Text('Xem thêm'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...commProv.announcements.take(2).map((item) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: item.isImportant
-                                ? const Color(0xFFFEF2F2)
-                                : const Color(0xFFF1F5F9),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            item.isImportant
-                                ? Icons.campaign_rounded
-                                : Icons.info_outline_rounded,
-                            color: item.isImportant
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFF475569),
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                item.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: Color(0xFF1E293B),
-                                ),
+                                'Xin chào, ${user?.fullName ?? "Cư dân"}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SmartStayTypography.pageTitle(context),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                item.content,
+                                roomSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SmartStayTypography.label(context),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        _buildStatusPill(
+                          context,
+                          label: hasRoom ? 'Đang lưu trú' : 'Chưa gán phòng',
+                          textColor: hasRoom
+                              ? SmartStayColors.success
+                              : SmartStayColors.warning,
+                          bgColor: hasRoom
+                              ? (isDark
+                                    ? SmartStayColors.success.withValues(alpha: 0.18)
+                                    : SmartStayColors.successSoft)
+                              : (isDark
+                                    ? SmartStayColors.warning.withValues(alpha: 0.18)
+                                    : SmartStayColors.warningSoft),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Primary Focus Card: either Roomless Empty State OR Active Unpaid Invoice
+                    // (Strictly flat surface, 1px hairline border, 3px left accent, max ONE solid Primary CTA)
+                    if (!hasRoom) ...[
+                      _buildAccentFlatCard(
+                        context,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Bạn chưa có phòng lưu trú',
+                                    style: SmartStayTypography.sectionTitle(
+                                      context,
+                                    ),
+                                  ),
+                                ),
+                                _buildStatusPill(
+                                  context,
+                                  label: 'Chờ đăng ký',
+                                  textColor: SmartStayColors.warning,
+                                  bgColor: isDark
+                                      ? SmartStayColors.warning.withValues(alpha: 0.18)
+                                      : SmartStayColors.warningSoft,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 640),
+                              child: Text(
+                                'Xem danh sách phòng trống, video thực tế và gửi yêu cầu thuê phòng. Hợp đồng, hóa đơn VietQR và các tiện ích phòng sẽ mở khóa ngay khi Ban quản lý duyệt.',
+                                style: SmartStayTypography.body(
+                                  context,
+                                  color: SmartStayColors.secondaryInkOf(context),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                ElevatedButton.icon(
+                                  onPressed: () => onNavigateTab?.call(7),
+                                  icon: const Icon(
+                                    Icons.travel_explore_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Khám Phá & Thuê Phòng'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => onNavigateTab?.call(6),
+                                  icon: const Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Cập nhật hồ sơ'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ] else if (unpaidInvoice != null) ...[
+                      _buildAccentFlatCard(
+                        context,
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final isWide = box.maxWidth >= 560;
+                            final infoBlock = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Hóa đơn tháng ${AppFormatters.monthYear(unpaidInvoice.billingMonth)}',
+                                        style: SmartStayTypography.label(context),
+                                      ),
+                                    ),
+                                    _buildStatusPill(
+                                      context,
+                                      label: 'Chờ thanh toán',
+                                      textColor: SmartStayColors.warning,
+                                      bgColor: isDark
+                                          ? SmartStayColors.warning.withValues(alpha: 0.18)
+                                          : SmartStayColors.warningSoft,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  AppFormatters.currency(
+                                    unpaidInvoice.remainingAmount,
+                                  ),
+                                  style: SmartStayTypography.kpi(
+                                    context,
+                                    compact: !isWide,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Hạn thanh toán: ${AppFormatters.date(unpaidInvoice.dueDate)}',
+                                  style: SmartStayTypography.meta(
+                                    context,
+                                    tabular: true,
+                                  ),
+                                ),
+                              ],
+                            );
+
+                            final primaryAction = ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => InvoiceDetailScreen(
+                                      invoiceId: unpaidInvoice.invoiceId,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.qr_code_2_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Thanh toán VietQR'),
+                            );
+
+                            if (isWide) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(child: infoBlock),
+                                  const SizedBox(width: 20),
+                                  primaryAction,
+                                ],
+                              );
+                            }
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                infoBlock,
+                                const SizedBox(height: 16),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: primaryAction,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+
+                    // 4 Flat KPI Tiles (Sentence case 13px labels, tabular-nums, zero emojis)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final crossAxisCount = constraints.maxWidth >= 720 ? 4 : 2;
+                        return GridView(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            mainAxisExtent: 112,
+                          ),
+                          children: [
+                            _buildResidentKpiCard(
+                              context,
+                              title: 'Hóa đơn hiện tại',
+                              statusLabel: !hasRoom
+                                  ? 'Chưa có'
+                                  : (unpaidInvoice != null
+                                        ? 'Chờ đóng'
+                                        : 'Đã xong'),
+                              statusColor: !hasRoom
+                                  ? mutedColor
+                                  : (unpaidInvoice != null
+                                        ? SmartStayColors.warning
+                                        : SmartStayColors.success),
+                              value: !hasRoom
+                                  ? 'Chưa có'
+                                  : (unpaidInvoice != null
+                                        ? AppFormatters.currency(
+                                            unpaidInvoice.remainingAmount,
+                                          )
+                                        : '0 đ'),
+                              subtitle: !hasRoom
+                                  ? 'Mở sau khi nhận phòng'
+                                  : (unpaidInvoice != null
+                                        ? 'Hạn: ${AppFormatters.date(unpaidInvoice.dueDate)}'
+                                        : 'Không có công nợ'),
+                              valueColor: !hasRoom
+                                  ? mutedColor
+                                  : (unpaidInvoice != null
+                                        ? SmartStayColors.danger
+                                        : inkColor),
+                              onTap: () => onNavigateTab?.call(hasRoom ? 1 : 7),
+                            ),
+                            _buildResidentKpiCard(
+                              context,
+                              title: 'Hợp đồng thuê',
+                              statusLabel: contract != null
+                                  ? 'Hiệu lực'
+                                  : 'Chưa có',
+                              statusColor: contract != null
+                                  ? SmartStayColors.success
+                                  : mutedColor,
+                              value: contract?.contractCode ?? 'Chưa có',
+                              subtitle: contract != null
+                                  ? 'Hạn: ${AppFormatters.date(contract.endDate)}'
+                                  : 'Chưa có hợp đồng',
+                              valueColor: contract != null ? inkColor : mutedColor,
+                              onTap: () => onNavigateTab?.call(6),
+                            ),
+                            if (hasRoom)
+                              _buildResidentKpiCard(
+                                context,
+                                title: 'Chỉ số điện nước',
+                                statusLabel: 'Tự kiểm tra',
+                                statusColor: accentColor,
+                                value: 'Ghi công tơ',
+                                subtitle: 'Chụp đồng hồ & dự toán',
+                                valueColor: inkColor,
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ResidentServicesScreen(
+                                      initialTab: 1,
+                                      onNavigateTab: onNavigateTab,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              _buildResidentKpiCard(
+                                context,
+                                title: 'Phòng đang mở thuê',
+                                statusLabel: 'Sẵn sàng',
+                                statusColor: accentColor,
+                                value: 'Xem danh sách',
+                                subtitle: 'Ảnh thực tế & Video tour',
+                                valueColor: accentColor,
+                                onTap: () => onNavigateTab?.call(7),
+                              ),
+                            _buildResidentKpiCard(
+                              context,
+                              title: 'Sự cố phòng',
+                              statusLabel: !hasRoom
+                                  ? 'Chưa mở'
+                                  : (activeTicket != null
+                                        ? 'Đang xử lý'
+                                        : 'Ổn định'),
+                              statusColor: !hasRoom
+                                  ? mutedColor
+                                  : (activeTicket != null
+                                        ? SmartStayColors.warning
+                                        : SmartStayColors.success),
+                              value: !hasRoom
+                                  ? 'Chưa có'
+                                  : (activeTicket != null
+                                        ? activeTicket.title
+                                        : 'Không có'),
+                              subtitle: !hasRoom
+                                  ? 'Mở sau khi có phòng'
+                                  : (activeTicket?.technicianName != null
+                                        ? 'KTV ${activeTicket!.technicianName}'
+                                        : 'Báo hỏng thiết bị'),
+                              valueColor: !hasRoom ? mutedColor : inkColor,
+                              onTap: () => onNavigateTab?.call(hasRoom ? 4 : 7),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Active Ticket Progress (only when resident has an active ticket)
+                    if (activeTicket != null) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Tiến độ xử lý sự cố',
+                              style: SmartStayTypography.sectionTitle(context),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => onNavigateTab?.call(4),
+                            child: const Text('Xem tất cả'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Material(
+                        color: surfaceColor,
+                        borderRadius: BorderRadius.circular(
+                          SmartStaySpacing.radiusMd,
+                        ),
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    TicketDetailScreen(ticket: activeTicket),
+                              ),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(
+                            SmartStaySpacing.radiusMd,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                SmartStaySpacing.radiusMd,
+                              ),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    _buildStatusPill(
+                                      context,
+                                      label: activeTicket.priority,
+                                      textColor: AppFormatters.priorityColor(
+                                        activeTicket.priority,
+                                      ),
+                                      bgColor: AppFormatters.priorityColor(
+                                        activeTicket.priority,
+                                      ).withValues(alpha: 0.12),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        activeTicket.ticketCode,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: SmartStayTypography.meta(
+                                          context,
+                                          tabular: true,
+                                        ),
+                                      ),
+                                    ),
+                                    _buildStatusPill(
+                                      context,
+                                      label: activeTicket.status,
+                                      textColor:
+                                          AppFormatters.ticketStatusColor(
+                                            activeTicket.status,
+                                          ),
+                                      bgColor: AppFormatters.ticketStatusColor(
+                                        activeTicket.status,
+                                      ).withValues(alpha: 0.12),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  activeTicket.title,
+                                  style: SmartStayTypography.cardTitle(context),
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    _buildStepIndicator(
+                                      context,
+                                      step: 1,
+                                      title: 'Chờ xử lý',
+                                      isPassed: activeTicket.statusStep >= 0,
+                                      isActive: activeTicket.statusStep == 0,
+                                    ),
+                                    _buildStepConnector(
+                                      context,
+                                      isPassed: activeTicket.statusStep >= 1,
+                                    ),
+                                    _buildStepIndicator(
+                                      context,
+                                      step: 2,
+                                      title: 'Đang sửa',
+                                      isPassed: activeTicket.statusStep >= 1,
+                                      isActive: activeTicket.statusStep == 1,
+                                    ),
+                                    _buildStepConnector(
+                                      context,
+                                      isPassed: activeTicket.statusStep >= 2,
+                                    ),
+                                    _buildStepIndicator(
+                                      context,
+                                      step: 3,
+                                      title: 'Hoàn thành',
+                                      isPassed: activeTicket.statusStep >= 2,
+                                      isActive: activeTicket.statusStep == 2,
+                                    ),
+                                  ],
+                                ),
+                                if (activeTicket.technicianName != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Kỹ thuật phụ trách: ${activeTicket.technicianName}',
+                                    style: SmartStayTypography.meta(context),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+
+                    // Two-column responsive split on wide screens, stacked on mobile:
+                    // Left: Tiện ích phòng (single flat list card with hairline dividers)
+                    // Right: Bảng tin tòa nhà (single flat list card with hairline dividers)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final utilitiesSection = _buildUtilitiesSection(
+                          context,
+                          hasRoom: hasRoom,
+                          surfaceColor: surfaceColor,
+                          borderColor: borderColor,
+                        );
+                        final announcementsSection = _buildAnnouncementsSection(
+                          context,
+                          commProv: commProv,
+                          surfaceColor: surfaceColor,
+                          borderColor: borderColor,
+                        );
+
+                        if (constraints.maxWidth >= 820) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 6, child: utilitiesSection),
+                              const SizedBox(width: 20),
+                              Expanded(flex: 5, child: announcementsSection),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            utilitiesSection,
+                            const SizedBox(height: 24),
+                            announcementsSection,
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Contact & Emergency Support (single flat card, hairline vertical/horizontal divider — zero nested colored cards)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: BorderRadius.circular(
+                          SmartStaySpacing.radiusMd,
+                        ),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Liên hệ Ban quản lý & Khẩn cấp',
+                            style: SmartStayTypography.cardTitle(context),
+                          ),
+                          const SizedBox(height: 12),
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final item1 = _buildContactItem(
+                                context,
+                                icon: Icons.phone_outlined,
+                                label: 'Ban quản lý tòa nhà',
+                                phone: '1900 8899 (Nhánh 1)',
+                              );
+                              final item2 = _buildContactItem(
+                                context,
+                                icon: Icons.shield_outlined,
+                                label: 'Bảo vệ & Kỹ thuật 24/7',
+                                phone: '0909 999 888',
+                                isUrgent: true,
+                              );
+                              if (box.maxWidth >= 460) {
+                                return IntrinsicHeight(
+                                  child: Row(
+                                    children: [
+                                      Expanded(child: item1),
+                                      VerticalDivider(
+                                        width: 24,
+                                        thickness: 1,
+                                        color: borderColor,
+                                      ),
+                                      Expanded(child: item2),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  item1,
+                                  Divider(height: 20, color: borderColor),
+                                  item2,
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 64),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccentFlatCard(BuildContext context, {required Widget child}) {
+    final surfaceColor = SmartStayColors.surfaceOf(context);
+    final borderColor = SmartStayColors.borderOf(context);
+    final accentColor = SmartStayColors.accentOf(context);
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+        border: Border.all(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3, color: accentColor),
+            Expanded(
+              child: Padding(padding: const EdgeInsets.all(18), child: child),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusPill(
+    BuildContext context, {
+    required String label,
+    required Color textColor,
+    required Color bgColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusXs),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUtilitiesSection(
+    BuildContext context, {
+    required bool hasRoom,
+    required Color surfaceColor,
+    required Color borderColor,
+  }) {
+    final rows = <Widget>[
+      if (hasRoom) ...[
+        _buildUtilityRow(
+          context,
+          icon: Icons.handyman_outlined,
+          title: 'Báo hỏng thiết bị & sự cố',
+          subtitle: 'Gửi phiếu sửa chữa kèm ảnh trực tiếp cho kỹ thuật viên',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CreateTicketScreen()),
+          ),
+        ),
+        _buildUtilityRow(
+          context,
+          icon: Icons.pie_chart_outline_rounded,
+          title: 'Chia tiền phòng ở ghép',
+          subtitle: 'Tính tiền phòng, điện nước theo người và tạo mã VietQR riêng',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ResidentServicesScreen(
+                initialTab: 0,
+                onNavigateTab: onNavigateTab,
+              ),
+            ),
+          ),
+        ),
+        _buildUtilityRow(
+          context,
+          icon: Icons.speed_outlined,
+          title: 'Ghi chỉ số điện nước cá nhân',
+          subtitle: 'Đọc số công tơ từ ảnh chụp và ước tính tiền điện nước bậc thang',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ResidentServicesScreen(
+                initialTab: 1,
+                onNavigateTab: onNavigateTab,
+              ),
+            ),
+          ),
+        ),
+      ] else ...[
+        _buildUtilityRow(
+          context,
+          icon: Icons.travel_explore_outlined,
+          title: 'Xem phòng trống & Video tour',
+          subtitle: 'Khám phá phòng đang mở cho thuê và gửi yêu cầu đặt phòng',
+          onTap: () => onNavigateTab?.call(7),
+        ),
+        _buildUtilityRow(
+          context,
+          icon: Icons.person_outline_rounded,
+          title: 'Hồ sơ & Hợp đồng',
+          subtitle: 'Cập nhật CCCD, địa chỉ và thông tin liên hệ khẩn cấp',
+          onTap: () => onNavigateTab?.call(6),
+        ),
+      ],
+      _buildUtilityRow(
+        context,
+        icon: Icons.chat_bubble_outline_rounded,
+        title: 'Trợ lý SmartStay',
+        subtitle: 'Tra cứu biểu giá điện nước, công nợ, nội quy và hỗ trợ sự cố',
+        onTap: () {
+          if (onNavigateTab != null) {
+            onNavigateTab!.call(3);
+          } else {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AiChatScreen()),
+            );
+          }
+        },
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tiện ích phòng', style: SmartStayTypography.sectionTitle(context)),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+            border: Border.all(color: borderColor),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) Divider(height: 1, thickness: 1, color: borderColor),
+                rows[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUtilityRow(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: mutedColor),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: SmartStayTypography.cardTitle(context)),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: SmartStayTypography.meta(context),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right_rounded, size: 18, color: mutedColor),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnnouncementsSection(
+    BuildContext context, {
+    required CommunityProvider commProv,
+    required Color surfaceColor,
+    required Color borderColor,
+  }) {
+    final items = commProv.announcements.take(3).toList();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Bảng tin tòa nhà',
+                overflow: TextOverflow.ellipsis,
+                style: SmartStayTypography.sectionTitle(context),
+              ),
+            ),
+            TextButton(
+              onPressed: () => onNavigateTab?.call(5),
+              child: const Text('Xem thêm'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+            border: Border.all(color: borderColor),
+          ),
+          child: items.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    'Chưa có thông báo mới từ Ban quản lý.',
+                    style: SmartStayTypography.label(context),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0)
+                        Divider(height: 1, thickness: 1, color: borderColor),
+                      InkWell(
+                        onTap: () => onNavigateTab?.call(5),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      items[i].title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: SmartStayTypography.cardTitle(
+                                        context,
+                                      ),
+                                    ),
+                                  ),
+                                  if (items[i].isImportant) ...[
+                                    const SizedBox(width: 8),
+                                    _buildStatusPill(
+                                      context,
+                                      label: 'Quan trọng',
+                                      textColor: SmartStayColors.danger,
+                                      bgColor: isDark
+                                          ? SmartStayColors.danger.withValues(alpha: 0.18)
+                                          : SmartStayColors.dangerSoft,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                items[i].content,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                style: SmartStayTypography.meta(
+                                  context,
+                                  color: SmartStayColors.secondaryInkOf(context),
                                 ),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                AppFormatters.dateTime(item.createdAt),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF94A3B8),
+                                AppFormatters.dateTime(items[i].createdAt),
+                                style: SmartStayTypography.meta(
+                                  context,
+                                  tabular: true,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                }),
-
-                const SizedBox(height: 12),
-
-                // Hỗ Trợ & Số Khẩn Cấp 24/7 (tương đương khung Hỗ Trợ & Số Khẩn Cấp trên /CuDan/Index Web)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.support_agent_rounded, color: Color(0xFF2563EB), size: 20),
-                          SizedBox(width: 8),
-                          Text(
-                            'Hỗ Trợ & Số Khẩn Cấp 24/7',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.phone_in_talk_rounded, color: Color(0xFF2563EB), size: 18),
-                                  SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Ban Quản Lý Tòa Nhà', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                                        Text('1900 8899 (Nhánh 1)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF2F2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.security_rounded, color: Color(0xFFDC2626), size: 18),
-                                  SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Bảo vệ & Kỹ thuật 24/7', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                                        Text('0909 999 888', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFDC2626))),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _buildResidentKpiCard({
+  Widget _buildContactItem(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required String phone,
+    bool isUrgent = false,
+  }) {
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 18,
+          color: isUrgent ? SmartStayColors.danger : mutedColor,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: SmartStayTypography.meta(context)),
+              const SizedBox(height: 2),
+              Text(
+                phone,
+                style: SmartStayTypography.numeric(
+                  context,
+                  fontSize: 14,
+                  color: isUrgent
+                      ? SmartStayColors.danger
+                      : SmartStayColors.inkOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResidentKpiCard(
+    BuildContext context, {
     required String title,
-    required String badge,
-    required Color badgeColor,
+    required String statusLabel,
+    required Color statusColor,
     required String value,
     required String subtitle,
     required Color valueColor,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    badge,
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: badgeColor),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              value,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: valueColor),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              subtitle,
-              style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final surfaceColor = SmartStayColors.surfaceOf(context);
+    final borderColor = SmartStayColors.borderOf(context);
 
-  Widget _buildBreakthroughShortcutTile(
-    BuildContext context, {
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: color, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
-              ],
-            ),
+    return Material(
+      color: surfaceColor,
+      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+            border: Border.all(color: borderColor),
           ),
-        ),
-      ),
-    );
-  }
-
-  // ignore: unused_element
-  void _showResidentSmartLockModal(BuildContext context, String roomCode) {
-    final admin = context.read<AdminProvider>();
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.lock_rounded, color: Color(0xFF16A34A)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Khóa Thông Minh IoT - $roomCode',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.wifi_rounded, color: Color(0xFF16A34A)),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Trạng thái: Đang Khóa An Toàn (Online)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF16A34A))),
-                          Text('Mã thiết bị: LOCK-A-305 • Pin: 92% • Mật mã PIN: 305888', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
-                        ],
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SmartStayTypography.label(context),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: statusColor,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SmartStayTypography.numeric(
+                  context,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor,
                 ),
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'Bạn có thể mở khóa cửa từ xa qua WiFi IoT hoặc tạo Vé Khách Vãng Lai (QR/PIN tạm thời) cho bạn bè.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SmartStayTypography.meta(context, tabular: true),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ResidentServicesScreen(initialTab: 2)),
-                );
-              },
-              child: const Text('Cấp Vé Khách QR'),
-            ),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.lock_open_rounded, size: 16, color: Colors.white),
-              label: const Text('Mở Khóa Từ Xa Ngay', style: TextStyle(color: Colors.white)),
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await admin.remoteUnlockRoom(roomCode);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Đã gửi lệnh mở khóa cửa từ xa qua WiFi IoT cho phòng $roomCode!'),
-                      backgroundColor: const Color(0xFF16A34A),
-                    ),
-                  );
-                }
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildQuickAction(
-    BuildContext context, {
-    required IconData icon,
-    required Color color,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: color, size: 24),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF1E293B),
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 
-  Widget _buildStepIndicator({
+  Widget _buildStepIndicator(
+    BuildContext context, {
     required int step,
     required String title,
     required bool isPassed,
     required bool isActive,
   }) {
+    final accentColor = SmartStayColors.accentOf(context);
     final color = isActive
-        ? const Color(0xFF2563EB)
-        : (isPassed ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1));
+        ? accentColor
+        : (isPassed ? SmartStayColors.success : SmartStayColors.borderStrong);
 
     return Expanded(
       child: Column(
@@ -1090,7 +1114,7 @@ class HomeScreen extends StatelessWidget {
                     step.toString(),
                     style: const TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                       color: Colors.white,
                     ),
                   ),
@@ -1099,9 +1123,9 @@ class HomeScreen extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-              color: isActive ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+              fontSize: 12,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+              color: isActive ? accentColor : SmartStayColors.mutedInkOf(context),
             ),
           ),
         ],
@@ -1109,11 +1133,13 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStepConnector({required bool isPassed}) {
+  Widget _buildStepConnector(BuildContext context, {required bool isPassed}) {
     return Container(
-      width: 28,
-      height: 2,
-      color: isPassed ? const Color(0xFF16A34A) : const Color(0xFFE2E8F0),
+      width: 24,
+      height: 1.5,
+      color: isPassed
+          ? SmartStayColors.success
+          : SmartStayColors.borderOf(context),
     );
   }
 }

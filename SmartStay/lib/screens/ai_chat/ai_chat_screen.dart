@@ -347,7 +347,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         Flexible(
                           child: Text(
                             roleMode == 'resident'
-                                ? 'Phiên bảo mật Cư dân ${auth.user?.fullName ?? ""} (${auth.user?.effectiveRoomCode ?? "P.305"})'
+                                ? 'Phiên bảo mật Cư dân ${auth.user?.fullName ?? ""} (${auth.user?.effectiveRoomCode ?? "Chưa có phòng"})'
                                 : 'Phiên bảo mật ${aiProv.activeRoleLabel} • ${auth.user?.fullName ?? ""}',
                             style: const TextStyle(fontSize: 11, color: Color(0xFF16A34A)),
                             overflow: TextOverflow.ellipsis,

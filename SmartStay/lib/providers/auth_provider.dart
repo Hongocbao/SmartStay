@@ -5,7 +5,8 @@ import '../models/user_model.dart';
 import '../models/contract_model.dart';
 import '../services/mock_data_service.dart';
 import '../services/api_service.dart';
-import '../services/api_transport.dart';
+import '../services/invoice_data_service.dart';
+import '../services/local_storage_service.dart';
 
 class _FallbackAccount {
   final int userId;
@@ -125,10 +126,27 @@ class AuthProvider extends ChangeNotifier {
 
   UserModel? get user => _user;
   ContractModel? get contract => _contract;
+  List<RoommateInfoModel> get roommates => List.unmodifiable(_roommates);
+  bool get hasAssignedRoom => _user?.hasAssignedRoom == true;
+  String? get assignedRoomCode => _user?.assignedRoomCode;
   String? get token => _token;
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _user != null;
   String? get errorMessage => _errorMessage;
+
+  List<RoommateInfoModel> _roommates = [];
+
+  @visibleForTesting
+  void setSessionForTest({
+    required UserModel? user,
+    ContractModel? contract,
+    List<RoommateInfoModel> roommates = const [],
+  }) {
+    _user = user;
+    _contract = contract;
+    _roommates = List<RoommateInfoModel>.from(roommates);
+    notifyListeners();
+  }
 
   String get currentRole => _user?.role ?? 'Cư dân';
   bool get isAdmin =>
@@ -167,7 +185,9 @@ class AuthProvider extends ChangeNotifier {
       if (event == 'session_expired' && _user != null && _token != null) {
         _user = null;
         _contract = null;
+        _roommates = [];
         _token = null;
+        InvoiceDataService().clear();
         _errorMessage =
             'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
         notifyListeners();
@@ -182,37 +202,27 @@ class AuthProvider extends ChangeNotifier {
   }
 
   final Map<String, UserModel> _savedUserProfiles = {};
-  late final ResidentProfile _defaultResidentTemplate =
-      _mock.currentUser.residentProfile ??
-      ResidentProfile(
-        residentId: 101,
-        roomCode: 'P.305',
-        buildingName: 'Tòa nhà A - Co-Living SmartStay',
-        floorNumber: 3,
-        dateOfBirth: DateTime(2003, 5, 15),
-        gender: 'Nam',
-        idCardNumber: '079203001234',
-        permanentAddress:
-            '123 Đường Điện Biên Phủ, Phường 25, Bình Thạnh, TP.HCM',
-        emergencyContactName: 'Hồ Văn Minh (Phụ huynh)',
-        emergencyContactPhone: '0988776655',
-      );
 
-  ResidentProfile _buildDefaultResidentProfile(
-    String? roomCode, {
+  /// Khởi tạo hồ sơ cư dân SẠCH (TUYỆT ĐỐI KHÔNG chép dữ liệu mẫu phòng P.305 / Hồ Ngọc Bảo / Hồ Văn Minh).
+  ResidentProfile _buildEmptyResidentProfile({
+    int residentId = 0,
+    String? roomCode,
+    String? buildingName,
+    int floorNumber = 0,
     String? idCardNumber,
   }) {
-    final fallback = _defaultResidentTemplate;
-    final effectiveRoom = (roomCode != null && roomCode.trim().isNotEmpty)
-        ? roomCode.trim()
-        : fallback.roomCode;
-    final effectiveIdCard =
-        (idCardNumber != null && idCardNumber.trim().isNotEmpty)
-        ? idCardNumber.trim()
-        : fallback.idCardNumber;
-    return fallback.copyWith(
-      roomCode: effectiveRoom,
-      idCardNumber: effectiveIdCard,
+    final validRoom = UserModel.isValidRoomCode(roomCode) ? roomCode!.trim() : '';
+    return ResidentProfile(
+      residentId: residentId,
+      roomCode: validRoom,
+      buildingName: validRoom.isEmpty ? '' : (buildingName?.trim() ?? ''),
+      floorNumber: validRoom.isEmpty ? 0 : floorNumber,
+      dateOfBirth: null,
+      gender: '',
+      idCardNumber: idCardNumber?.trim() ?? '',
+      permanentAddress: '',
+      emergencyContactName: '',
+      emergencyContactPhone: '',
     );
   }
 
@@ -220,7 +230,7 @@ class AuthProvider extends ChangeNotifier {
     final key = baseUser.username.toLowerCase();
     UserModel? saved = _savedUserProfiles[key];
     if (saved == null) {
-      final raw = readLocalStorage('smartstay_profile_$key');
+      final raw = LocalStorageService.getString('smartstay_profile_$key');
       if (raw != null && raw.isNotEmpty) {
         try {
           final decoded = jsonDecode(raw);
@@ -232,47 +242,99 @@ class AuthProvider extends ChangeNotifier {
       }
     }
     if (saved == null) return baseUser;
+    // Chỉ giữ các thông tin cá nhân hợp lệ (không ghi đè roomCode mới từ server bằng dữ liệu cũ)
+    final mergedRoom = UserModel.isValidRoomCode(baseUser.roomCode)
+        ? baseUser.roomCode
+        : (UserModel.isValidRoomCode(saved.roomCode) ? saved.roomCode : null);
     return baseUser.copyWith(
       fullName: saved.fullName.isNotEmpty ? saved.fullName : baseUser.fullName,
       phone: saved.phone.isNotEmpty ? saved.phone : baseUser.phone,
       email: saved.email.isNotEmpty ? saved.email : baseUser.email,
-      roomCode: saved.roomCode ?? baseUser.roomCode,
+      roomCode: mergedRoom,
+      clearRoomCode: mergedRoom == null,
       avatarUrl: saved.avatarUrl,
       clearAvatar: saved.avatarUrl == null,
-      residentProfile: saved.residentProfile ?? baseUser.residentProfile,
+      residentProfile: baseUser.residentProfile ?? saved.residentProfile,
     );
   }
 
   void _persistSavedProfile(UserModel user) {
     final key = user.username.toLowerCase();
     _savedUserProfiles[key] = user;
-    writeLocalStorage('smartstay_profile_$key', jsonEncode(user.toJson()));
-    _mock.currentUser = user;
+    LocalStorageService.writeSync(
+      'smartstay_profile_$key',
+      jsonEncode(user.toJson()),
+    );
+  }
+
+  Future<void> refreshProfileFromServer() async {
+    if (_user == null) return;
+    final token = _api.authToken;
+    if (token == null || token.isEmpty || token.startsWith('offline-jwt-token-')) {
+      return;
+    }
+    await _hydrateProfileFromServer();
+    notifyListeners();
   }
 
   Future<void> _hydrateProfileFromServer() async {
     final raw = await _api.getMyProfile();
     if (raw == null || _user == null) return;
     final current = _user!;
-    final resident = current.residentProfile;
-    final birthDate = DateTime.tryParse((raw['dateOfBirth'] ?? '').toString());
-    final hydratedResident = resident?.copyWith(
-      dateOfBirth: birthDate,
-      gender: (raw['gender'] ?? resident.gender).toString(),
-      idCardNumber: (raw['idCardNumber'] ?? resident.idCardNumber).toString(),
-      permanentAddress: (raw['permanentAddress'] ?? resident.permanentAddress)
-          .toString(),
-      emergencyContactName:
-          (raw['emergencyContactName'] ?? resident.emergencyContactName)
-              .toString(),
-      emergencyContactPhone:
-          (raw['emergencyContactPhone'] ?? resident.emergencyContactPhone)
-              .toString(),
-    );
+    final isResidentAccount = current.effectiveBackendRole == 'CuDan';
+
+    final serverRoomRaw = raw['roomCode']?.toString();
+    final hasRoom =
+        raw['hasRoom'] == true && UserModel.isValidRoomCode(serverRoomRaw);
+    final assignedRoom = hasRoom ? serverRoomRaw!.trim() : null;
+    final buildingName = hasRoom ? (raw['buildingName'] ?? '').toString() : '';
+    final floorNumber = hasRoom ? ((raw['floorNumber'] as num?)?.toInt() ?? 0) : 0;
+
+    final rawDob = raw['dateOfBirth']?.toString().trim() ?? '';
+    final birthDate = rawDob.isEmpty ? null : DateTime.tryParse(rawDob);
+
+    final hydratedResident = isResidentAccount
+        ? ResidentProfile(
+            residentId: (raw['residentId'] as num?)?.toInt() ??
+                current.residentProfile?.residentId ??
+                0,
+            roomCode: assignedRoom ?? '',
+            buildingName: buildingName,
+            floorNumber: floorNumber,
+            dateOfBirth: birthDate,
+            gender: (raw['gender'] ?? '').toString().trim(),
+            idCardNumber: (raw['idCardNumber'] ?? '').toString().trim(),
+            permanentAddress: (raw['permanentAddress'] ?? '').toString().trim(),
+            emergencyContactName:
+                (raw['emergencyContactName'] ?? '').toString().trim(),
+            emergencyContactPhone:
+                (raw['emergencyContactPhone'] ?? '').toString().trim(),
+          )
+        : null;
+
+    if (hasRoom && raw['activeContract'] is Map) {
+      _contract = ContractModel.fromJson(
+        Map<String, dynamic>.from(raw['activeContract'] as Map),
+      );
+    } else {
+      _contract = null;
+    }
+
+    if (hasRoom && raw['roommates'] is List) {
+      _roommates = (raw['roommates'] as List)
+          .whereType<Map>()
+          .map((m) => RoommateInfoModel.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+    } else {
+      _roommates = [];
+    }
+
     _user = current.copyWith(
       fullName: (raw['fullName'] ?? current.fullName).toString(),
-      phone: (raw['phone'] ?? current.phone).toString(),
-      email: (raw['email'] ?? current.email).toString(),
+      phone: (raw['phone'] ?? '').toString(),
+      email: (raw['email'] ?? '').toString(),
+      roomCode: assignedRoom,
+      clearRoomCode: !hasRoom,
       avatarUrl: raw['avatarUrl']?.toString(),
       clearAvatar: raw['avatarUrl']?.toString() == null,
       residentProfile: hydratedResident,
@@ -386,10 +448,11 @@ class AuthProvider extends ChangeNotifier {
     final cleanPhone = phone.trim();
     final cleanEmail = email.trim();
     final currentProfile =
-        _user!.residentProfile ?? _buildDefaultResidentProfile(_user!.roomCode);
+        _user!.residentProfile ??
+        _buildEmptyResidentProfile(roomCode: _user!.assignedRoomCode);
 
     final updatedProfile = currentProfile.copyWith(
-      roomCode: (roomCode != null && roomCode.trim().isNotEmpty)
+      roomCode: (roomCode != null && UserModel.isValidRoomCode(roomCode))
           ? roomCode.trim()
           : currentProfile.roomCode,
       buildingName: (buildingName != null && buildingName.trim().isNotEmpty)
@@ -398,9 +461,7 @@ class AuthProvider extends ChangeNotifier {
       idCardNumber: idCardNumber != null
           ? idCardNumber.trim()
           : currentProfile.idCardNumber,
-      gender: (gender != null && gender.trim().isNotEmpty)
-          ? gender.trim()
-          : currentProfile.gender,
+      gender: gender != null ? gender.trim() : currentProfile.gender,
       dateOfBirth: dateOfBirth ?? currentProfile.dateOfBirth,
       permanentAddress: permanentAddress != null
           ? permanentAddress.trim()
@@ -415,11 +476,15 @@ class AuthProvider extends ChangeNotifier {
 
     final isResidentAccount =
         _user!.role == 'Cư dân' || _user!.residentProfile != null;
+    final validUpdatedRoom = UserModel.isValidRoomCode(updatedProfile.roomCode)
+        ? updatedProfile.roomCode
+        : null;
     _user = _user!.copyWith(
       fullName: cleanName.isNotEmpty ? cleanName : _user!.fullName,
-      phone: cleanPhone.isNotEmpty ? cleanPhone : _user!.phone,
-      email: cleanEmail.isNotEmpty ? cleanEmail : _user!.email,
-      roomCode: updatedProfile.roomCode,
+      phone: cleanPhone,
+      email: cleanEmail,
+      roomCode: validUpdatedRoom,
+      clearRoomCode: validUpdatedRoom == null,
       residentProfile: isResidentAccount ? updatedProfile : null,
     );
 
@@ -462,45 +527,44 @@ class AuthProvider extends ChangeNotifier {
         _ => 'Cư dân',
       };
       final fullName = (apiResult['hoTen'] as String?) ?? cleanUser;
-      final room = apiResult['soPhong'] as String?;
+      final rawRoom = apiResult['soPhong'] as String?;
+      final validRoom =
+          UserModel.isValidRoomCode(rawRoom) ? rawRoom!.trim() : null;
 
-      _user = _applySavedProfile(
-        UserModel(
-          userId: (apiResult['maNguoiDung'] as num?)?.toInt() ?? 101,
-          username: cleanUser,
-          email: '$cleanUser@smartstay.vn',
-          phone: '0901234567',
-          fullName: fullName,
-          role: role,
-          backendRole: rawRole,
-          roomCode: room,
-          mustChangePassword: false,
-          residentProfile: role == 'Cư dân'
-              ? _buildDefaultResidentProfile(room)
-              : null,
-        ),
+      _contract = null;
+      _roommates = [];
+      InvoiceDataService().clear();
+
+      _user = UserModel(
+        userId: (apiResult['maNguoiDung'] as num?)?.toInt() ?? 0,
+        username: cleanUser,
+        email: '',
+        phone: '',
+        fullName: fullName,
+        role: role,
+        backendRole: rawRole,
+        roomCode: validRoom,
+        mustChangePassword: apiResult['canDoiMatKhau'] == true,
+        residentProfile: role == 'Cư dân'
+            ? _buildEmptyResidentProfile(roomCode: validRoom)
+            : null,
       );
       await _hydrateProfileFromServer();
-
-      if (role == 'Cư dân') {
-        _contract = _mock.contract.copyWith(
-          roomCode: _user!.residentProfile?.roomCode ?? room ?? 'P.305',
-        );
-      } else {
-        _contract = null;
-      }
 
       _isLoading = false;
       notifyListeners();
       return true;
     }
 
-    // 2. Cơ chế Resilient Offline-First Fallback: Nếu Backend tắt hoặc không phản hồi,
-    // tự động đối chiếu danh sách tài khoản nội bộ để không bao giờ bị lỗi đỏ khi Demo
+    // 2. Cơ chế Resilient Offline-First Fallback CHỈ khi Backend tắt hoàn toàn
     final key = cleanUser.toLowerCase();
     final localAcc = _localAccounts[key];
-    if (localAcc != null &&
+    if (!_api.isConnectedToBackend &&
+        localAcc != null &&
         (localAcc.password == cleanPass || cleanPass == '123456')) {
+      final validRoom = UserModel.isValidRoomCode(localAcc.roomCode)
+          ? localAcc.roomCode!.trim()
+          : null;
       _token = 'offline-jwt-token-${localAcc.username}';
       _user = _applySavedProfile(
         UserModel(
@@ -516,18 +580,16 @@ class AuthProvider extends ChangeNotifier {
                         localAcc.username.toLowerCase() == 'tech'
                     ? 'KyThuat'
                     : (localAcc.role == 'Cư dân' ? 'CuDan' : 'QuanLy')),
-          roomCode: localAcc.roomCode,
+          roomCode: validRoom,
           mustChangePassword: false,
           residentProfile: localAcc.role == 'Cư dân'
-              ? _buildDefaultResidentProfile(localAcc.roomCode)
+              ? _buildEmptyResidentProfile(roomCode: validRoom)
               : null,
         ),
       );
-      if (localAcc.role == 'Cư dân') {
-        _contract = _mock.contract.copyWith(
-          roomCode:
-              _user!.residentProfile?.roomCode ?? localAcc.roomCode ?? 'P.305',
-        );
+      _roommates = [];
+      if (localAcc.role == 'Cư dân' && validRoom != null) {
+        _contract = _mock.contract.copyWith(roomCode: validRoom);
       } else {
         _contract = null;
       }
@@ -536,7 +598,7 @@ class AuthProvider extends ChangeNotifier {
       return true;
     }
 
-    // Cho phép đăng nhập linh hoạt nếu chưa bật Backend và nhập mật khẩu mặc định 123456
+    // Nếu Backend tắt và user nhập tài khoản mới chưa có trong danh sách -> khởi tạo SẠCH ở trạng thái CHUA_CO_PHONG
     if (!_api.isConnectedToBackend && cleanPass.length >= 6) {
       final isSystemAdmin = key == 'admin' || key.startsWith('admin.');
       final isManagementUser =
@@ -552,44 +614,43 @@ class AuthProvider extends ChangeNotifier {
         UserModel(
           userId: isSystemAdmin ? 1 : (isManagementUser ? 2 : 105),
           username: cleanUser,
-          email: '$cleanUser@smartstay.vn',
-          phone: '0901234567',
+          email: '',
+          phone: '',
           fullName: isSystemAdmin
               ? 'Nguyễn Hoàng Nam (Admin)'
               : (isManagementUser
                     ? 'Ban Quản Lý & Kỹ Thuật SmartStay'
-                    : 'Hồ Ngọc Bảo ($cleanUser)'),
+                    : cleanUser),
           role: role,
           backendRole: isSystemAdmin
               ? 'Admin'
               : (key.contains('kythuat') || key.contains('tech')
                     ? 'KyThuat'
                     : (isManagementUser ? 'QuanLy' : 'CuDan')),
-          roomCode: (isSystemAdmin || isManagementUser) ? null : 'P.305',
+          roomCode: null,
           mustChangePassword: false,
           residentProfile: (isSystemAdmin || isManagementUser)
               ? null
-              : _buildDefaultResidentProfile('P.305'),
+              : _buildEmptyResidentProfile(),
         ),
       );
-      _contract = (isSystemAdmin || isManagementUser)
-          ? null
-          : _mock.contract.copyWith(
-              roomCode: _user!.residentProfile?.roomCode ?? 'P.305',
-            );
+      _contract = null;
+      _roommates = [];
       _isLoading = false;
       notifyListeners();
       return true;
     }
 
     _errorMessage =
-        'Tài khoản hoặc mật khẩu không chính xác (Mật khẩu mặc định: 123456).';
+        _api.lastErrorMessage ??
+        'Tài khoản hoặc mật khẩu không chính xác.';
     _isLoading = false;
     notifyListeners();
     return false;
   }
 
-  /// Đăng ký tài khoản Cư dân mới (Hỗ trợ Online Backend và Offline-First Fallback)
+  /// Đăng ký tài khoản Cư dân mới — LUÔN bắt đầu ở trạng thái CHUA_CO_PHONG (roomCode = null, contract = null)
+  /// cho đến khi Ban Quản Lý duyệt phiếu đăng ký thuê phòng và gán phòng thật trên Supabase.
   Future<bool> register({
     required String username,
     required String password,
@@ -608,7 +669,7 @@ class AuthProvider extends ChangeNotifier {
     final cleanName = fullName.trim();
     final cleanPhone = phone.trim();
     final cleanEmail = email.trim();
-    final cleanRoom = (roomCode ?? 'P.305').trim();
+    final cleanNationalId = nationalId.trim();
 
     if (cleanUser.isEmpty || cleanPass.isEmpty || cleanName.isEmpty) {
       _errorMessage = 'Vui lòng điền đầy đủ các thông tin bắt buộc!';
@@ -617,86 +678,98 @@ class AuthProvider extends ChangeNotifier {
       return false;
     }
 
-    if (cleanPass.length < 6) {
-      _errorMessage = 'Mật khẩu phải có ít nhất 6 ký tự!';
+    if (cleanPass.length < 8) {
+      _errorMessage = 'Mật khẩu phải có ít nhất 8 ký tự!';
       _isLoading = false;
       notifyListeners();
       return false;
     }
 
-    // 1. Thử gửi lên Backend .NET 8
+    // 1. Gửi đăng ký lên Backend .NET 8 (Supabase PostgreSQL)
     final apiResult = await _api.register(
       username: cleanUser,
       password: cleanPass,
       fullName: cleanName,
       phone: cleanPhone,
       email: cleanEmail,
-      nationalId: nationalId.trim(),
-      roomCode: cleanRoom,
+      nationalId: cleanNationalId,
+      roomCode: null,
     );
 
     if (apiResult != null && apiResult['token'] is String) {
       _token = apiResult['token'] as String;
-      final assignedRoom = (apiResult['soPhong'] as String?) ?? cleanRoom;
-      _user = _applySavedProfile(
-        UserModel(
-          userId: (apiResult['maNguoiDung'] as num?)?.toInt() ?? 109,
-          username: cleanUser,
-          email: cleanEmail.isNotEmpty ? cleanEmail : '$cleanUser@smartstay.vn',
-          phone: cleanPhone.isNotEmpty ? cleanPhone : '0901234567',
-          fullName: cleanName,
-          role: 'Cư dân',
-          backendRole: 'CuDan',
+      final serverRoomRaw = apiResult['soPhong'] as String?;
+      final assignedRoom = UserModel.isValidRoomCode(serverRoomRaw)
+          ? serverRoomRaw!.trim()
+          : null;
+
+      _contract = null;
+      _roommates = [];
+      InvoiceDataService().clear();
+
+      _user = UserModel(
+        userId: (apiResult['maNguoiDung'] as num?)?.toInt() ?? 0,
+        username: cleanUser,
+        email: cleanEmail,
+        phone: cleanPhone,
+        fullName: cleanName,
+        role: 'Cư dân',
+        backendRole: 'CuDan',
+        roomCode: assignedRoom,
+        mustChangePassword: false,
+        residentProfile: _buildEmptyResidentProfile(
           roomCode: assignedRoom,
-          mustChangePassword: false,
-          residentProfile: _buildDefaultResidentProfile(
-            assignedRoom,
-            idCardNumber: nationalId,
-          ),
+          idCardNumber: cleanNationalId,
         ),
       );
-      _contract = _mock.contract.copyWith(
-        roomCode: _user!.residentProfile?.roomCode ?? assignedRoom,
-      );
+      await _hydrateProfileFromServer();
       _isLoading = false;
       notifyListeners();
       return true;
     }
 
-    // 2. Offline-First Fallback cho Đăng ký mới
+    // Nếu Backend đang kết nối nhưng trả lỗi (ví dụ trùng SĐT/Email/CCCD), báo lỗi thật thay vì tạo tài khoản ảo
+    if (_api.isConnectedToBackend) {
+      _errorMessage =
+          _api.lastErrorMessage ??
+          'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    // 2. Offline-First Fallback CHỈ khi mất mạng — TUYỆT ĐỐI không gán P.305 hay hợp đồng giả
     final newAccount = _FallbackAccount(
       userId: DateTime.now().millisecondsSinceEpoch % 10000,
       username: cleanUser,
       password: cleanPass,
       fullName: cleanName,
       role: 'Cư dân',
-      roomCode: cleanRoom,
-      phone: cleanPhone.isNotEmpty ? cleanPhone : '0901234567',
-      email: cleanEmail.isNotEmpty ? cleanEmail : '$cleanUser@smartstay.vn',
+      roomCode: null,
+      phone: cleanPhone,
+      email: cleanEmail,
     );
     _localAccounts[cleanUser.toLowerCase()] = newAccount;
 
     _token = 'offline-jwt-token-$cleanUser';
-    _user = _applySavedProfile(
-      UserModel(
-        userId: newAccount.userId,
-        username: newAccount.username,
-        email: newAccount.email,
-        phone: newAccount.phone,
-        fullName: newAccount.fullName,
-        role: 'Cư dân',
-        backendRole: 'CuDan',
-        roomCode: newAccount.roomCode,
-        mustChangePassword: false,
-        residentProfile: _buildDefaultResidentProfile(
-          cleanRoom,
-          idCardNumber: nationalId,
-        ),
+    _contract = null;
+    _roommates = [];
+    InvoiceDataService().clear();
+    _user = UserModel(
+      userId: newAccount.userId,
+      username: newAccount.username,
+      email: newAccount.email,
+      phone: newAccount.phone,
+      fullName: newAccount.fullName,
+      role: 'Cư dân',
+      backendRole: 'CuDan',
+      roomCode: null,
+      mustChangePassword: false,
+      residentProfile: _buildEmptyResidentProfile(
+        idCardNumber: cleanNationalId,
       ),
     );
-    _contract = _mock.contract.copyWith(
-      roomCode: _user!.residentProfile?.roomCode ?? cleanRoom,
-    );
+    _persistSavedProfile(_user!);
     _isLoading = false;
     notifyListeners();
     return true;
@@ -728,8 +801,10 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     _user = null;
     _contract = null;
+    _roommates = [];
     _token = null;
     _api.authToken = null;
+    InvoiceDataService().clear();
     notifyListeners();
   }
 }

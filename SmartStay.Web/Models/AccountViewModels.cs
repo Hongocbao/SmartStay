@@ -58,9 +58,8 @@ public class CuDanRegisterViewModel
     [StringLength(20, MinimumLength = 9, ErrorMessage = "Số CCCD từ 9 đến 12 số")]
     public string SoCanCuoc { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Vui lòng chọn hoặc nhập số phòng")]
-    [Display(Name = "Căn hộ / Số phòng")]
-    public string SoPhong { get; set; } = "P.305";
+    [Display(Name = "Căn hộ / Số phòng (tùy chọn)")]
+    public string SoPhong { get; set; } = string.Empty;
 
     [Display(Name = "Tòa nhà")]
     public string ToaNha { get; set; } = "Tòa A - Sapphire";

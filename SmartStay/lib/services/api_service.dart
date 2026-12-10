@@ -284,6 +284,11 @@ class ApiService {
     required String nationalId,
     String? roomCode,
   }) async {
+    final cleanRoom = roomCode?.trim() ?? '';
+    final effectiveRoom =
+        (cleanRoom.isEmpty || cleanRoom.toUpperCase() == 'CHUA_CO_PHONG')
+        ? null
+        : cleanRoom;
     final res = await _post('/auth/dang-ky', {
       'TenDangNhap': username,
       'MatKhau': password,
@@ -291,7 +296,7 @@ class ApiService {
       'SoDienThoai': phone,
       'Email': email,
       'SoCanCuoc': nationalId,
-      'SoPhong': roomCode ?? 'P.305',
+      'SoPhong': effectiveRoom,
     });
 
     if (res != null && res.containsKey('token')) {
@@ -998,4 +1003,164 @@ class ApiService {
       );
     }
   }
+
+  // ===========================================================================
+  // LƯU TRỮ BỀN VỮNG TOÀN HỆ THỐNG (SUPABASE POSTGRESQL)
+  // ===========================================================================
+
+  /// 1. Sổ theo dõi chỉ số điện nước cá nhân (RIÊNG TƯ 100% theo userId JWT — KHÔNG gửi Admin)
+  Future<Map<String, dynamic>?> getPersonalMeterLogs() async {
+    final res = await _get('/personal-meter-logs', maxRetries: 1);
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  Future<Map<String, dynamic>?> savePersonalMeterLog(
+    Map<String, dynamic> payload,
+  ) => _post('/personal-meter-logs', payload);
+
+  Future<bool> deletePersonalMeterLog(int logId) async {
+    final res = await _delete('/personal-meter-logs/$logId');
+    return res != null && res['success'] == true;
+  }
+
+  /// 2. Bảng chia tiền phòng ở ghép (đồng bộ Web & Flutter)
+  Future<Map<String, dynamic>?> getCurrentSplitBill({
+    String? roomCode,
+    String period = '2026-10',
+  }) async {
+    final qs = <String>['period=${Uri.encodeQueryComponent(period)}'];
+    if (roomCode != null && roomCode.trim().isNotEmpty) {
+      qs.add('roomCode=${Uri.encodeQueryComponent(roomCode.trim())}');
+    }
+    final res = await _get('/split-bills/current?${qs.join('&')}', maxRetries: 1);
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  Future<Map<String, dynamic>?> saveCurrentSplitBill(
+    Map<String, dynamic> payload,
+  ) => _post('/split-bills/current', payload);
+
+  /// 3. Thông báo & Sự kiện cộng đồng + RSVP
+  Future<List<Map<String, dynamic>>?> getCommunityAnnouncements() async {
+    final res = await _get('/community/announcements', maxRetries: 1);
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createCommunityAnnouncement({
+    required String title,
+    required String content,
+    required String scope,
+    required bool isImportant,
+  }) => _post('/community/announcements', {
+    'title': title,
+    'content': content,
+    'scope': scope,
+    'isImportant': isImportant,
+  });
+
+  Future<bool> deleteCommunityAnnouncement(int id) async {
+    final res = await _delete('/community/announcements/$id');
+    return res != null && res['success'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>?> getCommunityEvents() async {
+    final res = await _get('/community/events', maxRetries: 1);
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createCommunityEvent(
+    Map<String, dynamic> payload,
+  ) => _post('/community/events', payload);
+
+  Future<Map<String, dynamic>?> toggleCommunityEventRsvp(int eventId) =>
+      _post('/community/events/$eventId/toggle-rsvp', const {});
+
+  /// 4. Vé khách vãng lai (Guest Pass)
+  Future<List<Map<String, dynamic>>?> getGuestPasses() async {
+    final res = await _get('/guest-passes', maxRetries: 1);
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createGuestPass(Map<String, dynamic> payload) =>
+      _post('/guest-passes', payload);
+
+  Future<bool> revokeGuestPass(String passCode) async {
+    final res = await _delete('/guest-passes/${Uri.encodeComponent(passCode)}');
+    return res != null && res['success'] == true;
+  }
+
+  Future<bool> useGuestPass(String passCode) async {
+    final res = await _post(
+      '/guest-passes/${Uri.encodeComponent(passCode)}/use',
+      const {},
+    );
+    return res != null && res['success'] == true;
+  }
+
+  /// 5. Đánh giá chất lượng xử lý sự cố (lưu PhieuSuCo.DanhGia)
+  Future<Map<String, dynamic>?> rateIncident({
+    required int incidentId,
+    required int rating,
+    required String comment,
+  }) => _post('/incidents/$incidentId/rate', {
+    'rating': rating,
+    'comment': comment,
+  });
+
+  /// 6. Ghi chỉ số điện/nước chính thức của phòng từ Admin (lưu ChiSoSuDung)
+  Future<Map<String, dynamic>?> recordRoomMeter({
+    required String roomCode,
+    required num electricReading,
+    required num waterReading,
+    String? note,
+  }) => _post('/phong/${Uri.encodeComponent(roomCode)}/chi-so', {
+    'electricReading': electricReading,
+    'waterReading': waterReading,
+    'note': ?note,
+  });
+
+  /// 7. Nhật ký mở khóa thông minh IoT từ xa
+  Future<List<Map<String, dynamic>>?> getIotAccessLogs() async {
+    final res = await _get('/iot/access-logs', maxRetries: 1);
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> logIotUnlock({
+    required String roomCode,
+    String? method,
+    String? note,
+  }) => _post('/iot/unlock', {
+    'roomCode': roomCode,
+    'method': ?method,
+    'note': ?note,
+  });
+
+  /// 8. Check-out & Thanh lý hợp đồng bền vững
+  Future<Map<String, dynamic>?> checkoutContract(
+    Map<String, dynamic> payload,
+  ) => _post('/hopdong/checkout', payload);
 }

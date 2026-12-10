@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartstay/main.dart';
 import 'package:smartstay/providers/admin_provider.dart';
+import 'package:smartstay/providers/auth_provider.dart';
+import 'package:smartstay/providers/invoice_provider.dart';
 import 'package:smartstay/screens/resident_services/resident_services_screen.dart';
 import 'package:smartstay/utils/provider_scope.dart';
 
@@ -22,7 +24,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final adminProvider = AdminProvider();
+    final authProvider = AuthProvider();
+    final invoiceProvider = InvoiceProvider();
     addTearDown(adminProvider.dispose);
+    addTearDown(authProvider.dispose);
+    addTearDown(invoiceProvider.dispose);
 
     final overflowErrors = <FlutterErrorDetails>[];
     final previousOnError = FlutterError.onError;
@@ -41,8 +47,12 @@ void main() {
     try {
       for (var tabIndex = 0; tabIndex < 2; tabIndex++) {
         await tester.pumpWidget(
-          ChangeNotifierProvider<AdminProvider>.value(
-            value: adminProvider,
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AdminProvider>.value(value: adminProvider),
+              ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+              ChangeNotifierProvider<InvoiceProvider>.value(value: invoiceProvider),
+            ],
             child: MaterialApp(
               home: ResidentServicesScreen(initialTab: tabIndex),
             ),

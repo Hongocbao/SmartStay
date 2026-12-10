@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/invoice_model.dart';
+import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/invoice_data_service.dart';
 
@@ -9,14 +10,23 @@ class InvoiceProvider extends ChangeNotifier {
 
   bool _isLoading = false;
   String? _errorMessage;
-  String _activeRoomCode = 'P.305';
+  String? _activeRoomCode;
+  bool _isStaffMode = false;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get activeRoomCode => _activeRoomCode;
+  bool get hasAssignedRoom => UserModel.isValidRoomCode(_activeRoomCode);
 
+  /// Chỉ trả về hóa đơn của đúng phòng cư dân (tuyệt đối KHÔNG fallback sang allInvoices hay P.305).
   List<InvoiceModel> get invoices {
-    final list = _dataService.getInvoicesForRoom(_activeRoomCode);
-    return list.isNotEmpty ? list : _dataService.allInvoices;
+    if (_isStaffMode) {
+      return _dataService.allInvoices;
+    }
+    if (!hasAssignedRoom) {
+      return const [];
+    }
+    return _dataService.getInvoicesForRoom(_activeRoomCode!);
   }
 
   InvoiceModel? get currentUnpaidInvoice {
@@ -64,9 +74,34 @@ class InvoiceProvider extends ChangeNotifier {
     return ok;
   }
 
-  void setActiveRoom(String roomCode) {
-    if (_activeRoomCode != roomCode) {
-      _activeRoomCode = roomCode;
+  void setActiveRoom(String? roomCode, {bool isStaff = false}) {
+    final normalized = UserModel.isValidRoomCode(roomCode)
+        ? roomCode!.trim()
+        : null;
+    if (_activeRoomCode != normalized || _isStaffMode != isStaff) {
+      _activeRoomCode = normalized;
+      _isStaffMode = isStaff;
+      if (!isStaff && normalized == null) {
+        _dataService.clear();
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncForUser(UserModel? user) async {
+    if (user == null) {
+      _activeRoomCode = null;
+      _isStaffMode = false;
+      _dataService.clear();
+      notifyListeners();
+      return;
+    }
+    final isStaff = user.effectiveBackendRole != 'CuDan';
+    setActiveRoom(user.assignedRoomCode, isStaff: isStaff);
+    if (isStaff || hasAssignedRoom) {
+      await syncFromBackend();
+    } else {
+      _dataService.clear();
       notifyListeners();
     }
   }

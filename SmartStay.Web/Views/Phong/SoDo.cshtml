@@ -859,17 +859,22 @@
         return true;
     }
 
-    function promptElectricWater() {
+    async function promptElectricWater() {
         const dien = prompt(`Nhập chỉ số điện mới cho phòng ${currentSelectedRoom} (kWh):`, "1540");
         if (dien) {
             const nuoc = prompt(`Nhập chỉ số nước mới cho phòng ${currentSelectedRoom} (m³):`, "92");
             if (nuoc) {
-                fetch('/api/sync/chi-so-cu-dan', {
+                const res = await fetch(`/api/phong/${encodeURIComponent(currentSelectedRoom)}/chi-so`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ KyHieuPhong: currentSelectedRoom, CheDo: 'both', DienMoiChup: parseFloat(dien) || 0, NuocMoiChup: parseFloat(nuoc) || 0, NguonCapNhat: 'Ban Quản Lý' })
-                }).catch(() => {});
-                showRoomAlert(`Đã ghi nhận chỉ số phòng ${currentSelectedRoom}: Điện ${dien} kWh, Nước ${nuoc} m³. Hệ thống đã cập nhật vào kỳ tính phí & đồng bộ App!`);
+                    body: JSON.stringify({ electricReading: parseFloat(dien) || 0, waterReading: parseFloat(nuoc) || 0, note: 'Ghi từ Sơ đồ phòng Web Admin' })
+                });
+                if (res.ok) {
+                    showRoomAlert(`✅ Đã lưu vĩnh viễn chỉ số phòng ${currentSelectedRoom}: Điện ${dien} kWh, Nước ${nuoc} m³ vào bảng ChiSoSuDung trên Supabase!`);
+                } else {
+                    showRoomAlert('⚠️ Không thể lưu chỉ số điện nước lúc này.');
+                }
             }
         }
     }
@@ -947,10 +952,12 @@
         applyCombinedFilters();
 
         const numericPrice = parseFloat(String(price).replace(/[^0-9]/g, '')) || 3500000;
+        const numericArea = parseFloat(String(area).replace(/[^0-9.]/g, '')) || 25;
         fetch('/api/sync/cap-nhat-phong', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ KyHieuPhong: code, TrangThai: 'Trống', GiaThue: numericPrice })
+            body: JSON.stringify({ KyHieuPhong: code, SoTang: parseInt(floor, 10) || 3, DienTich: numericArea, TrangThai: 'Trống', GiaThue: numericPrice })
         }).catch(() => {});
 
         showRoomAlert(`Đã thêm thành công căn hộ mới ${code} (${isColiving ? 'Mô hình Ở Ghép Co-Living' : 'Mô hình Thuê Nguyên Căn'}) & đồng bộ Realtime sang App!`);

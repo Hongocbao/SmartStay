@@ -108,62 +108,142 @@ public sealed class SocialChatApiController : ControllerBase
         return room;
     }
 
+    private static string MaskPhone(string? rawPhone)
+    {
+        var digits = Regex.Replace(rawPhone ?? string.Empty, @"\D", "");
+        if (string.IsNullOrEmpty(digits)) return string.Empty;
+        if (digits.Length >= 8)
+            return $"{digits[..3]}***{digits[^4..]}";
+        if (digits.Length >= 5)
+            return $"{digits[..2]}***{digits[^2..]}";
+        return "***";
+    }
+
+    private static bool IsResidentRoleName(string? roleName)
+    {
+        var norm = CallSignalingEngine.NormalizeRole(roleName);
+        return string.Equals(norm, "CuDan", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task<IActionResult?> EnsureSocialAccessAsync(int userId, CancellationToken ct)
+    {
+        var currentUser = await _db.NguoiDungs.AsNoTracking()
+            .Include(u => u.MaVaiTroNavigation)
+            .FirstOrDefaultAsync(u => u.MaNguoiDung == userId && u.DangHoatDong, ct);
+        if (currentUser == null)
+            return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        if (!IsResidentRoleName(currentUser.MaVaiTroNavigation?.TenVaiTro))
+            return null; // Nhân sự được phép
+
+        var roomMap = await LoadActiveRoomCodesAsync(new[] { userId }, ct);
+        if (!roomMap.ContainsKey(userId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                errorCode = "NO_ACTIVE_ROOM",
+                message = "Tính năng Bạn Bè & Nhắn Tin chỉ mở cho cư dân chính thức đã được gán phòng lưu trú."
+            });
+        }
+        return null;
+    }
+
     // ======================== 1. KẾT BẠN & CHẶN ========================
 
+    /// <summary>
+    /// Tìm kiếm cư dân bảo mật:
+    /// - Trả rỗng khi chưa nhập từ khóa (không dump danh sách cư dân).
+    /// - Chỉ khớp CHÍNH XÁC số điện thoại đầy đủ (9-12 số), email đầy đủ hoặc tên đăng nhập đầy đủ (KHÔNG dùng LIKE/Contains).
+    /// - Loại trừ hoàn toàn tài khoản Admin / Ban Quản Lý / Kỹ thuật viên.
+    /// - Che SĐT (090***4567) và ẩn số phòng nếu chưa là bạn bè.
+    /// </summary>
     [HttpGet("api/social/residents/search")]
     public async Task<IActionResult> SearchResidents([FromQuery] string? q = null, CancellationToken ct = default)
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
 
-        var users = await _db.NguoiDungs.AsNoTracking()
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
+
+        var rawTerm = (q ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(rawTerm))
+        {
+            return Ok(new { success = true, data = Array.Empty<object>() });
+        }
+
+        var digitsOnly = Regex.Replace(rawTerm, @"[\s\-\.\(\)]", "");
+        var isExactPhoneQuery = digitsOnly.Length is >= 9 and <= 12 && digitsOnly.All(char.IsDigit);
+        var isExactEmailQuery = rawTerm.Contains('@') && rawTerm.Length >= 5;
+        var isExactUsernameQuery = !isExactPhoneQuery && !isExactEmailQuery && rawTerm.Length >= 3 && !rawTerm.Contains(' ');
+
+        if (!isExactPhoneQuery && !isExactEmailQuery && !isExactUsernameQuery)
+        {
+            return Ok(new { success = true, data = Array.Empty<object>() });
+        }
+
+        var lowerTerm = rawTerm.ToLowerInvariant();
+        var candidates = await _db.NguoiDungs.AsNoTracking()
             .Include(u => u.MaVaiTroNavigation)
             .Where(u => u.DangHoatDong && u.MaNguoiDung != uid.Value)
-            .OrderBy(u => u.HoTen)
-            .Take(120)
+            .Where(u => u.MaVaiTroNavigation != null
+                        && (u.MaVaiTroNavigation.TenVaiTro == "CuDan" || u.MaVaiTroNavigation.TenVaiTro == "Cư dân"))
+            .Where(u =>
+                (isExactPhoneQuery && u.SoDienThoai == digitsOnly)
+                || (isExactEmailQuery && u.ThuDienTu != null && u.ThuDienTu.ToLower() == lowerTerm)
+                || (isExactUsernameQuery && u.TenDangNhap.ToLower() == lowerTerm))
+            .Take(5)
             .ToListAsync(ct);
 
-        var roomMap = await LoadActiveRoomCodesAsync(users.Select(u => u.MaNguoiDung), ct);
-        var relations = await _db.Friendships.AsNoTracking()
-            .Where(f => f.RequesterId == uid.Value || f.AddresseeId == uid.Value)
-            .ToListAsync(ct);
-
-        var term = (q ?? string.Empty).Trim().ToLowerInvariant();
-        var items = users.Select(u =>
+        if (candidates.Count == 0)
         {
-            var rel = relations.FirstOrDefault(f =>
-                (f.RequesterId == uid.Value && f.AddresseeId == u.MaNguoiDung)
-                || (f.AddresseeId == uid.Value && f.RequesterId == u.MaNguoiDung));
+            return Ok(new { success = true, data = Array.Empty<object>() });
+        }
 
-            string relationStatus = "none";
-            long? friendshipId = rel?.Id;
-            if (rel != null)
-            {
-                if (rel.Status == "accepted") relationStatus = "accepted";
-                else if (rel.Status == "blocked") relationStatus = rel.BlockedById == uid.Value ? "blocked_by_me" : "blocked_by_other";
-                else if (rel.Status == "pending") relationStatus = rel.RequesterId == uid.Value ? "pending_sent" : "pending_received";
-            }
+        var candidateIds = candidates.Select(u => u.MaNguoiDung).ToList();
+        var roomMap = await LoadActiveRoomCodesAsync(candidateIds, ct);
+        var relations = await _db.Friendships.AsNoTracking()
+            .Where(f => (f.RequesterId == uid.Value && candidateIds.Contains(f.AddresseeId))
+                        || (f.AddresseeId == uid.Value && candidateIds.Contains(f.RequesterId)))
+            .ToListAsync(ct);
 
-            roomMap.TryGetValue(u.MaNguoiDung, out var roomCode);
-            return new
+        var items = candidates
+            .Where(u => roomMap.ContainsKey(u.MaNguoiDung)) // Chỉ cho phép tìm cư dân chính thức đã có phòng
+            .Select(u =>
             {
-                userId = u.MaNguoiDung,
-                fullName = u.HoTen,
-                phone = u.SoDienThoai ?? string.Empty,
-                avatarUrl = u.AvatarUrl,
-                roomCode = roomCode ?? string.Empty,
-                role = CallSignalingEngine.NormalizeRole(u.MaVaiTroNavigation?.TenVaiTro),
-                relationStatus,
-                friendshipId
-            };
-        })
-        .Where(x => x.relationStatus != "blocked_by_other")
-        .Where(x => string.IsNullOrEmpty(term)
-            || x.fullName.ToLowerInvariant().Contains(term)
-            || x.roomCode.ToLowerInvariant().Contains(term)
-            || x.phone.ToLowerInvariant().Contains(term))
-        .Take(50)
-        .ToList();
+                var rel = relations.FirstOrDefault(f =>
+                    (f.RequesterId == uid.Value && f.AddresseeId == u.MaNguoiDung)
+                    || (f.AddresseeId == uid.Value && f.RequesterId == u.MaNguoiDung));
+
+                string relationStatus = "none";
+                long? friendshipId = rel?.Id;
+                if (rel != null)
+                {
+                    if (rel.Status == "accepted") relationStatus = "accepted";
+                    else if (rel.Status == "blocked") relationStatus = rel.BlockedById == uid.Value ? "blocked_by_me" : "blocked_by_other";
+                    else if (rel.Status == "pending") relationStatus = rel.RequesterId == uid.Value ? "pending_sent" : "pending_received";
+                }
+
+                var isFriend = relationStatus == "accepted";
+                roomMap.TryGetValue(u.MaNguoiDung, out var activeRoom);
+                var maskedPhone = MaskPhone(u.SoDienThoai);
+
+                return new
+                {
+                    userId = u.MaNguoiDung,
+                    fullName = u.HoTen,
+                    phone = isFriend ? (u.SoDienThoai ?? string.Empty) : maskedPhone,
+                    maskedPhone,
+                    avatarUrl = u.AvatarUrl,
+                    roomCode = isFriend ? (activeRoom ?? string.Empty) : string.Empty,
+                    role = "CuDan",
+                    relationStatus,
+                    friendshipId
+                };
+            })
+            .Where(x => x.relationStatus != "blocked_by_other")
+            .ToList();
 
         return Ok(new { success = true, data = items });
     }
@@ -173,6 +253,9 @@ public sealed class SocialChatApiController : ControllerBase
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
 
         var rows = await _db.Friendships.AsNoTracking()
             .Include(f => f.Requester)
@@ -189,15 +272,16 @@ public sealed class SocialChatApiController : ControllerBase
             var isRequester = f.RequesterId == uid.Value;
             var peer = isRequester ? f.Addressee : f.Requester;
             var peerId = isRequester ? f.AddresseeId : f.RequesterId;
+            var isAccepted = f.Status == "accepted";
             roomMap.TryGetValue(peerId, out var roomCode);
             return new
             {
                 friendshipId = f.Id,
                 userId = peerId,
                 fullName = peer?.HoTen ?? $"Cư dân #{peerId}",
-                phone = peer?.SoDienThoai ?? string.Empty,
+                phone = isAccepted ? (peer?.SoDienThoai ?? string.Empty) : MaskPhone(peer?.SoDienThoai),
                 avatarUrl = peer?.AvatarUrl,
-                roomCode = roomCode ?? string.Empty,
+                roomCode = isAccepted ? (roomCode ?? string.Empty) : string.Empty,
                 status = f.Status,
                 blockedByMe = f.Status == "blocked" && f.BlockedById == uid.Value,
                 updatedAtUtc = DateTime.SpecifyKind(f.UpdatedAt, DateTimeKind.Utc)
@@ -221,12 +305,20 @@ public sealed class SocialChatApiController : ControllerBase
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
+
         if (req.TargetUserId <= 0 || req.TargetUserId == uid.Value)
             return BadRequest(new { success = false, message = "Người nhận lời mời không hợp lệ." });
 
-        var targetExists = await _db.NguoiDungs.AsNoTracking().AnyAsync(u => u.MaNguoiDung == req.TargetUserId && u.DangHoatDong, ct);
-        if (!targetExists)
+        var targetUser = await _db.NguoiDungs.AsNoTracking()
+            .Include(u => u.MaVaiTroNavigation)
+            .FirstOrDefaultAsync(u => u.MaNguoiDung == req.TargetUserId && u.DangHoatDong, ct);
+        if (targetUser == null)
             return NotFound(new { success = false, message = "Không tìm thấy cư dân." });
+        if (!IsResidentRoleName(targetUser.MaVaiTroNavigation?.TenVaiTro))
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Không thể gửi lời mời kết bạn tới tài khoản quản trị hoặc nhân sự vận hành." });
 
         var now = DateTime.UtcNow;
         var existing = await FindPairAsync(uid.Value, req.TargetUserId, ct);
@@ -373,6 +465,9 @@ public sealed class SocialChatApiController : ControllerBase
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var denied = await EnsureSocialAccessAsync(uid.Value, ct);
+        if (denied != null) return denied;
 
         var myRoomIds = await _db.ChatRoomMembers.AsNoTracking()
             .Where(m => m.UserId == uid.Value)

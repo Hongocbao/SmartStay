@@ -14,12 +14,14 @@ import 'providers/social_chat_provider.dart';
 import 'screens/main_layout.dart';
 import 'screens/auth/login_screen.dart';
 import 'services/api_service.dart';
+import 'services/local_storage_service.dart';
 import 'widgets/call_center_modal.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LocalStorageService.init();
   runApp(const SmartStayApp());
 }
 

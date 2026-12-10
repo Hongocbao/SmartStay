@@ -19,11 +19,23 @@ public class CuDanController : Controller
         _logger = logger;
     }
 
-    private async Task<(int UserId, CuDan? Resident, string RoomCode, int? RoomId, HopDong? Contract)> ResolveResidentContextAsync()
+    private static string? NormalizeRoom(string? raw)
+    {
+        var trimmed = raw?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)
+            || trimmed.Equals("CHUA_CO_PHONG", StringComparison.OrdinalIgnoreCase)
+            || trimmed == "P.---")
+        {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private async Task<(int UserId, CuDan? Resident, string? RoomCode, int? RoomId, HopDong? Contract)> ResolveResidentContextAsync()
     {
         int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId);
         var username = User.Identity?.Name?.Trim();
-        var claimRoom = User.FindFirst("RoomCode")?.Value?.Trim();
+        var claimRoom = NormalizeRoom(User.FindFirst("RoomCode")?.Value);
 
         CuDan? cuDan = null;
         if (userId > 0)
@@ -45,25 +57,37 @@ public class CuDanController : Controller
         if (cuDan != null)
         {
             activeContract = await _db.CuDanHopDongs
-                .Where(ch => ch.MaCuDan == cuDan.MaCuDan && ch.NgayChuyenRa == null)
+                .Where(ch => ch.MaCuDan == cuDan.MaCuDan
+                             && ch.NgayChuyenRa == null
+                             && ch.MaHopDongNavigation.TrangThai == "Đang hiệu lực")
                 .Select(ch => ch.MaHopDongNavigation)
                 .Include(h => h.MaPhongNavigation)
-                .OrderByDescending(h => h.TrangThai == "Đang hiệu lực")
-                .ThenByDescending(h => h.ThoiDiemTao)
+                .OrderByDescending(h => h.MaHopDong)
                 .FirstOrDefaultAsync();
         }
 
-        var roomCode = activeContract?.MaPhongNavigation?.KyHieuPhong
-            ?? (string.IsNullOrWhiteSpace(claimRoom) ? "P.305" : claimRoom);
-        var roomId = activeContract?.MaPhong;
+        string? roomCode = activeContract?.MaPhongNavigation?.KyHieuPhong;
+        int? roomId = activeContract?.MaPhong;
 
-        if (!roomId.HasValue)
+        // Chỉ fallback claimRoom nếu chưa có hồ sơ DB (tài khoản demo offline), TUYỆT ĐỐI không fallback "P.305"
+        if (cuDan == null && string.IsNullOrWhiteSpace(roomCode) && !string.IsNullOrWhiteSpace(claimRoom))
         {
+            roomCode = claimRoom;
             var fallbackRoom = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong == roomCode);
             roomId = fallbackRoom?.MaPhong;
         }
 
         return (userId, cuDan, roomCode, roomId, activeContract);
+    }
+
+    private void PopulateRoomViewBag(string? roomCode, HopDong? contract = null)
+    {
+        var hasRoom = !string.IsNullOrWhiteSpace(roomCode);
+        ViewBag.HasRoom = hasRoom;
+        ViewBag.RoomCode = roomCode;
+        ViewBag.ContractCode = contract?.SoHopDong ?? "Chưa có HĐ";
+        ViewBag.ContractEnd = contract?.NgayKetThuc.ToString("dd/MM/yyyy") ?? "--";
+        ViewBag.DepositAmount = contract != null ? $"{contract.TienDatCoc:N0} đ" : "0 đ";
     }
 
     [AllowAnonymous]
@@ -86,15 +110,15 @@ public class CuDanController : Controller
         {
             var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
             ViewBag.FullName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Cư dân SmartStay";
-            ViewBag.RoomCode = roomCode;
-            ViewBag.ContractCode = contract?.SoHopDong ?? "Chưa có HĐ";
-            ViewBag.ContractEnd = contract?.NgayKetThuc.ToString("dd/MM/yyyy") ?? "-";
-            ViewBag.DepositAmount = contract != null ? $"{contract.TienDatCoc:N0} đ" : "0 đ";
-            ViewData["Title"] = $"Cổng Cư Dân - Tổng Quan Phòng {roomCode}";
+            PopulateRoomViewBag(roomCode, contract);
+            ViewData["Title"] = string.IsNullOrWhiteSpace(roomCode)
+                ? "Cổng Cư Dân - Chưa Có Phòng Lưu Trú"
+                : $"Cổng Cư Dân - Tổng Quan Phòng {roomCode}";
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Lỗi tải thông tin tổng quan cư dân.");
+            PopulateRoomViewBag(null, null);
             ViewData["Title"] = "Cổng Cư Dân - Tổng Quan";
         }
         return View();
@@ -102,44 +126,58 @@ public class CuDanController : Controller
 
     public async Task<IActionResult> HoaDon()
     {
-        var (_, _, roomCode, _, _) = await ResolveResidentContextAsync();
-        ViewBag.RoomCode = roomCode;
-        ViewData["Title"] = $"Hóa Đơn Tiền Phòng {roomCode} & Quét Mã VietQR";
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
+        ViewData["Title"] = string.IsNullOrWhiteSpace(roomCode)
+            ? "Hóa Đơn & Thanh Toán VietQR"
+            : $"Hóa Đơn Tiền Phòng {roomCode} & Quét Mã VietQR";
         return View();
     }
 
-    public IActionResult SuCo()
+    public async Task<IActionResult> SuCo()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Báo Cáo Sự Cố & Lịch Sử Bảo Trì";
         return View();
     }
 
-    public IActionResult ChiaTien()
+    public async Task<IActionResult> ChiaTien()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Chia Tiền Phòng Ở Ghép & Đa Mã VietQR Động";
         return View();
     }
 
-    public IActionResult AiOcr()
+    public async Task<IActionResult> AiOcr()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "AI Camera Quét Công Tơ Điện Nước Tự Động";
         return View();
     }
 
-    public IActionResult AiConcierge()
+    public async Task<IActionResult> AiConcierge()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Trợ Lý Ảo AI Tự Hành (AI Agentic Concierge)";
         return View();
     }
 
-    public IActionResult GuestPass()
+    public async Task<IActionResult> GuestPass()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Cấp Mã Khách Vãng Lai & Khóa Thông Minh IoT";
         return View();
     }
 
-    public IActionResult ChoDoCu()
+    public async Task<IActionResult> ChoDoCu()
     {
+        var (_, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Chợ Trao Đổi Đồ Cũ Sinh Viên Co-Living";
         return View();
     }
@@ -231,12 +269,15 @@ public class CuDanController : Controller
         try
         {
             var (_, cuDan, roomCode, roomId, _) = await ResolveResidentContextAsync();
-            var phong = roomId.HasValue
-                ? await _db.Phongs.FirstOrDefaultAsync(p => p.MaPhong == roomId.Value)
-                : await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong == roomCode);
-            if (phong == null || cuDan == null)
+            if (!roomId.HasValue || string.IsNullOrWhiteSpace(roomCode) || cuDan == null)
             {
-                TempData["ErrorMessage"] = "Chưa xác định được phòng/cư dân trong CSDL để tạo phiếu sự cố.";
+                TempData["ErrorMessage"] = "Bạn chưa có phòng lưu trú hợp lệ để gửi phiếu báo sự cố. Vui lòng đăng ký thuê phòng trước.";
+                return RedirectToAction("SuCo");
+            }
+            var phong = await _db.Phongs.FirstOrDefaultAsync(p => p.MaPhong == roomId.Value);
+            if (phong == null)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy phòng lưu trú hợp lệ trong CSDL.";
                 return RedirectToAction("SuCo");
             }
 

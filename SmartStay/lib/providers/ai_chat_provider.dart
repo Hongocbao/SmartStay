@@ -250,7 +250,7 @@ class AiChatProvider extends ChangeNotifier {
       explicitRoleMode: roleMode,
       userRole: currentUser?.role,
     );
-    final roomCode = currentUser?.effectiveRoomCode ?? 'P.305';
+    final roomCode = currentUser?.effectiveRoomCode ?? 'Chưa có phòng';
     final displayName = currentUser?.fullName ?? roleLabelForMode(mode);
 
     final userMsg = ChatMessageModel(

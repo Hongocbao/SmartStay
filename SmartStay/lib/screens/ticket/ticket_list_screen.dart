@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../widgets/smartstay_ui.dart';
 import '../../models/ticket_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/ticket_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
@@ -12,7 +13,9 @@ import 'ticket_detail_screen.dart';
 import 'create_ticket_screen.dart';
 
 class TicketListScreen extends StatelessWidget {
-  const TicketListScreen({super.key});
+  final Function(int)? onNavigateTab;
+
+  const TicketListScreen({super.key, this.onNavigateTab});
 
   Uint8List? _decodeDataUrlBytes(String? dataUrl) {
     if (dataUrl == null || !dataUrl.startsWith('data:image')) return null;
@@ -284,8 +287,46 @@ class TicketListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final ticketProv = context.watch<TicketProvider>();
-    final tickets = ticketProv.tickets;
+    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final tickets = hasRoom ? ticketProv.tickets : const <TicketModel>[];
+
+    if (!hasRoom) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Báo cáo sự cố & Bảo trì'),
+          centerTitle: true,
+        ),
+        body: RefreshIndicator(
+          onRefresh: () async {
+            await auth.refreshProfileFromServer();
+            await ticketProv.syncTicketsFromCloud();
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SmartStayEmptyState(
+                icon: Icons.handyman_rounded,
+                title: 'Bạn chưa có phòng lưu trú',
+                subtitle:
+                    'Chức năng gửi phiếu báo hỏng hóc & bảo trì phòng chỉ mở sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt.',
+                actionLabel: onNavigateTab != null
+                    ? 'Khám Phá & Thuê Phòng'
+                    : 'Kiểm tra lại trạng thái',
+                onAction: () {
+                  if (onNavigateTab != null) {
+                    onNavigateTab!.call(7);
+                  } else {
+                    auth.refreshProfileFromServer();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

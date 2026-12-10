@@ -15,6 +15,9 @@ class SocialChatProvider extends ChangeNotifier {
   List<ActiveSpamPenalty> _activePenalties = [];
 
   bool _isLoading = false;
+  bool _isSearching = false;
+  bool _hasSearched = false;
+  String _lastSearchQuery = '';
   String? _lastError;
 
   List<ResidentPeer> get searchResults => List.unmodifiable(_searchResults);
@@ -28,7 +31,19 @@ class SocialChatProvider extends ChangeNotifier {
   List<ActiveSpamPenalty> get activePenalties =>
       List.unmodifiable(_activePenalties);
   bool get isLoading => _isLoading;
+  bool get isSearching => _isSearching;
+  bool get hasSearched => _hasSearched;
+  String get lastSearchQuery => _lastSearchQuery;
   String? get lastError => _lastError;
+
+  void clearSearch() {
+    _searchResults = [];
+    _hasSearched = false;
+    _isSearching = false;
+    _lastSearchQuery = '';
+    _lastError = null;
+    notifyListeners();
+  }
 
   int get totalBadgeCount =>
       _incomingRequests.length +
@@ -106,9 +121,19 @@ class SocialChatProvider extends ChangeNotifier {
   }
 
   Future<void> searchResidents(String query) async {
+    final trimmed = query.trim();
     _lastError = null;
+    if (trimmed.isEmpty) {
+      clearSearch();
+      return;
+    }
+
+    _isSearching = true;
+    _lastSearchQuery = trimmed;
+    notifyListeners();
+
     try {
-      final encoded = Uri.encodeQueryComponent(query.trim());
+      final encoded = Uri.encodeQueryComponent(trimmed);
       final res = await sendApiRequest(
         method: 'GET',
         uri: Uri.parse('${ApiService.baseUrl}/social/residents/search?q=$encoded'),
@@ -122,14 +147,21 @@ class SocialChatProvider extends ChangeNotifier {
               .whereType<Map>()
               .map((e) => ResidentPeer.fromJson(Map<String, dynamic>.from(e)))
               .toList();
+          _hasSearched = true;
+          _isSearching = false;
           notifyListeners();
           return;
         }
       }
+      _searchResults = [];
+      _hasSearched = true;
       _lastError = _extractError(res.body, res.statusCode);
     } catch (_) {
+      _searchResults = [];
+      _hasSearched = true;
       _lastError = 'Không thể tìm kiếm cư dân lúc này.';
     }
+    _isSearching = false;
     notifyListeners();
   }
 

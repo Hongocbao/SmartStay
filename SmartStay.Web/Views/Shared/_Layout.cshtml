@@ -20,10 +20,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - SmartStay Quản Trị Hệ Sinh Thái Lưu Trú</title>
     
-    <!-- Google Fonts -->
+    <!-- Google Fonts: Be Vietnam Pro (Vietnamese-optimized editorial typography) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     
     <!-- Bootstrap 5 & Icons -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -34,203 +34,304 @@
 
     <style>
         :root {
-            --primary: #4F46E5;
-            --primary-hover: #4338CA;
-            --sidebar-bg: #0F172A;
-            --sidebar-text: #94A3B8;
-            --sidebar-active: #6366F1;
-            --body-bg: #F8FAFC;
-            --card-border: #E2E8F0;
+            /* 5 Core Flat Hex Tokens (Editorial-Utility · Indigo / Slate) */
+            --ss-surface: #FFFFFF;
+            --ss-canvas: #F7F8FA;
+            --ss-border: #E2E8F0;
+            --ss-border-strong: #CBD5E1;
+            --ss-ink: #0F172A;
+            --ss-ink-secondary: #475569;
+            --ss-ink-muted: #64748B;
+            --ss-accent: #4338CA;
+            --ss-accent-hover: #3730A3;
+            --ss-accent-soft: #EEF2FF;
+
+            /* 3 Functional Status Colors */
+            --ss-success: #047857;
+            --ss-success-soft: #ECFDF5;
+            --ss-warning: #B45309;
+            --ss-warning-soft: #FFFBEB;
+            --ss-danger: #BE123C;
+            --ss-danger-soft: #FFF1F2;
+
+            /* Spacing & Radii */
+            --ss-radius-xs: 6px;
+            --ss-radius-sm: 8px;
+            --ss-radius-md: 12px;
+
+            /* Backwards-compatible aliases */
+            --primary: var(--ss-accent);
+            --primary-hover: var(--ss-accent-hover);
+            --sidebar-bg: var(--ss-canvas);
+            --sidebar-text: var(--ss-ink-secondary);
+            --sidebar-active: var(--ss-accent);
+            --body-bg: var(--ss-canvas);
+            --card-border: var(--ss-border);
+            --bs-primary: #4338CA;
+            --bs-primary-rgb: 67, 56, 202;
         }
 
         body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--body-bg);
-            color: #1E293B;
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--ss-canvas);
+            color: var(--ss-ink);
             margin: 0;
             padding: 0;
             overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
         }
 
-        /* Sidebar Styles */
+        .ss-tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Flat Button Hierarchy (max 1 solid primary CTA per view/modal) */
+        .btn {
+            border-radius: var(--ss-radius-sm);
+            font-weight: 500;
+            font-size: 13.5px;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .btn-primary {
+            background-color: var(--ss-accent);
+            border-color: var(--ss-accent);
+            color: #fff;
+            font-weight: 600;
+            box-shadow: none !important;
+        }
+        .btn-primary:hover, .btn-primary:focus {
+            background-color: var(--ss-accent-hover);
+            border-color: var(--ss-accent-hover);
+        }
+        .btn-outline-secondary {
+            background-color: var(--ss-surface);
+            border-color: var(--ss-border-strong);
+            color: var(--ss-ink);
+        }
+        .btn-outline-secondary:hover {
+            background-color: var(--ss-canvas);
+            border-color: #94A3B8;
+            color: var(--ss-ink);
+        }
+        .btn-ghost {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--ss-ink-secondary);
+        }
+        .btn-ghost:hover {
+            background: #F1F5F9;
+            color: var(--ss-ink);
+        }
+
+        /* Light Editorial Sidebar Styles (Linear / Airbnb Host style) */
         .sidebar {
-            width: 260px;
+            width: 256px;
             height: 100vh;
-            background-color: var(--sidebar-bg);
+            background-color: var(--ss-canvas);
+            border-right: 1px solid var(--ss-border);
             position: fixed;
             top: 0;
             left: 0;
             display: flex;
             flex-direction: column;
             z-index: 1000;
-            transition: all 0.3s ease;
+            transition: transform 0.25s ease;
         }
 
         .sidebar-brand {
-            padding: 24px 20px;
+            height: 60px;
+            padding: 0 16px;
             display: flex;
             align-items: center;
-            gap: 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            gap: 10px;
+            border-bottom: 1px solid var(--ss-border);
         }
 
         .brand-icon {
-            width: 40px;
-            height: 40px;
-            background: linear-gradient(135deg, #6366F1, #3B82F6);
-            border-radius: 12px;
+            width: 32px;
+            height: 32px;
+            background: var(--ss-accent);
+            border-radius: var(--ss-radius-sm);
             display: flex;
             align-items: center;
             justify-content: center;
             color: #fff;
-            font-size: 20px;
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+            font-size: 16px;
+            flex-shrink: 0;
         }
 
         .brand-text {
-            color: #fff;
-            font-size: 19px;
-            font-weight: 700;
-            letter-spacing: -0.5px;
+            color: var(--ss-ink);
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
             margin: 0;
+            line-height: 1.2;
         }
 
         .brand-sub {
-            color: #64748B;
-            font-size: 11px;
-            font-weight: 500;
+            color: var(--ss-ink-muted);
+            font-size: 12px;
+            font-weight: 400;
             margin: 0;
+            line-height: 1.2;
         }
 
         .sidebar-menu {
-            padding: 20px 14px;
+            padding: 14px 10px;
             flex-grow: 1;
             overflow-y: auto;
         }
 
         .menu-label {
-            color: #475569;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            padding: 0 12px 10px 12px;
+            color: var(--ss-ink-muted);
+            font-size: 12px;
+            font-weight: 500;
+            padding: 0 12px 6px 12px;
             margin-top: 14px;
+        }
+        .sidebar-menu > .menu-label:first-child {
+            margin-top: 2px;
         }
 
         .nav-link-custom {
+            position: relative;
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 11px 14px;
-            color: var(--sidebar-text);
+            gap: 10px;
+            min-height: 40px;
+            padding: 8px 12px;
+            color: var(--ss-ink-secondary);
             text-decoration: none;
             font-size: 13.5px;
             font-weight: 500;
-            border-radius: 10px;
-            transition: all 0.2s ease;
-            margin-bottom: 4px;
+            border-radius: var(--ss-radius-sm);
+            transition: background-color 0.15s ease, color 0.15s ease;
+            margin-bottom: 2px;
         }
 
         .nav-link-custom:hover {
-            color: #fff;
-            background: rgba(255, 255, 255, 0.06);
+            color: var(--ss-ink);
+            background: #EEF2F6;
         }
 
         .nav-link-custom.active {
-            color: #fff;
-            background: var(--primary);
-            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+            color: var(--ss-accent);
+            background: var(--ss-accent-soft);
             font-weight: 600;
+        }
+        .nav-link-custom.active::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 8px;
+            bottom: 8px;
+            width: 3px;
+            border-radius: 2px;
+            background: var(--ss-accent);
         }
 
         .nav-link-custom i {
-            font-size: 18px;
+            font-size: 17px;
+            color: var(--ss-ink-muted);
+            flex-shrink: 0;
+        }
+        .nav-link-custom.active i {
+            color: var(--ss-accent);
         }
 
         /* Main Content */
         .main-wrapper {
-            margin-left: 260px;
+            margin-left: 256px;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
         }
 
-        /* Topbar */
+        /* Flat Crisp Topbar */
         .topbar {
-            height: 70px;
-            background: #fff;
-            border-bottom: 1px solid var(--card-border);
+            height: 60px;
+            background: var(--ss-surface);
+            border-bottom: 1px solid var(--ss-border);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 28px;
+            padding: 0 24px;
             position: sticky;
             top: 0;
             z-index: 900;
         }
 
+        .page-title-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
         .page-title-box h5 {
             margin: 0;
-            font-weight: 700;
-            color: #0F172A;
+            font-weight: 600;
+            color: var(--ss-ink);
             font-size: 18px;
+            letter-spacing: -0.015em;
         }
 
         .topbar-actions {
             display: flex;
             align-items: center;
-            gap: 18px;
+            gap: 10px;
         }
 
         .user-pill {
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding: 6px 14px 6px 6px;
-            background: #F1F5F9;
-            border-radius: 30px;
+            gap: 9px;
+            padding: 4px 6px;
+            background: transparent;
+            border-radius: var(--ss-radius-sm);
         }
 
         .user-avatar {
-            width: 32px;
-            height: 32px;
-            background: var(--primary);
+            width: 30px;
+            height: 30px;
+            background: var(--ss-accent);
             color: #fff;
-            border-radius: 50%;
+            border-radius: 9999px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 700;
-            font-size: 13px;
+            font-weight: 600;
+            font-size: 12px;
+            flex-shrink: 0;
         }
 
         .content-body {
-            padding: 28px;
+            padding: 24px;
             flex-grow: 1;
         }
 
-        /* Card Custom */
+        /* Flat Hairline Card (no heavy shadow, radius 12px) */
         .card-custom {
-            background: #fff;
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+            background: var(--ss-surface);
+            border: 1px solid var(--ss-border);
+            border-radius: var(--ss-radius-md);
+            box-shadow: none;
             padding: 20px;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
-        /* Badge Custom */
+        /* Functional Status Badges only (radius 6px) */
         .badge-status {
-            padding: 6px 12px;
-            border-radius: 8px;
+            padding: 4px 8px;
+            border-radius: var(--ss-radius-xs);
             font-size: 12px;
-            font-weight: 600;
+            font-weight: 500;
         }
-        .badge-trong { background: #ECFDF5; color: #059669; }
-        .badge-dango { background: #EEF2FF; color: #4F46E5; }
-        .badge-baotri { background: #FFFBEB; color: #D97706; }
-        .badge-dadat { background: #F5F3FF; color: #7C3AED; }
+        .badge-trong { background: var(--ss-success-soft); color: var(--ss-success); }
+        .badge-dango { background: var(--ss-accent-soft); color: var(--ss-accent); }
+        .badge-baotri { background: var(--ss-warning-soft); color: var(--ss-warning); }
+        .badge-dadat { background: #F1F5F9; color: var(--ss-ink-secondary); }
 
         /* Kanban Styles */
         .kanban-col {
@@ -319,7 +420,7 @@
             canvas { max-width: 100% !important; }
         }
 
-        /* ===== Floating AI Chat Bubble (Admin / Quản lý / Cư dân) ===== */
+        /* ===== Calm Linear-style Floating Assistant Launcher ===== */
         .ss-ai-bubble-launcher {
             position: fixed;
             right: 20px;
@@ -327,49 +428,35 @@
             z-index: 1080;
             display: inline-flex;
             align-items: center;
-            gap: 10px;
-            min-height: 48px;
-            padding: 10px 18px;
-            border: 0;
-            border-radius: 999px;
+            gap: 8px;
+            min-height: 44px;
+            padding: 9px 14px;
+            border: 1px solid #1E293B;
+            border-radius: var(--ss-radius-sm);
             color: #fff;
-            font-weight: 700;
-            font-size: 13.5px;
-            background: linear-gradient(135deg, #6D28D9, #2563EB);
-            box-shadow: 0 12px 28px rgba(79, 70, 229, 0.38);
+            font-weight: 600;
+            font-size: 13px;
+            background: var(--ss-ink);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
             cursor: pointer;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            transition: background-color 0.15s ease, transform 0.15s ease;
         }
         .ss-ai-bubble-launcher:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 16px 32px rgba(79, 70, 229, 0.45);
-        }
-        .ss-ai-bubble-dot {
-            width: 9px;
-            height: 9px;
-            border-radius: 50%;
-            background: #34D399;
-            box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
-            animation: ssAiPulse 2s infinite;
-        }
-        @@keyframes ssAiPulse {
-            0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.75); }
-            70% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+            background: #1E293B;
         }
         .ss-ai-chat-popup {
             position: fixed;
             right: 20px;
-            bottom: 80px;
+            bottom: 74px;
             z-index: 1085;
             width: 385px;
             max-width: calc(100vw - 24px);
             height: 520px;
             max-height: calc(100vh - 104px);
-            background: #fff;
-            border: 1px solid #CBD5E1;
-            border-radius: 18px;
-            box-shadow: 0 22px 48px rgba(15, 23, 42, 0.22);
+            background: var(--ss-surface);
+            border: 1px solid var(--ss-border-strong);
+            border-radius: var(--ss-radius-md);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -378,7 +465,7 @@
         .ss-ai-popup-header {
             padding: 12px 14px;
             color: #fff;
-            background: linear-gradient(135deg, #4F46E5, #2563EB);
+            background: var(--ss-ink);
         }
         .ss-ai-role-lock-bar {
             display: flex;
@@ -572,15 +659,44 @@
             100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
         }
 
-        /* ===== SmartStay Light / Dark Mode Support ===== */
+        /* ===== SmartStay Light / Dark Mode Support (5 Core Dark Tokens) ===== */
         body.ss-dark-mode {
+            --ss-canvas: #0B1120;
+            --ss-surface: #111827;
+            --ss-border: #1E293B;
+            --ss-ink: #F8FAFC;
+            --ss-accent: #818CF8;
             --body-bg: #0B1120;
             --card-border: #1E293B;
             background-color: #0B1120 !important;
             color: #F8FAFC !important;
         }
+        body.ss-dark-mode .sidebar {
+            background-color: #111827 !important;
+            border-right-color: #1E293B !important;
+        }
+        body.ss-dark-mode .sidebar-brand {
+            border-bottom-color: #1E293B !important;
+        }
+        body.ss-dark-mode .brand-text {
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .nav-link-custom {
+            color: #94A3B8 !important;
+        }
+        body.ss-dark-mode .nav-link-custom:hover {
+            background-color: #1E293B !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .nav-link-custom.active {
+            background-color: #1E1B4B !important;
+            color: #A5B4FC !important;
+        }
+        body.ss-dark-mode .nav-link-custom.active i {
+            color: #A5B4FC !important;
+        }
         body.ss-dark-mode .topbar {
-            background: #0F172A !important;
+            background: #111827 !important;
             border-bottom-color: #1E293B !important;
         }
         body.ss-dark-mode .page-title-box h5,
@@ -666,11 +782,11 @@
     <aside class="sidebar">
         <div class="sidebar-brand">
             <div class="brand-icon">
-                <i class="bi bi-buildings-fill"></i>
+                <i class="bi bi-building"></i>
             </div>
             <div>
                 <p class="brand-text">SmartStay</p>
-                <p class="brand-sub">Hệ sinh thái Quản trị Lưu trú</p>
+                <p class="brand-sub">Quản lý lưu trú</p>
             </div>
             <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Đóng menu"><i class="bi bi-x-lg"></i></button>
         </div>
@@ -678,90 +794,97 @@
         <div class="sidebar-menu">
             @if (role == "Admin" || role == "QuanLy")
             {
-                <div class="menu-label">Vận hành cốt lõi</div>
+                <div class="menu-label">Vận hành</div>
                 <a href="/" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")">
-                    <i class="bi bi-grid-1x2-fill"></i> Dashboard Tổng quan
+                    <i class="bi bi-grid"></i> Tổng quan
                 </a>
                 <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")">
-                    <i class="bi bi-diagram-3-fill"></i> Sơ đồ phòng (Matrix)
+                    <i class="bi bi-diagram-3"></i> Sơ đồ phòng
                 </a>
                 var isRoomPublishPage = ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong"
                     && ViewContext.RouteData.Values["Action"]?.ToString() == "QuanLyDangPhong";
                 var isBookingsTab = isRoomPublishPage && string.Equals(Context.Request.Query["tab"], "bookings", StringComparison.OrdinalIgnoreCase);
                 <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(isRoomPublishPage && !isBookingsTab ? "active" : "")">
-                    <i class="bi bi-camera-reels-fill"></i>
-                    <span class="flex-grow-1">Quản Lý Đăng Phòng &amp; Tour</span>
+                    <i class="bi bi-camera-video"></i>
+                    <span class="flex-grow-1">Đăng phòng &amp; Video Tour</span>
                 </a>
                 <a href="/Phong/QuanLyDangPhong?tab=bookings" class="nav-link-custom @(isBookingsTab ? "active" : "")">
-                    <i class="bi bi-clipboard2-check-fill"></i>
-                    <span class="flex-grow-1">Duyệt Đăng Ký Phòng</span>
-                    <span id="ssSidebarPendingBookingBadge" class="badge rounded-pill bg-danger d-none" style="font-size: 10px;">0</span>
+                    <i class="bi bi-clipboard2-check"></i>
+                    <span class="flex-grow-1">Duyệt đăng ký phòng</span>
+                    <span id="ssSidebarPendingBookingBadge" class="badge rounded-2 bg-danger-subtle text-danger d-none ss-tabular" style="font-size: 11px;">0</span>
                 </a>
                 <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")">
-                    <i class="bi bi-kanban-fill"></i> Sự cố Kanban
+                    <i class="bi bi-kanban"></i> Sự cố Kanban
                 </a>
 
-                <div class="menu-label">Tài chính & Dịch vụ</div>
+                <div class="menu-label">Tài chính &amp; Hợp đồng</div>
                 <a href="/HoaDon/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HoaDon" ? "active" : "")">
-                    <i class="bi bi-receipt-cutoff"></i> Hóa đơn & VietQR
+                    <i class="bi bi-receipt"></i> Hóa đơn &amp; VietQR
                 </a>
                 <a href="/HopDong/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HopDong" ? "active" : "")">
-                    <i class="bi bi-file-earmark-text-fill"></i> Hợp đồng & Cư dân
+                    <i class="bi bi-file-earmark-text"></i> Hợp đồng &amp; Cư dân
                 </a>
 
-                <div class="menu-label">Truyền thông & Hệ thống</div>
+                <div class="menu-label">Truyền thông &amp; Hệ thống</div>
                 <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")">
-                    <i class="bi bi-megaphone-fill"></i> Bảng tin & Sự kiện
+                    <i class="bi bi-megaphone"></i> Thông báo &amp; Sự kiện
                 </a>
                 <a href="/SpamPenalty/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SpamPenalty" ? "active" : "")">
-                    <i class="bi bi-shield-lock-fill"></i>
-                    <span class="flex-grow-1">Xử phạt &amp; Khóa Spam</span>
-                    <span id="ssSidebarPenaltyBadge" class="badge rounded-pill bg-danger d-none" style="font-size: 10px;">0</span>
+                    <i class="bi bi-shield-lock"></i>
+                    <span class="flex-grow-1">Xử phạt &amp; Chống spam</span>
+                    <span id="ssSidebarPenaltyBadge" class="badge rounded-2 bg-danger-subtle text-danger d-none ss-tabular" style="font-size: 11px;">0</span>
                 </a>
                 @if (role == "Admin")
                 {
                     <a href="/HeThong/CauHinh" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HeThong" ? "active" : "")">
-                        <i class="bi bi-gear-fill"></i> Cấu hình & Ngân hàng
+                        <i class="bi bi-sliders"></i> Cấu hình &amp; Ngân hàng
                     </a>
                 }
             }
             else if (role == "KyThuat")
             {
-                <div class="menu-label">Nhiệm vụ Kỹ thuật</div>
+                <div class="menu-label">Nhiệm vụ kỹ thuật</div>
                 <a href="/SuCo/Kanban" class="nav-link-custom active">
-                    <i class="bi bi-kanban-fill"></i> Kanban Sự Cố & Lệnh Sửa
+                    <i class="bi bi-kanban"></i> Kanban sự cố
                 </a>
                 <a href="/Phong/SoDo" class="nav-link-custom">
-                    <i class="bi bi-diagram-3-fill"></i> Tình trạng Thiết bị Phòng
+                    <i class="bi bi-diagram-3"></i> Thiết bị theo phòng
                 </a>
                 <div class="menu-label">Thông tin chung</div>
                 <a href="/ThongBao/Index" class="nav-link-custom">
-                    <i class="bi bi-megaphone-fill"></i> Bảng tin & Thông báo
+                    <i class="bi bi-megaphone"></i> Thông báo tòa nhà
                 </a>
             }
             else
             {
-                <div class="menu-label">Cổng Cư Dân (@(roomCode ?? "P.305"))</div>
+                var hasResidentRoom = !string.IsNullOrWhiteSpace(roomCode);
+                <div class="menu-label">Cổng cư dân · @(hasResidentRoom ? roomCode : "Chưa có phòng")</div>
                 <a href="/CuDan/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CuDan" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")">
-                    <i class="bi bi-house-door-fill"></i> Tổng Quan Phòng Tôi
+                    <i class="bi bi-house"></i> Tổng quan
                 </a>
-                <a href="/CuDan/HoaDon" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "HoaDon" ? "active" : "")">
-                    <i class="bi bi-receipt-cutoff"></i> Hóa Đơn & Mã VietQR
-                </a>
-                <a href="/CuDan/ChiaTien" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChiaTien" ? "active" : "")">
-                    <i class="bi bi-pie-chart-fill text-warning"></i> Chia Tiền Phòng Ở Ghép
-                </a>
-                <a href="/CuDan/AiOcr" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiOcr" ? "active" : "")">
-                    <i class="bi bi-camera-fill text-danger"></i> AI Quét Công Tơ Điện Nước
-                </a>
+                @if (hasResidentRoom)
+                {
+                    <a href="/CuDan/HoaDon" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "HoaDon" ? "active" : "")">
+                        <i class="bi bi-receipt"></i> Hóa đơn &amp; VietQR
+                    </a>
+                    <a href="/CuDan/ChiaTien" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChiaTien" ? "active" : "")">
+                        <i class="bi bi-pie-chart"></i> Chia tiền phòng
+                    </a>
+                    <a href="/CuDan/AiOcr" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiOcr" ? "active" : "")">
+                        <i class="bi bi-speedometer2"></i> Ghi chỉ số điện nước
+                    </a>
+                }
                 <a href="/CuDan/AiConcierge" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiConcierge" ? "active" : "")">
-                    <i class="bi bi-robot text-purple" style="color: #A78BFA;"></i> Trợ Lý Ảo AI Tự Hành
+                    <i class="bi bi-chat-left-text"></i> Trợ lý SmartStay
                 </a>
-                <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")">
-                    <i class="bi bi-tools"></i> Báo Hỏng Hóc & Sự Cố
-                </a>
+                @if (hasResidentRoom)
+                {
+                    <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")">
+                        <i class="bi bi-tools"></i> Báo sự cố
+                    </a>
+                }
                 <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")">
-                    <i class="bi bi-megaphone-fill"></i> Thông Báo & Nội Quy
+                    <i class="bi bi-megaphone"></i> Thông báo &amp; Nội quy
                 </a>
             }
         </div>
@@ -778,29 +901,21 @@
             </div>
 
             <div class="topbar-actions">
-                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill d-none d-md-inline-block">
-                    <i class="bi bi-database-check me-1"></i> Supabase PostgreSQL: SmartStayDB
-                </span>
-
-                <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 36px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối (Light/Dark Mode)">
-                    <i id="ssThemeToggleIcon" class="bi bi-moon-stars-fill"></i>
+                <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 38px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối">
+                    <i id="ssThemeToggleIcon" class="bi bi-moon"></i>
                 </button>
 
                 <div class="user-pill">
-                    <div class="user-avatar" style="@(role == "Admin" ? "background: #8B5CF6;" : (role == "QuanLy" ? "background: #0F766E;" : (role == "KyThuat" ? "background: #10B981;" : "background: #2563EB;")))">
+                    <div class="user-avatar">
                         @userInitial
                     </div>
                     <div class="user-info">
-                        <div style="font-size: 13px; font-weight: 700; line-height: 1.2;">@fullName</div>
-                        <div style="font-size: 11px; color: #64748B;">
-                            <span class="badge @(role == "Admin" ? "text-white" : (role == "QuanLy" ? "bg-info text-dark" : (role == "KyThuat" ? "bg-success text-white" : "bg-primary text-white"))) px-2 py-0" style="@(role == "Admin" ? "background:#8B5CF6;" : "") font-size: 10px;">
-                                @roleName
-                            </span>
-                        </div>
+                        <div style="font-size: 13px; font-weight: 600; line-height: 1.2;">@fullName</div>
+                        <div style="font-size: 12px; color: var(--ss-ink-muted); line-height: 1.2;">@roleName</div>
                     </div>
                 </div>
 
-                <a href="/Account/Logout" class="btn btn-sm btn-outline-danger px-3 py-1 rounded-pill" title="Đăng xuất khỏi hệ thống">
+                <a href="/Account/Logout" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center" style="min-height: 38px;" title="Đăng xuất khỏi hệ thống">
                     <i class="bi bi-box-arrow-right"></i><span class="btn-logout-text ms-1">Đăng xuất</span>
                 </a>
             </div>
@@ -837,23 +952,22 @@
     </script>
 
     <!-- Bong bóng Chat AI Hỗ trợ Admin / Ban Quản lý / Người dùng -->
-    <div id="ssAiBubbleRoot" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "P.305")">
-        <button type="button" id="ssAiLauncherBtn" class="ss-ai-bubble-launcher" aria-label="Mở Trợ lý AI SmartStay">
-            <span class="ss-ai-bubble-dot"></span>
-            <i class="bi bi-robot fs-5"></i>
-            <span class="ss-ai-label">AI Hỗ Trợ @(role == "Admin" ? "Admin" : (role == "QuanLy" ? "Quản Lý" : (role == "KyThuat" ? "Kỹ Thuật" : "Cư Dân")))</span>
+    <div id="ssAiBubbleRoot" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "")">
+        <button type="button" id="ssAiLauncherBtn" class="ss-ai-bubble-launcher" aria-label="Mở Trợ lý SmartStay">
+            <i class="bi bi-chat-left-text"></i>
+            <span class="ss-ai-label">Trợ lý SmartStay</span>
         </button>
 
-        <section id="ssAiChatPopup" class="ss-ai-chat-popup d-none" aria-label="Hộp thoại Trợ lý AI SmartStay">
+        <section id="ssAiChatPopup" class="ss-ai-chat-popup d-none" aria-label="Hộp thoại Trợ lý SmartStay">
             <div class="ss-ai-popup-header">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-2 min-width-0">
-                        <div class="rounded-circle bg-white bg-opacity-25 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 34px; height: 34px;">
-                            <i class="bi bi-stars fs-6"></i>
+                        <div class="rounded-2 bg-white bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;">
+                            <i class="bi bi-chat-left-text"></i>
                         </div>
                         <div class="min-width-0">
-                            <div class="fw-bold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">SmartStay AI Copilot</div>
-                            <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11px; opacity: 0.9;">Hỗ trợ Admin, Quản lý & Cư dân 24/7</div>
+                            <div class="fw-semibold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">Trợ lý SmartStay</div>
+                            <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11.5px; opacity: 0.8;">Hỗ trợ vận hành &amp; tra cứu cư dân</div>
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-1 flex-shrink-0">
@@ -874,7 +988,7 @@
                                 ? "AI Điều Hành Ban Quản Lý"
                                 : (role == "KyThuat"
                                     ? "AI Kỹ Thuật Viên (Chỉ Bảo Trì)"
-                                    : $"AI Hỗ Trợ Cư Dân ({roomCode ?? "P.305"})")))
+                                    : $"AI Hỗ Trợ Cư Dân ({(string.IsNullOrWhiteSpace(roomCode) ? "Chưa có phòng" : roomCode)})")))
                     </span>
                     @if (role == "CuDan")
                     {
@@ -1054,7 +1168,7 @@
             var serverUserId = Number(root.getAttribute('data-userid') || '0');
             var serverRole = (root.getAttribute('data-role') || 'CuDan');
             var fullName = root.getAttribute('data-fullname') || 'Người dùng SmartStay';
-            var roomCode = root.getAttribute('data-room') || 'P.305';
+            var roomCode = root.getAttribute('data-room') || 'Chưa có phòng';
             var activeMode = serverRole === 'Admin' ? 'admin' : (serverRole === 'QuanLy' ? 'manager' : (serverRole === 'KyThuat' ? 'technician' : 'resident'));
             var currentGreeting = '';
             var currentChips = [];
@@ -2082,7 +2196,7 @@
             function applyTheme(dark) {
                 document.body.classList.toggle('ss-dark-mode', !!dark);
                 if (themeIcon) {
-                    themeIcon.className = dark ? 'bi bi-sun-fill text-warning' : 'bi bi-moon-stars-fill';
+                    themeIcon.className = dark ? 'bi bi-sun' : 'bi bi-moon';
                 }
             }
             var savedDark = false;

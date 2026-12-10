@@ -1,6 +1,24 @@
 @{
     ViewData["Title"] = "Chia Tiền Phòng Ở Ghép & Đa Mã VietQR Động - SmartStay";
+    var hasRoom = (ViewBag.HasRoom as bool?) == true;
+    var roomCode = (ViewBag.RoomCode as string) ?? string.Empty;
 }
+
+@if (!hasRoom)
+{
+    <div class="card-custom text-center py-5">
+        <i class="bi bi-pie-chart-fill text-primary fs-1 mb-3 d-inline-block"></i>
+        <h5 class="fw-bold text-slate-900 mb-2">Bạn chưa có phòng lưu trú để chia tiền phòng</h5>
+        <p class="text-muted fs-8 mb-4 mx-auto" style="max-width: 520px;">
+            Tính năng Chia Tiền Phòng Ở Ghép &amp; Đa Mã VietQR chỉ khả dụng sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt hợp đồng trên hệ thống.
+        </p>
+        <a href="/CuDan/Index" class="btn btn-primary rounded-pill px-4">
+            <i class="bi bi-house-door me-1"></i> Quay lại Tổng Quan
+        </a>
+    </div>
+}
+else
+{
 
 <!-- Alert thông báo -->
 <div id="splitAlert" class="alert alert-success alert-dismissible fade d-none rounded-3 shadow-sm mb-4" role="alert">
@@ -275,8 +293,146 @@
 </div>
 
 <script>
+    const SPLIT_STORAGE_KEY = 'smartstay_split_bill_v2';
     let currentScannedIndex = 2;
-    let user3Paid = false;
+    let currentSplitMethod = 'equal';
+    let splitMembers = [
+        { name: 'Hồ Ngọc Bảo', roleBadge: 'Trưởng phòng', mssv: '2380600133', code: 'BAO1', isPaid: true, stayDays: 30, customRatio: 0.40 },
+        { name: 'Nguyễn Dương Bảo', roleBadge: 'Thành viên 2', mssv: '2380600154', code: 'BAO2', isPaid: true, stayDays: 28, customRatio: 0.30 },
+        { name: 'Trần Hoàng Gia Bảo', roleBadge: 'Thành viên 3', mssv: '2380600178', code: 'BAO3', isPaid: false, stayDays: 20, customRatio: 0.30 }
+    ];
+
+    function computeMemberAmounts(method) {
+        const total = 4159000;
+        const fixedCost = 3800000;
+        const utilCost = 359000;
+        if (method === 'days') {
+            const totalDays = splitMembers.reduce((s, m) => s + (m.stayDays || 30), 0) || 1;
+            const fixedEach = fixedCost / splitMembers.length;
+            const a1 = Math.round(fixedEach + utilCost * ((splitMembers[0].stayDays || 30) / totalDays));
+            const a2 = Math.round(fixedEach + utilCost * ((splitMembers[1].stayDays || 28) / totalDays));
+            const a3 = total - a1 - a2;
+            return [a1, a2, a3];
+        }
+        if (method === 'custom') {
+            const a1 = Math.round(total * (splitMembers[0].customRatio || 0.40));
+            const a2 = Math.round(total * (splitMembers[1].customRatio || 0.30));
+            const a3 = total - a1 - a2;
+            return [a1, a2, a3];
+        }
+        return [1386333, 1386333, 1386334];
+    }
+
+    function applySplitStateToUi() {
+        const amounts = computeMemberAmounts(currentSplitMethod);
+        const fmt = (n) => Math.round(n).toLocaleString('vi-VN') + ' đ';
+
+        const sel = document.querySelector('select[onchange*="changeSplitMethod"]');
+        if (sel && sel.value !== currentSplitMethod) sel.value = currentSplitMethod;
+
+        const subs = currentSplitMethod === 'days'
+            ? ['Ở thực tế: 30/30 ngày', 'Ở thực tế: 28/30 ngày', 'Ở thực tế: 20/30 ngày (Về quê 10 ngày)']
+            : currentSplitMethod === 'custom'
+                ? ['Tỷ lệ thỏa thuận: 40%', 'Tỷ lệ thỏa thuận: 30%', 'Tỷ lệ thỏa thuận: 30%']
+                : ['Chia đều: 1/3 hóa đơn', 'Chia đều: 1/3 hóa đơn', 'Chia đều: 1/3 hóa đơn'];
+
+        let collected = 0;
+        let paidCount = 0;
+        for (let i = 0; i < 3; i++) {
+            const idx = i + 1;
+            const m = splitMembers[i];
+            const amt = amounts[i];
+            if (m.isPaid) { collected += amt; paidCount++; }
+            const amtEl = document.getElementById(`amount-user${idx}`);
+            const subEl = document.getElementById(`sub-user${idx}`);
+            const qrEl = document.getElementById(`qr-user${idx}`);
+            const badgeEl = document.getElementById(`badge-user${idx}`);
+            if (amtEl) {
+                amtEl.innerText = fmt(amt);
+                amtEl.className = m.isPaid ? 'fw-bold fs-5 text-success' : 'fw-bold fs-5 text-danger';
+            }
+            if (subEl) subEl.innerText = subs[i];
+            if (qrEl) qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=1E3A8A&data=SMARTSTAY_SANDBOX_PAY|VA:VA-P305-${m.code}|AMOUNT:${amt}|DEMO_SAFE`;
+            if (badgeEl) {
+                badgeEl.className = m.isPaid ? 'badge bg-success text-white py-1 px-2' : 'badge bg-warning text-dark py-1 px-2';
+                badgeEl.innerHTML = m.isPaid ? '<i class="bi bi-check-circle me-1"></i> Đã nộp' : '<i class="bi bi-clock-history me-1"></i> Chưa nộp';
+            }
+        }
+
+        const user3Paid = !!splitMembers[2].isPaid;
+        const card3 = document.getElementById('card-user3');
+        const btn3 = document.getElementById('btn-pay-user3');
+        if (card3) {
+            card3.style.background = user3Paid ? '#FFFFFF' : '#FFFDF5';
+            card3.className = user3Paid ? 'card-custom h-100 border border-success-subtle shadow-sm' : 'card-custom h-100 border border-warning shadow-sm';
+        }
+        if (btn3) {
+            btn3.disabled = user3Paid;
+            btn3.className = user3Paid ? 'btn btn-sm btn-outline-success w-100 rounded-3' : 'btn btn-sm btn-success w-100 rounded-3 shadow-sm';
+            btn3.innerHTML = user3Paid ? '<i class="bi bi-patch-check-fill me-1"></i> Đã Đối Soát Thành Công' : '<i class="bi bi-qr-code-scan me-1"></i> Quét QR & Thanh Toán Sandbox 1 Chạm';
+        }
+
+        const pct = Math.round((paidCount / 3) * 100);
+        const bar = document.getElementById('progressBar');
+        const pText = document.getElementById('progressText');
+        const colEl = document.getElementById('collectedAmount');
+        const remEl = document.getElementById('remainingAmount');
+        if (bar) bar.style.width = `${pct}%`;
+        if (pText) {
+            pText.innerText = `${paidCount} / 3 Bạn đã thanh toán (${pct}%)`;
+            pText.className = paidCount === 3 ? 'fw-bold fs-7 text-success' : 'fw-bold fs-7 text-primary';
+        }
+        if (colEl) colEl.innerText = fmt(collected);
+        if (remEl) remEl.innerText = fmt(Math.max(0, 4159000 - collected));
+    }
+
+    async function persistSplitBillToCloud() {
+        try {
+            localStorage.setItem(SPLIT_STORAGE_KEY, JSON.stringify({ splitMethod: currentSplitMethod, members: splitMembers }));
+        } catch (_) { }
+        try {
+            await fetch('/api/split-bills/current', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    billingPeriod: '2026-10',
+                    invoiceCode: 'HĐ-2026-10-305',
+                    splitMethod: currentSplitMethod,
+                    totalAmount: 4159000,
+                    fixedCost: 3800000,
+                    utilityCost: 359000,
+                    members: splitMembers
+                })
+            });
+        } catch (_) { }
+    }
+
+    async function loadSplitBillFromCloud() {
+        try {
+            const cached = localStorage.getItem(SPLIT_STORAGE_KEY);
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                if (parsed && parsed.splitMethod) currentSplitMethod = parsed.splitMethod;
+                if (parsed && Array.isArray(parsed.members) && parsed.members.length === 3) splitMembers = parsed.members;
+                applySplitStateToUi();
+            }
+        } catch (_) { }
+
+        try {
+            const res = await fetch('/api/split-bills/current?period=2026-10', { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const json = await res.json();
+            if (json && json.exists && json.data) {
+                if (json.data.splitMethod) currentSplitMethod = json.data.splitMethod;
+                if (Array.isArray(json.data.members) && json.data.members.length === 3) {
+                    splitMembers = json.data.members;
+                }
+                localStorage.setItem(SPLIT_STORAGE_KEY, JSON.stringify({ splitMethod: currentSplitMethod, members: splitMembers }));
+                applySplitStateToUi();
+            }
+        } catch (_) { }
+    }
 
     function openQrScannerModal(idx) {
         const modalEl = document.getElementById('modalQrScanner');
@@ -287,19 +443,15 @@
 
     function loadQrIntoScanner(idx) {
         currentScannedIndex = idx;
-        const members = [
-            { name: 'Hồ Ngọc Bảo (Trưởng phòng)', va: 'VA-P305-BAO1', syntax: 'HD1026 P305 BAO1', amountId: 'amount-user1', qrId: 'qr-user1', paid: true },
-            { name: 'Nguyễn Dương Bảo', va: 'VA-P305-BAO2', syntax: 'HD1026 P305 BAO2', amountId: 'amount-user2', qrId: 'qr-user2', paid: true },
-            { name: 'Trần Hoàng Gia Bảo', va: 'VA-P305-BAO3', syntax: 'HD1026 P305 BAO3', amountId: 'amount-user3', qrId: 'qr-user3', paid: user3Paid }
-        ];
-        const m = members[idx];
-        document.getElementById('scannerQrImg').src = document.getElementById(m.qrId).src;
-        document.getElementById('scanVaCode').innerText = m.va;
+        const m = splitMembers[idx];
+        const qrId = `qr-user${idx + 1}`;
+        const amountId = `amount-user${idx + 1}`;
+        document.getElementById('scannerQrImg').src = document.getElementById(qrId).src;
+        document.getElementById('scanVaCode').innerText = `VA-P305-${m.code}`;
         document.getElementById('scanMemberName').innerText = m.name;
-        document.getElementById('scanAmount').innerText = document.getElementById(m.amountId).innerText;
-        document.getElementById('scanSyntax').innerText = m.syntax;
+        document.getElementById('scanAmount').innerText = document.getElementById(amountId).innerText;
+        document.getElementById('scanSyntax').innerText = `HD1026 P305 ${m.code}`;
 
-        // Hiệu ứng quét Laser 600ms
         document.getElementById('scannerLaser').style.display = 'block';
         document.getElementById('scannerFrameBorder').style.borderColor = '#38BDF8';
         document.getElementById('scannerStatusBadge').className = 'badge bg-info text-dark px-3 py-1 rounded-pill fs-9';
@@ -310,10 +462,10 @@
             document.getElementById('scannerFrameBorder').style.borderColor = '#10B981';
             document.getElementById('scannerStatusBadge').className = 'badge bg-success text-white px-3 py-1 rounded-pill fs-9';
             document.getElementById('scannerStatusBadge').innerText = '✓ ĐÃ QUÉT & GIẢI MÃ THÀNH CÔNG QR TOKEN';
-        }, 600);
+        }, 450);
 
         const btn = document.getElementById('btnConfirmScannedQr');
-        if (m.paid) {
+        if (m.isPaid) {
             btn.className = 'btn btn-outline-success w-100 rounded-3 fw-bold py-2';
             btn.disabled = true;
             btn.innerHTML = '<i class="bi bi-patch-check-fill me-1"></i> MÃ QR NÀY ĐÃ ĐỐI SOÁT THANH TOÁN';
@@ -324,80 +476,29 @@
         }
     }
 
-    function confirmScannedQrPayment() {
+    async function confirmScannedQrPayment() {
         bootstrap.Modal.getInstance(document.getElementById('modalQrScanner')).hide();
-        simulatePayUser3();
+        splitMembers[currentScannedIndex].isPaid = true;
+        applySplitStateToUi();
+        await persistSplitBillToCloud();
+        showSplitAlert(`✅ Đã đối soát & lưu xuống Supabase: ${splitMembers[currentScannedIndex].name} đã hoàn tất chuyển khoản!`);
     }
 
-    function simulatePayUser3() {
-        user3Paid = true;
-        document.getElementById('badge-user3').className = 'badge bg-success text-white py-1 px-2';
-        document.getElementById('badge-user3').innerHTML = '<i class="bi bi-check-circle me-1"></i> Đã nộp';
-        document.getElementById('card-user3').style.background = '#FFFFFF';
-        document.getElementById('card-user3').className = 'card-custom h-100 border border-success-subtle shadow-sm';
-        
-        document.getElementById('btn-pay-user3').className = 'btn btn-sm btn-outline-success w-100 rounded-3';
-        document.getElementById('btn-pay-user3').disabled = true;
-        document.getElementById('btn-pay-user3').innerHTML = '<i class="bi bi-patch-check-fill me-1"></i> Đã Đối Soát Thành Công';
-
-        // Cập nhật thanh tiến độ 100%
-        document.getElementById('progressBar').style.width = '100%';
-        document.getElementById('progressText').innerText = '3 / 3 Bạn đã thanh toán hoàn tất (100%)';
-        document.getElementById('progressText').className = 'fw-bold fs-7 text-success';
-        document.getElementById('collectedAmount').innerText = '4.159.000 đ';
-        document.getElementById('remainingAmount').innerText = '0 đ';
-
-        showSplitAlert('Ngân hàng báo có: Trần Hoàng Gia Bảo đã chuyển khoản 1.386.334 đ qua VietQR Napas 247! Hóa đơn phòng P.305 đã hoàn tất 100%.');
-    }
-
-    function recalcSplitBills() {
-        showSplitAlert('Đã tính toán lại công thức chia tiền điện nước và tiền phòng theo quy chế Co-Living 2026.');
+    async function recalcSplitBills() {
+        applySplitStateToUi();
+        await persistSplitBillToCloud();
+        showSplitAlert('✅ Đã tính lại và lưu bền vững công thức chia tiền phòng xuống Supabase PostgreSQL.');
     }
 
     function sendReminderAll() {
-        showSplitAlert('Đã gửi thông báo nhắc nợ Push Notification và Email kèm link VietQR cá nhân tới Trần Hoàng Gia Bảo!');
+        showSplitAlert('Đã gửi thông báo nhắc nợ Push Notification kèm link VietQR cá nhân tới các thành viên chưa nộp!');
     }
 
-    function changeSplitMethod(val) {
-        const total = 4159000;
-        const fixedCost = 3800000; // Tiền phòng 3.5tr + Dịch vụ chung 300k chia đều
-        const utilCost = 359000;   // Điện 254k + Nước 105k chia theo ngày ở thực tế
-        let a1 = 1386333, a2 = 1386333, a3 = 1386334;
-
-        if (val === 'days') {
-            // Bảo 1 (30 ngày), Bảo 2 (28 ngày), Bảo 3 (20 ngày - về quê thực tập) -> Tổng 78 ngày
-            const fixedEach = fixedCost / 3;
-            a1 = Math.round(fixedEach + utilCost * (30 / 78));
-            a2 = Math.round(fixedEach + utilCost * (28 / 78));
-            a3 = total - a1 - a2;
-            document.getElementById('sub-user1').innerText = 'Ở thực tế: 30/30 ngày';
-            document.getElementById('sub-user2').innerText = 'Ở thực tế: 28/30 ngày';
-            document.getElementById('sub-user3').innerText = 'Ở thực tế: 20/30 ngày (Về quê 10 ngày)';
-            showSplitAlert('Đã chuyển sang chia theo số ngày ở thực tế: Tiền phòng chia đều, riêng Tiền Điện + Nước chia theo số ngày ở (Bảo 1: 30 ngày, Bảo 2: 28 ngày, Bảo 3: 20 ngày).');
-        } else if (val === 'custom') {
-            a1 = Math.round(total * 0.40);
-            a2 = Math.round(total * 0.30);
-            a3 = total - a1 - a2;
-            document.getElementById('sub-user1').innerText = 'Tỷ lệ thỏa thuận: 40%';
-            document.getElementById('sub-user2').innerText = 'Tỷ lệ thỏa thuận: 30%';
-            document.getElementById('sub-user3').innerText = 'Tỷ lệ thỏa thuận: 30%';
-            showSplitAlert('Đã chuyển sang chia theo tỷ lệ thỏa thuận cá nhân (40% - 30% - 30%).');
-        } else {
-            document.getElementById('sub-user1').innerText = 'Chia đều: 1/3 hóa đơn';
-            document.getElementById('sub-user2').innerText = 'Chia đều: 1/3 hóa đơn';
-            document.getElementById('sub-user3').innerText = 'Chia đều: 1/3 hóa đơn';
-            showSplitAlert('Đã chuyển sang chế độ chia đều 3 thành viên trong phòng (1/3 tổng chi phí).');
-        }
-
-        const fmt = (n) => n.toLocaleString('vi-VN') + ' đ';
-        document.getElementById('amount-user1').innerText = fmt(a1);
-        document.getElementById('amount-user2').innerText = fmt(a2);
-        document.getElementById('amount-user3').innerText = fmt(a3);
-        document.getElementById('collectedAmount').innerText = fmt(a1 + a2);
-        document.getElementById('remainingAmount').innerText = fmt(a3);
-        document.getElementById('qr-user1').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=1E3A8A&data=SMARTSTAY_SANDBOX_PAY|VA:VA-P305-BAO1|AMOUNT:${a1}|DEMO_SAFE`;
-        document.getElementById('qr-user2').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=1E3A8A&data=SMARTSTAY_SANDBOX_PAY|VA:VA-P305-BAO2|AMOUNT:${a2}|DEMO_SAFE`;
-        document.getElementById('qr-user3').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=1E3A8A&data=SMARTSTAY_SANDBOX_PAY|VA:VA-P305-BAO3|AMOUNT:${a3}|DEMO_SAFE`;
+    async function changeSplitMethod(val) {
+        currentSplitMethod = val || 'equal';
+        applySplitStateToUi();
+        await persistSplitBillToCloud();
+        showSplitAlert(`✅ Đã lưu phương thức chia tiền [${currentSplitMethod.toUpperCase()}] xuống Supabase (đồng bộ Web & App)!`);
     }
 
     function showSplitAlert(msg) {
@@ -410,4 +511,7 @@
             box.classList.add('d-none');
         }, 5000);
     }
+
+    document.addEventListener('DOMContentLoaded', loadSplitBillFromCloud);
 </script>
+}

@@ -6,20 +6,28 @@ import 'package:flutter/services.dart';
 import '../../models/meter_ocr_result.dart';
 import '../../providers/admin_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/invoice_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/api_transport.dart';
+import '../../services/local_storage_service.dart';
 import '../../services/supabase_direct_service.dart';
 import '../../services/system_config.dart';
 import '../../services/tiered_utility_service.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../widgets/smartstay_ui.dart';
 import '../../widgets/smartstay_video_player_dialog.dart';
 
 class ResidentServicesScreen extends StatefulWidget {
   final int initialTab;
+  final Function(int)? onNavigateTab;
 
-  const ResidentServicesScreen({super.key, this.initialTab = 0});
+  const ResidentServicesScreen({
+    super.key,
+    this.initialTab = 0,
+    this.onNavigateTab,
+  });
 
   @override
   State<ResidentServicesScreen> createState() => _ResidentServicesScreenState();
@@ -31,8 +39,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
 
   final _guestNameController = TextEditingController();
   final _guestPhoneController = TextEditingController();
-  final _splitTotalController = TextEditingController(text: '4159000');
-  final _memberCountController = TextEditingController(text: '3');
+  final _splitTotalController = TextEditingController(text: '0');
+  final _memberCountController = TextEditingController(text: '1');
   final _meterOldController = TextEditingController(text: '1420');
   final _meterNewController = TextEditingController(text: '1540');
   final _waterOldController = TextEditingController(text: '84');
@@ -45,50 +53,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   bool _isDoorUnlockedTemporarily = false;
   final Set<String> _claimedListings = {};
 
-  final List<_RoommateShare> _roommates = [
-    _RoommateShare(
-      name: 'Hồ Ngọc Bảo',
-      roleBadge: 'Trưởng phòng',
-      mssv: '2380600133',
-      code: 'BAO1',
-      isPaid: true,
-      stayDays: 30,
-      customRatio: 0.40,
-    ),
-    _RoommateShare(
-      name: 'Nguyễn Dương Bảo',
-      roleBadge: 'Thành viên 2',
-      mssv: '2380600154',
-      code: 'BAO2',
-      isPaid: true,
-      stayDays: 28,
-      customRatio: 0.30,
-    ),
-    _RoommateShare(
-      name: 'Trần Hoàng Gia Bảo',
-      roleBadge: 'Thành viên 3',
-      mssv: '2380600178',
-      code: 'BAO3',
-      isPaid: false,
-      stayDays: 20,
-      customRatio: 0.30,
-    ),
-  ];
+  /// Danh sách thành viên chia tiền thật của phòng (KHÔNG hardcode 3 thành viên mẫu P.305).
+  final List<_RoommateShare> _roommates = [];
 
-  final List<_GuestPass> _passes = [
-    const _GuestPass(
-      'Lê Minh Tuấn (Bạn ĐH)',
-      '0919888777',
-      'Còn 1 giờ 45 phút',
-      '8821',
-    ),
-    const _GuestPass(
-      'Shipper Giao Hàng',
-      '0908111222',
-      'Vé 1 lần (Single-use)',
-      '4902',
-    ),
-  ];
+  final List<_GuestPass> _passes = [];
 
   final List<_MarketListing> _listings = [
     _MarketListing(
@@ -165,8 +133,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   String? _uploadedWaterDataUrl;
   MeterOcrResult? _lastElectricOcrResult;
   MeterOcrResult? _lastWaterOcrResult;
-  String _electricPhotoLabel = 'Mặt đồng hồ công tơ điện tử P.305';
-  String _waterPhotoLabel = 'Mặt đồng hồ nước sinh hoạt P.305';
+  String _electricPhotoLabel = 'Ảnh mặt đồng hồ công tơ điện';
+  String _waterPhotoLabel = 'Ảnh mặt đồng hồ nước sinh hoạt';
   bool _isScanningOcr = false;
   bool _showRoiOverlay = true;
   bool _showCalculationDetail = false;
@@ -176,20 +144,381 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   DateTime? _lastLocalMeterEdit;
   final SupabaseDirectService _supabase = SupabaseDirectService();
 
-  final List<_PersonalMeterLog> _personalMeterLogs = [
-    const _PersonalMeterLog(
-      dateLabel: '20/10/2026 (Kiểm tra giữa tháng)',
-      modeLabel: 'Điện + Nước',
-      consumptionSummary: '78 kWh điện • 5 m³ nước',
-      estimatedCost: 215400,
-    ),
-    const _PersonalMeterLog(
-      dateLabel: '12/10/2026 (Sau 1 tuần lắp máy lạnh)',
-      modeLabel: 'Chỉ tính Điện',
-      consumptionSummary: '35 kWh điện (chữ điện)',
-      estimatedCost: 63000,
-    ),
-  ];
+  final List<_PersonalMeterLog> _personalMeterLogs = [];
+  bool _isSavingPersonalMeterLog = false;
+
+  int _currentUserId() {
+    try {
+      return context.read<AuthProvider>().user?.userId ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  bool _hasAssignedRoom() {
+    try {
+      return context.read<AuthProvider>().hasAssignedRoom;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String _effectiveRoomCode() {
+    try {
+      return context.read<AuthProvider>().assignedRoomCode ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _seedRoommatesFromAuthIfEmpty() {
+    if (_roommates.isNotEmpty || !_hasAssignedRoom()) return;
+    try {
+      final auth = context.read<AuthProvider>();
+      if (auth.roommates.isNotEmpty) {
+        _roommates.addAll(
+          auth.roommates.map(
+            (r) => _RoommateShare(
+              name: r.name,
+              roleBadge: r.roleBadge,
+              mssv: r.mssv,
+              code: r.code,
+              isPaid: r.isPaid,
+              stayDays: r.stayDays,
+              customRatio: r.customRatio,
+            ),
+          ),
+        );
+      } else if (auth.user != null) {
+        final u = auth.user!;
+        final cleanCode = u.username.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+        _roommates.add(
+          _RoommateShare(
+            name: u.fullName.trim().isNotEmpty ? u.fullName.trim() : u.username,
+            roleBadge: 'Đại diện phòng',
+            mssv: u.username,
+            code: cleanCode.isEmpty ? 'TV1' : (cleanCode.length > 8 ? cleanCode.substring(cleanCode.length - 8) : cleanCode),
+            isPaid: false,
+            stayDays: 30,
+            customRatio: 1.0,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  String get _personalLogsCacheKey =>
+      'smartstay_personal_meter_logs_u${_currentUserId()}';
+  String get _personalInputsCacheKey =>
+      'smartstay_personal_meter_inputs_u${_currentUserId()}';
+  String get _splitBillCacheKey =>
+      'smartstay_split_bill_v2_u${_currentUserId()}';
+  String get _guestPassesCacheKey =>
+      'smartstay_guest_passes_v2_u${_currentUserId()}';
+
+  void _hydrateLocalCaches() {
+    var changed = false;
+
+    final rawInputs = LocalStorageService.getString(_personalInputsCacheKey);
+    if (rawInputs != null && rawInputs.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawInputs);
+        if (decoded is Map) {
+          final mode = (decoded['mode'] ?? '').toString().trim();
+          if (mode == 'electric' || mode == 'water' || mode == 'both') {
+            _ocrMode = mode;
+          }
+          if (decoded['electricOld'] != null) {
+            _meterOldController.text =
+                (decoded['electricOld'] as num).round().toString();
+          }
+          if (decoded['electricNew'] != null) {
+            _meterNewController.text =
+                (decoded['electricNew'] as num).round().toString();
+          }
+          if (decoded['waterOld'] != null) {
+            _waterOldController.text =
+                (decoded['waterOld'] as num).round().toString();
+          }
+          if (decoded['waterNew'] != null) {
+            _waterNewController.text =
+                (decoded['waterNew'] as num).round().toString();
+          }
+          changed = true;
+        }
+      } catch (_) {}
+    }
+
+    final rawLogs = LocalStorageService.getString(_personalLogsCacheKey);
+    if (rawLogs != null && rawLogs.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawLogs);
+        if (decoded is List) {
+          final parsed = decoded
+              .whereType<Map>()
+              .map(
+                (item) => _PersonalMeterLog.fromJson(
+                  Map<String, dynamic>.from(item),
+                ),
+              )
+              .toList();
+          _personalMeterLogs
+            ..clear()
+            ..addAll(parsed);
+          changed = true;
+        }
+      } catch (_) {}
+    }
+
+    if (_hasAssignedRoom()) {
+      final currentRoom = _effectiveRoomCode();
+      final rawSplit = LocalStorageService.getString(_splitBillCacheKey);
+      if (rawSplit != null && rawSplit.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawSplit);
+          if (decoded is Map) {
+            final cachedRoom = (decoded['roomCode'] ?? '').toString().trim();
+            if (cachedRoom.isEmpty || cachedRoom == currentRoom) {
+              final method = (decoded['splitMethod'] ?? '').toString().trim();
+              if (method == 'equal' || method == 'days' || method == 'custom') {
+                _splitMethod = method;
+              }
+              final members = decoded['members'];
+              if (members is List && members.isNotEmpty) {
+                final parsed = members
+                    .whereType<Map>()
+                    .map(
+                      (item) => _RoommateShare.fromJson(
+                        Map<String, dynamic>.from(item),
+                      ),
+                    )
+                    .toList();
+                if (parsed.isNotEmpty) {
+                  _roommates
+                    ..clear()
+                    ..addAll(parsed);
+                }
+              }
+              changed = true;
+            }
+          }
+        } catch (_) {}
+      }
+      _seedRoommatesFromAuthIfEmpty();
+    } else {
+      _roommates.clear();
+    }
+
+    final rawPasses = LocalStorageService.getString(_guestPassesCacheKey);
+    if (rawPasses != null && rawPasses.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawPasses);
+        if (decoded is List) {
+          final parsed = decoded
+              .whereType<Map>()
+              .map((item) => _GuestPass.fromJson(Map<String, dynamic>.from(item)))
+              .toList();
+          _passes
+            ..clear()
+            ..addAll(parsed);
+          changed = true;
+        }
+      } catch (_) {}
+    }
+
+    if (changed && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _savePersonalInputsCache() {
+    final payload = {
+      'mode': _ocrMode,
+      'electricOld': double.tryParse(_meterOldController.text) ?? 1420,
+      'electricNew': double.tryParse(_meterNewController.text) ?? 1540,
+      'waterOld': double.tryParse(_waterOldController.text) ?? 84,
+      'waterNew': double.tryParse(_waterNewController.text) ?? 92,
+    };
+    LocalStorageService.writeSync(_personalInputsCacheKey, jsonEncode(payload));
+  }
+
+  void _savePersonalLogsCache() {
+    final encoded = jsonEncode(
+      _personalMeterLogs.map((e) => e.toJson()).toList(),
+    );
+    LocalStorageService.writeSync(_personalLogsCacheKey, encoded);
+  }
+
+  void _saveGuestPassesCache() {
+    final encoded = jsonEncode(_passes.map((p) => p.toJson()).toList());
+    LocalStorageService.writeSync(_guestPassesCacheKey, encoded);
+  }
+
+  Future<bool> _persistSplitBill({
+    required double total,
+    required double fixedCost,
+    required double utilityCost,
+  }) async {
+    final room = _effectiveRoomCode();
+    if (room.isEmpty) return false;
+    final now = DateTime.now();
+    final period = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final payload = {
+      'roomCode': room,
+      'billingPeriod': period,
+      'invoiceCode': 'HĐ-$period-${room.replaceAll('.', '')}',
+      'splitMethod': _splitMethod,
+      'totalAmount': total,
+      'fixedCost': fixedCost,
+      'utilityCost': utilityCost,
+      'members': _roommates.map((m) => m.toJson()).toList(),
+    };
+    LocalStorageService.writeSync(_splitBillCacheKey, jsonEncode(payload));
+    final res = await ApiService().saveCurrentSplitBill(payload);
+    return res != null && res['success'] == true;
+  }
+
+  Future<void> _pullPersonalMeterLogsFromBackend() async {
+    final res = await ApiService().getPersonalMeterLogs();
+    if (!mounted || res == null || res['success'] != true) return;
+
+    var changed = false;
+    final recentlyEdited = _lastLocalMeterEdit != null &&
+        DateTime.now().difference(_lastLocalMeterEdit!).inSeconds < 3;
+
+    final latest = res['latestState'];
+    if (!recentlyEdited && latest is Map) {
+      final mode = (latest['mode'] ?? '').toString().trim();
+      final elecOld = (latest['electricOld'] as num?)?.round();
+      final elecNew = (latest['electricNew'] as num?)?.round();
+      final waterOld = (latest['waterOld'] as num?)?.round();
+      final waterNew = (latest['waterNew'] as num?)?.round();
+      if ((mode == 'electric' || mode == 'water' || mode == 'both') &&
+          mode != _ocrMode) {
+        _ocrMode = mode;
+        changed = true;
+      }
+      if (elecOld != null && _meterOldController.text != '$elecOld') {
+        _meterOldController.text = '$elecOld';
+        changed = true;
+      }
+      if (elecNew != null && _meterNewController.text != '$elecNew') {
+        _meterNewController.text = '$elecNew';
+        changed = true;
+      }
+      if (waterOld != null && _waterOldController.text != '$waterOld') {
+        _waterOldController.text = '$waterOld';
+        changed = true;
+      }
+      if (waterNew != null && _waterNewController.text != '$waterNew') {
+        _waterNewController.text = '$waterNew';
+        changed = true;
+      }
+      if (changed) {
+        _savePersonalInputsCache();
+      }
+    }
+
+    final rawLogs = res['logs'];
+    if (rawLogs is List) {
+      final parsed = rawLogs
+          .whereType<Map>()
+          .map((item) => _PersonalMeterLog.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+      _personalMeterLogs
+        ..clear()
+        ..addAll(parsed);
+      _savePersonalLogsCache();
+      changed = true;
+    }
+
+    if (changed && mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _pullSplitBillFromBackend() async {
+    if (!_hasAssignedRoom()) {
+      if (_roommates.isNotEmpty && mounted) {
+        setState(() => _roommates.clear());
+      }
+      return;
+    }
+    final room = _effectiveRoomCode();
+    final res = await ApiService().getCurrentSplitBill(roomCode: room);
+    if (!mounted || res == null || res['success'] != true) return;
+    if (res['hasRoom'] == false) {
+      setState(() => _roommates.clear());
+      return;
+    }
+    final data = res['data'];
+    if (data is! Map) {
+      _seedRoommatesFromAuthIfEmpty();
+      if (mounted) setState(() {});
+      return;
+    }
+
+    var changed = false;
+    final method = (data['splitMethod'] ?? '').toString().trim();
+    if ((method == 'equal' || method == 'days' || method == 'custom') &&
+        method != _splitMethod) {
+      _splitMethod = method;
+      changed = true;
+    }
+    final rawMembers = data['members'];
+    if (rawMembers is List && rawMembers.isNotEmpty) {
+      final parsed = rawMembers
+          .whereType<Map>()
+          .map((item) => _RoommateShare.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+      if (parsed.isNotEmpty) {
+        _roommates
+          ..clear()
+          ..addAll(parsed);
+        changed = true;
+      }
+    }
+    if (changed) {
+      LocalStorageService.writeSync(
+        _splitBillCacheKey,
+        jsonEncode({
+          'roomCode': room,
+          'splitMethod': _splitMethod,
+          'members': _roommates.map((m) => m.toJson()).toList(),
+        }),
+      );
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _pullGuestPassesFromBackend() async {
+    final items = await ApiService().getGuestPasses();
+    if (!mounted || items == null) return;
+    _passes
+      ..clear()
+      ..addAll(items.map(_GuestPass.fromJson));
+    _saveGuestPassesCache();
+    setState(() {});
+  }
+
+  Future<void> _deletePersonalMeterLog(_PersonalMeterLog log) async {
+    setState(() {
+      _personalMeterLogs.removeWhere(
+        (item) =>
+            (log.id > 0 && item.id == log.id) ||
+            identical(item, log) ||
+            (log.id == 0 &&
+                item.dateLabel == log.dateLabel &&
+                item.consumptionSummary == log.consumptionSummary),
+      );
+    });
+    _savePersonalLogsCache();
+    if (log.id > 0) {
+      await ApiService().deletePersonalMeterLog(log.id);
+    }
+    if (!mounted) return;
+    _showMessage('Đã xóa bản ghi khỏi Sổ theo dõi chỉ số cá nhân của bạn.');
+  }
 
   @override
   void initState() {
@@ -199,7 +528,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       vsync: this,
       initialIndex: widget.initialTab.clamp(0, 1),
     );
-    _pullResidentMeterFromCloud();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _hydrateLocalCaches();
+      _pullResidentMeterFromCloud();
+    });
     _residentMeterSyncTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _pullResidentMeterFromCloud(),
@@ -207,7 +540,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   }
 
   Future<void> _pullResidentMeterFromCloud() async {
-    if (!mounted || _isPullingMeter) return;
+    if (!mounted || _isPullingMeter || !_hasAssignedRoom()) return;
     // Tránh ghi đè khi người dùng vừa gõ phím trong vòng 3 giây
     if (_lastLocalMeterEdit != null &&
         DateTime.now().difference(_lastLocalMeterEdit!).inSeconds < 3) {
@@ -215,66 +548,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     }
     _isPullingMeter = true;
     try {
+      await Future.wait([
+        _pullPersonalMeterLogsFromBackend(),
+        _pullSplitBillFromBackend(),
+        _pullGuestPassesFromBackend(),
+      ]);
+
       final snapshot = await _supabase.fetchUnifiedSnapshot();
       if (!mounted || snapshot == null) return;
 
       bool changed = false;
-      final meter = snapshot['chiSoCuDan'];
-      if (meter is Map) {
-        final mode = (meter['cheDo'] ?? meter['CheDo'] ?? '').toString().trim();
-        final elecOld = (meter['dienKyTruoc'] ?? meter['DienKyTruoc'] ?? 1420) as num;
-        final elecNew = (meter['dienMoiChup'] ?? meter['DienMoiChup'] ?? 1540) as num;
-        final waterOld = (meter['nuocKyTruoc'] ?? meter['NuocKyTruoc'] ?? 84) as num;
-        final waterNew = (meter['nuocMoiChup'] ?? meter['NuocMoiChup'] ?? 92) as num;
-
-        if (mode.isNotEmpty && mode != _ocrMode) {
-          _ocrMode = mode;
-          changed = true;
-        }
-        if (_meterOldController.text != elecOld.round().toString()) {
-          _meterOldController.text = elecOld.round().toString();
-          changed = true;
-        }
-        if (_meterNewController.text != elecNew.round().toString()) {
-          _meterNewController.text = elecNew.round().toString();
-          changed = true;
-        }
-        if (_waterOldController.text != waterOld.round().toString()) {
-          _waterOldController.text = waterOld.round().toString();
-          changed = true;
-        }
-        if (_waterNewController.text != waterNew.round().toString()) {
-          _waterNewController.text = waterNew.round().toString();
-          changed = true;
-        }
-      }
-
-      final cloudLogs = snapshot['soTheoDoiCuDan'];
-      if (cloudLogs is List && cloudLogs.isNotEmpty) {
-        for (final raw in cloudLogs) {
-          if (raw is! Map) continue;
-          final timeLabel = (raw['thoiDiem'] ?? raw['ThoiDiem'] ?? '').toString();
-          final modeLabel = (raw['cheDo'] ?? raw['CheDo'] ?? '').toString();
-          final summary = (raw['tomTatTieuThu'] ?? raw['TomTatTieuThu'] ?? '').toString();
-          final cost = (raw['tongTienTamTinh'] ?? raw['TongTienTamTinh'] ?? 0) as num;
-          if (summary.isEmpty) continue;
-          final exists = _personalMeterLogs.any(
-            (l) => l.consumptionSummary == summary && (l.estimatedCost - cost.toDouble()).abs() < 1,
-          );
-          if (!exists) {
-            _personalMeterLogs.insert(
-              0,
-              _PersonalMeterLog(
-                dateLabel: timeLabel.isNotEmpty ? timeLabel : 'Đồng bộ từ thiết bị khác',
-                modeLabel: modeLabel.isNotEmpty ? modeLabel : 'Điện + Nước',
-                consumptionSummary: summary,
-                estimatedCost: cost.toDouble(),
-              ),
-            );
-            changed = true;
-          }
-        }
-      }
 
       final cloudMarket = snapshot['choDoCu'];
       if (cloudMarket is List && cloudMarket.isNotEmpty) {
@@ -352,22 +635,6 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         }
       }
 
-      final cloudPasses = snapshot['veKhach'];
-      if (cloudPasses is List && cloudPasses.isNotEmpty) {
-        for (final rp in cloudPasses) {
-          if (rp is! Map) continue;
-          final name = (rp['tenKhach'] ?? rp['TenKhach'] ?? '').toString().trim();
-          final phone = (rp['soDienThoai'] ?? rp['SoDienThoai'] ?? '').toString();
-          final dur = (rp['hieuLucDen'] ?? rp['HieuLucDen'] ?? 'Trong ngày').toString();
-          final pin = (rp['maPin'] ?? rp['MaPin'] ?? '').toString().trim();
-          if (name.isEmpty || pin.isEmpty) continue;
-          if (!_passes.any((p) => p.pin == pin && p.name == name)) {
-            _passes.insert(0, _GuestPass(name, phone, dur, pin));
-            changed = true;
-          }
-        }
-      }
-
       if (changed && mounted) {
         setState(() {});
       }
@@ -376,24 +643,55 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     }
   }
 
-  void _pushResidentMeterToCloud({
+  Future<bool> _pushResidentMeterToCloud({
     bool saveToLog = false,
     String? summary,
     String? dateLabel,
     required double totalEstimatedCost,
-  }) {
+  }) async {
     _lastLocalMeterEdit = DateTime.now();
-    _supabase.syncResidentMeterCheck(
-      mode: _ocrMode,
-      elecOld: double.tryParse(_meterOldController.text) ?? 1420,
-      elecNew: double.tryParse(_meterNewController.text) ?? 1540,
-      waterOld: double.tryParse(_waterOldController.text) ?? 84,
-      waterNew: double.tryParse(_waterNewController.text) ?? 92,
-      totalEstimatedCost: totalEstimatedCost,
-      consumptionSummary: summary,
-      dateLabel: dateLabel,
-      saveToPersonalLog: saveToLog,
-    );
+    _savePersonalInputsCache();
+
+    final elecOld = double.tryParse(_meterOldController.text) ?? 1420;
+    final elecNew = double.tryParse(_meterNewController.text) ?? 1540;
+    final waterOld = double.tryParse(_waterOldController.text) ?? 84;
+    final waterNew = double.tryParse(_waterNewController.text) ?? 92;
+
+    final payload = {
+      'roomCode': _effectiveRoomCode(),
+      'mode': _ocrMode,
+      'electricOld': elecOld,
+      'electricNew': elecNew,
+      'waterOld': waterOld,
+      'waterNew': waterNew,
+      'estimatedCost': totalEstimatedCost,
+      if (summary != null && summary.isNotEmpty) 'consumptionSummary': summary,
+      if (dateLabel != null && dateLabel.isNotEmpty) 'note': dateLabel,
+      'source': 'Flutter App/Web Cá Nhân',
+      'saveToLog': saveToLog,
+    };
+
+    final res = await ApiService().savePersonalMeterLog(payload);
+    if (res != null && res['success'] == true) {
+      if (saveToLog && res['logs'] is List && mounted) {
+        final parsed = (res['logs'] as List)
+            .whereType<Map>()
+            .map(
+              (item) => _PersonalMeterLog.fromJson(
+                Map<String, dynamic>.from(item),
+              ),
+            )
+            .toList();
+        setState(() {
+          _personalMeterLogs
+            ..clear()
+            ..addAll(parsed);
+        });
+        _savePersonalLogsCache();
+      }
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -477,32 +775,93 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   // TAB 1: CHIA TIỀN PHÒNG Ở GHÉP & ĐA MÃ VIETQR (/CuDan/ChiaTien)
   // ===========================================================================
   Widget _buildSplitBill() {
-    // Liên thông trực tiếp với chỉ số Điện/Nước tạm tính từ Tab AI Quét Công Tơ
-    final elecOld = double.tryParse(_meterOldController.text) ?? 1420;
-    final elecNew = double.tryParse(_meterNewController.text) ?? 1540;
+    final auth = context.watch<AuthProvider>();
+    final invoiceProv = context.watch<InvoiceProvider>();
+    final hasRoom = auth.hasAssignedRoom;
+    final roomCode = auth.assignedRoomCode;
+
+    if (!hasRoom || roomCode == null) {
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          SmartStayEmptyState(
+            icon: Icons.pie_chart_outline_rounded,
+            title: 'Bạn chưa có phòng lưu trú',
+            subtitle:
+                'Tính năng Chia Tiền Phòng Ở Ghép & Đa Mã VietQR chỉ khả dụng sau khi bạn đăng ký thuê phòng và được Ban Quản Lý phê duyệt hợp đồng thật.',
+            actionLabel: widget.onNavigateTab != null
+                ? 'Khám Phá & Thuê Phòng'
+                : 'Kiểm tra lại trạng thái',
+            onAction: () {
+              if (widget.onNavigateTab != null) {
+                widget.onNavigateTab!.call(7);
+              } else {
+                auth.refreshProfileFromServer();
+              }
+            },
+          ),
+        ],
+      );
+    }
+
+    _seedRoommatesFromAuthIfEmpty();
+    if (_roommates.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          SmartStayEmptyState(
+            icon: Icons.groups_outlined,
+            title: 'Chưa có danh sách thành viên phòng $roomCode',
+            subtitle:
+                'Danh sách thành viên chia tiền của phòng $roomCode sẽ tự động cập nhật từ hợp đồng trên Supabase.',
+            actionLabel: 'Đồng bộ ngay',
+            onAction: () async {
+              await auth.refreshProfileFromServer();
+              await _pullSplitBillFromBackend();
+            },
+          ),
+        ],
+      );
+    }
+
+    final cleanRoom = roomCode.replaceAll('.', '').toUpperCase();
+    final activeInvoice = invoiceProv.currentUnpaidInvoice ??
+        (invoiceProv.invoices.isNotEmpty ? invoiceProv.invoices.first : null);
+    final invoiceCode = activeInvoice?.invoiceCode ??
+        auth.contract?.contractCode ??
+        'HĐ-$cleanRoom';
+    final billingLabel = activeInvoice != null
+        ? 'THÁNG ${AppFormatters.monthYear(activeInvoice.billingMonth)}'
+        : 'KỲ HIỆN TẠI';
+
+    // Lấy tiền phòng/điện/nước/dịch vụ từ hóa đơn thật (hoặc giá hợp đồng + ước tính công tơ nếu chưa xuất hóa đơn)
+    final elecOld = double.tryParse(_meterOldController.text) ?? 0;
+    final elecNew = double.tryParse(_meterNewController.text) ?? 0;
     final elecUsed = elecNew >= elecOld ? elecNew - elecOld : 0.0;
-    final elecCost = TieredUtilityService.calculateElectricity(elecUsed).totalAmount;
+    final elecCost = activeInvoice != null
+        ? activeInvoice.electricPrice
+        : TieredUtilityService.calculateElectricity(elecUsed).totalAmount;
 
-    final waterOld = double.tryParse(_waterOldController.text) ?? 84;
-    final waterNew = double.tryParse(_waterNewController.text) ?? 92;
+    final waterOld = double.tryParse(_waterOldController.text) ?? 0;
+    final waterNew = double.tryParse(_waterNewController.text) ?? 0;
     final waterUsed = waterNew >= waterOld ? waterNew - waterOld : 0.0;
-    final waterCost = TieredUtilityService.calculateWater(waterUsed).totalAmount;
+    final waterCost = activeInvoice != null
+        ? activeInvoice.waterPrice
+        : TieredUtilityService.calculateWater(waterUsed).totalAmount;
 
-    const fixedRoomRent = 3500000.0;
-    const commonServiceFee = 300000.0;
-    const fixedSharedTotal = fixedRoomRent + commonServiceFee; // 3.800.000 đ cố định
+    final fixedRoomRent = activeInvoice?.roomPrice ?? auth.contract?.monthlyRent ?? 0.0;
+    final commonServiceFee = activeInvoice?.servicePrice ?? 0.0;
+    final fixedSharedTotal = fixedRoomRent + commonServiceFee;
     final utilityTotal = elecCost + waterCost;
-    final total = fixedSharedTotal + utilityTotal;
+    final total = activeInvoice != null
+        ? activeInvoice.totalAmount
+        : (fixedSharedTotal + utilityTotal);
 
     final members = _roommates.length;
     final totalStayDays = _roommates
         .fold<int>(0, (sum, m) => sum + m.stayDays)
         .clamp(1, 999);
 
-    // Tính số tiền hợp lý theo đời sống cho từng thành viên:
-    // - 'equal': Chia đều 100% hóa đơn cho 3 người
-    // - 'days': Tiền phòng + dịch vụ cố định chia đều 3 người, riêng Tiền Điện + Nước chia theo số ngày ở thực tế!
-    // - 'custom': Chia theo tỷ lệ % thỏa thuận (ví dụ 40% - 30% - 30%)
     final List<int> memberAmounts = List.generate(members, (idx) {
       final m = _roommates[idx];
       if (_splitMethod == 'days') {
@@ -565,9 +924,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ],
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Tự động bóc tách hóa đơn tổng phòng P.305, sinh mã QR VietQR riêng cho từng bạn cùng phòng kèm thanh tiến độ thanh toán thời gian thực',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            Text(
+              'Tự động bóc tách hóa đơn tổng phòng $roomCode, sinh mã QR VietQR riêng cho từng thành viên kèm thanh tiến độ thanh toán thời gian thực',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -577,17 +936,19 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 OutlinedButton.icon(
                   icon: const Icon(Icons.refresh_rounded, size: 16),
                   label: const Text('Tính lại & Lưu Cloud', style: TextStyle(fontSize: 12)),
-                  onPressed: () {
+                  onPressed: () async {
                     setState(() {});
-                    _supabase.syncSplitBill(
-                      maChia: 'SPL-P305-T10',
-                      roomCode: 'P.305',
-                      title: 'Hóa đơn Co-Living Tháng 10/2026 (${_splitMethod.toUpperCase()})',
-                      totalAmount: total,
-                      memberCount: members,
-                      status: paidCount == members ? 'Đã thu đủ' : 'Đã thu $paidCount/$members',
+                    final synced = await _persistSplitBill(
+                      total: total,
+                      fixedCost: fixedSharedTotal,
+                      utilityCost: utilityTotal,
                     );
-                    _showMessage('Đã tính toán lại & đồng bộ bảng chia tiền phòng P.305 lên Supabase PostgreSQL!');
+                    if (!mounted) return;
+                    _showMessage(
+                      synced
+                          ? 'Đã lưu vĩnh viễn bảng chia tiền phòng $roomCode lên Supabase PostgreSQL!'
+                          : 'Đã lưu cục bộ bảng chia tiền phòng $roomCode (sẽ đồng bộ khi có mạng).',
+                    );
                   },
                 ),
                 ElevatedButton.icon(
@@ -599,9 +960,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     final targetIdx = unpaidIdx != -1 ? unpaidIdx : _roommates.length - 1;
                     final targetMember = _roommates[targetIdx];
                     final targetAmount = memberAmounts[targetIdx];
+                    final qrRef = '$invoiceCode $cleanRoom ${targetMember.code}';
                     final targetQr = SystemConfig().vietQrUrl(
                       amount: targetAmount.toDouble(),
-                      content: 'HD1026 P305 ${targetMember.code}',
+                      content: qrRef,
                     );
                     _showQrScannerSimulatorDialog(
                       scannerTitle: 'Máy Quét QR Thanh Toán Sandbox Nội Khu',
@@ -609,16 +971,21 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       decodedHeader: 'ĐÃ GIẢI MÃ TOKEN QR THANH TOÁN SANDBOX',
                       decodedLines: [
                         '• Cổng xử lý: SmartStay FinTech Sandbox (Ẩn STK thật 100%)',
-                        '• Tài khoản Định danh Ảo (VA): VA-P305-${targetMember.code}',
-                        '• Thành viên nộp: ${targetMember.name} (MSSV: ${targetMember.mssv})',
+                        '• Tài khoản Định danh Ảo (VA): VA-$cleanRoom-${targetMember.code}',
+                        '• Thành viên nộp: ${targetMember.name} (${targetMember.mssv})',
                         '• Số tiền giải mã từ QR: ${AppFormatters.currency(targetAmount.toDouble())}',
-                        '• Nội dung đối soát: HD1026 P305 ${targetMember.code}',
+                        '• Nội dung đối soát: $qrRef',
                       ],
                       confirmButtonLabel: '✓ XÁC NHẬN THANH TOÁN QUA MÃ QR VỪA QUÉT',
                       onConfirm: () {
                         setState(() => targetMember.isPaid = true);
+                        _persistSplitBill(
+                          total: total,
+                          fixedCost: fixedSharedTotal,
+                          utilityCost: utilityTotal,
+                        );
                         _showMessage(
-                          '📷 Quét QR Sandbox thành công! Đã gạch nợ ${AppFormatters.currency(targetAmount.toDouble())} cho [${targetMember.name}] qua TK Định danh Ảo VA-P305-${targetMember.code}.',
+                          '📷 Quét QR Sandbox thành công! Đã gạch nợ ${AppFormatters.currency(targetAmount.toDouble())} cho [${targetMember.name}] & lưu bền vững lên Supabase.',
                         );
                       },
                     );
@@ -629,7 +996,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   label: const Text('Nhắc nhở cả phòng nộp tiền', style: TextStyle(fontSize: 12, color: Colors.white)),
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5)),
                   onPressed: () {
-                    _showMessage('Đã gửi thông báo nhắc nợ Push Notification và Email kèm link QR Sandbox cá nhân tới các thành viên chưa nộp!');
+                    _showMessage('Đã gửi thông báo nhắc nợ Push Notification kèm link QR cá nhân tới các thành viên chưa nộp phòng $roomCode!');
                   },
                 ),
               ],
@@ -653,23 +1020,23 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'HÓA ĐƠN THÁNG 10/2026 - PHÒNG P.305 (3 THÀNH VIÊN Ở GHÉP)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E293B)),
+                    'HÓA ĐƠN $billingLabel - PHÒNG $roomCode ($members THÀNH VIÊN)',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E293B)),
                   ),
                 ),
-                _buildPillBadge('HĐ-2026-10-305', const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
+                _buildPillBadge(invoiceCode, const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
               ],
             ),
             const SizedBox(height: 14),
             Builder(
               builder: (context) {
                 final feeBoxes = [
-                  _buildMiniFeeBox('Tiền phòng cố định', '3.500.000 đ', const Color(0xFF0F172A)),
-                  _buildMiniFeeBox('Điện (${elecUsed.toStringAsFixed(0)} kWh)', AppFormatters.currency(elecCost), const Color(0xFF2563EB)),
-                  _buildMiniFeeBox('Nước (${waterUsed.toStringAsFixed(0)} m³)', AppFormatters.currency(waterCost), const Color(0xFF0284C7)),
-                  _buildMiniFeeBox('Dịch vụ chung', '300.000 đ', const Color(0xFF475569)),
+                  _buildMiniFeeBox('Tiền phòng cố định', AppFormatters.currency(fixedRoomRent), const Color(0xFF0F172A)),
+                  _buildMiniFeeBox('Tiền điện', AppFormatters.currency(elecCost), const Color(0xFF2563EB)),
+                  _buildMiniFeeBox('Tiền nước', AppFormatters.currency(waterCost), const Color(0xFF0284C7)),
+                  _buildMiniFeeBox('Dịch vụ chung', AppFormatters.currency(commonServiceFee), const Color(0xFF475569)),
                 ];
                 if (MediaQuery.of(context).size.width > 700) {
                   return IntrinsicHeight(
@@ -728,10 +1095,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'TIẾN ĐỘ HOÀN TẤT HÓA ĐƠN PHÒNG P.305:',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                          'TIẾN ĐỘ HOÀN TẤT HÓA ĐƠN PHÒNG $roomCode:',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -787,18 +1154,25 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: const [
-                      DropdownMenuItem(value: 'equal', child: Text('Chia đều 3 người (Mỗi bạn 1/3)')),
-                      DropdownMenuItem(value: 'days', child: Text('Chia theo số ngày ở thực tế')),
-                      DropdownMenuItem(value: 'custom', child: Text('Tùy chỉnh tỷ lệ cá nhân')),
+                    items: [
+                      DropdownMenuItem(value: 'equal', child: Text('Chia đều $members thành viên')),
+                      const DropdownMenuItem(value: 'days', child: Text('Chia theo số ngày ở thực tế')),
+                      const DropdownMenuItem(value: 'custom', child: Text('Tùy chỉnh tỷ lệ cá nhân')),
                     ],
                     onChanged: (v) {
                       if (v == null) return;
                       setState(() => _splitMethod = v);
+                      _persistSplitBill(
+                        total: total,
+                        fixedCost: fixedSharedTotal,
+                        utilityCost: utilityTotal,
+                      );
                       if (v == 'days') {
-                        _showMessage('Đã chuyển sang chế độ tính theo số ngày ở thực tế: Bảo 1 (30 ngày), Bảo 2 (30 ngày), Bảo 3 (28 ngày).');
+                        _showMessage('Đã chuyển & lưu chế độ tính theo số ngày ở thực tế lên Supabase.');
+                      } else if (v == 'custom') {
+                        _showMessage('Đã chuyển & lưu chế độ tùy chỉnh tỷ lệ cá nhân lên Supabase.');
                       } else {
-                        _showMessage('Đã chuyển sang chế độ chia đều 3 thành viên trong phòng.');
+                        _showMessage('Đã chuyển & lưu chế độ chia đều $members thành viên lên Supabase.');
                       }
                     },
                   ),
@@ -827,7 +1201,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         ),
       ),
 
-      // Danh sách 3 thành viên & 3 Mã VietQR Động Riêng Biệt (hiển thị trực tiếp giống /CuDan/ChiaTien)
+      // Danh sách thành viên thật & Mã VietQR động riêng biệt
       LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth > 760;
@@ -835,13 +1209,17 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             final idx = entry.key;
             final m = entry.value;
             final shareAmount = memberAmounts[idx];
+            final memberQrRef = '$invoiceCode $cleanRoom ${m.code}';
             final qrUrl = SystemConfig().vietQrUrl(
               amount: shareAmount.toDouble(),
-              content: 'HD1026 P305 ${m.code}',
+              content: memberQrRef,
             );
 
             return Container(
-              width: isWide ? (constraints.maxWidth - 24) / 3 : double.infinity,
+              width: isWide
+                  ? (constraints.maxWidth - (members > 1 ? 24 : 0)) /
+                      members.clamp(1, 3)
+                  : double.infinity,
               margin: EdgeInsets.only(bottom: isWide ? 0 : 14),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -870,7 +1248,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             ),
                             const SizedBox(height: 4),
                             Text(m.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                            Text('MSSV: ${m.mssv}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Text('Tài khoản: ${m.mssv}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                           ],
                         ),
                       ),
@@ -902,7 +1280,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             color: m.isPaid ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                           ),
                         ),
-                        Text('Cú pháp: HD1026 P305 ${m.code}', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                        Text('Cú pháp: $memberQrRef', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
                         if (_splitMethod == 'days') ...[
                           const SizedBox(height: 6),
                           Row(
@@ -912,6 +1290,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 onTap: () {
                                   if (m.stayDays > 1) {
                                     setState(() => m.stayDays -= 1);
+                                    _persistSplitBill(
+                                      total: total,
+                                      fixedCost: fixedSharedTotal,
+                                      utilityCost: utilityTotal,
+                                    );
                                   }
                                 },
                                 child: const Icon(Icons.remove_circle_outline, size: 16, color: Color(0xFF4F46E5)),
@@ -927,6 +1310,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 onTap: () {
                                   if (m.stayDays < 30) {
                                     setState(() => m.stayDays += 1);
+                                    _persistSplitBill(
+                                      total: total,
+                                      fixedCost: fixedSharedTotal,
+                                      utilityCost: utilityTotal,
+                                    );
                                   }
                                 },
                                 child: const Icon(Icons.add_circle_outline, size: 16, color: Color(0xFF4F46E5)),
@@ -960,10 +1348,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           decodedHeader: 'ĐÃ QUÉT & GIẢI MÃ QR TOKEN CỦA ${m.name.toUpperCase()}',
                           decodedLines: [
                             '• Cổng xử lý: SmartStay FinTech Sandbox (Bảo mật STK 100%)',
-                            '• Tài khoản Định danh Ảo: VA-P305-${m.code}',
+                            '• Tài khoản Định danh Ảo: VA-$cleanRoom-${m.code}',
                             '• Thành viên: ${m.name} (${m.roleBadge})',
                             '• Số tiền trong QR: ${AppFormatters.currency(shareAmount.toDouble())}',
-                            '• Nội dung tham chiếu: HD1026 P305 ${m.code}',
+                            '• Nội dung tham chiếu: $memberQrRef',
                           ],
                           confirmButtonLabel: m.isPaid
                               ? '✓ MÃ QR NÀY ĐÃ ĐỐI SOÁT HOÀN TẤT (ĐÓNG)'
@@ -971,8 +1359,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           onConfirm: () {
                             if (!m.isPaid) {
                               setState(() => m.isPaid = true);
+                              _persistSplitBill(
+                                total: total,
+                                fixedCost: fixedSharedTotal,
+                                utilityCost: utilityTotal,
+                              );
                               _showMessage(
-                                '📷 Quét QR Sandbox thành công! ${m.name} đã hoàn tất nộp ${AppFormatters.currency(shareAmount.toDouble())} qua mã QR VA-P305-${m.code}.',
+                                '📷 Quét QR Sandbox thành công! ${m.name} đã hoàn tất nộp ${AppFormatters.currency(shareAmount.toDouble())} & đã lưu lên Supabase.',
                               );
                             }
                           },
@@ -992,7 +1385,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           const SizedBox(height: 6),
                           Text(
                             m.isPaid
-                                ? '🛡️ TK Định danh Ảo: VA-P305-${m.code} (Chạm vào QR để quét kiểm tra)'
+                                ? '🛡️ TK Định danh Ảo: VA-$cleanRoom-${m.code} (Chạm vào QR để quét kiểm tra)'
                                 : '📷 Chạm vào mã QR này để mở Máy Quét QR Giả Lập',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -1020,7 +1413,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             label: const Text('⚡ Giả Lập Thanh Toán Sandbox 1 Chạm', style: TextStyle(fontSize: 11, color: Colors.white)),
                             onPressed: () {
                               setState(() => m.isPaid = true);
-                              _showMessage('Webhook Sandbox báo có: ${m.name} đã nộp ${AppFormatters.currency(shareAmount.toDouble())} qua TK Định danh Ảo (VA-P305-${m.code})! Không lộ STK thật — Hóa đơn P.305 đã hoàn tất 100%.');
+                              _persistSplitBill(
+                                total: total,
+                                fixedCost: fixedSharedTotal,
+                                utilityCost: utilityTotal,
+                              );
+                              _showMessage('Đã xác nhận ${m.name} nộp ${AppFormatters.currency(shareAmount.toDouble())} qua TK Định danh Ảo (VA-$cleanRoom-${m.code}) & lưu bền vững lên Supabase!');
                             },
                           ),
                   ),
@@ -1219,9 +1617,14 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFFDC2626)),
                           label: const Text('Hủy vé', style: TextStyle(fontSize: 11, color: Color(0xFFDC2626))),
                           style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFFECACA))),
-                          onPressed: () {
+                          onPressed: () async {
                             setState(() => _passes.remove(pass));
-                            _showMessage('Đã hủy vé của [${pass.name}] thành công! Cổng sảnh sẽ từ chối mã này.');
+                            _saveGuestPassesCache();
+                            if (pass.passCode.isNotEmpty) {
+                              await ApiService().revokeGuestPass(pass.passCode);
+                            }
+                            if (!mounted) return;
+                            _showMessage('Đã hủy vé của [${pass.name}] trên hệ thống Supabase! Cổng sảnh sẽ từ chối mã này.');
                           },
                         ),
                       ],
@@ -1245,16 +1648,23 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                               '• Trạng thái cổng từ: CHO PHÉP MỞ CỬA SẢNH A',
                             ],
                             confirmButtonLabel: '🔓 XÁC NHẬN QUÉT QR & MỞ CỔNG CHO KHÁCH',
-                            onConfirm: () {
+                            onConfirm: () async {
                               final isSingleUse = pass.duration.contains('1 lần');
                               if (isSingleUse) {
                                 setState(() => _passes.remove(pass));
+                                _saveGuestPassesCache();
+                              }
+                              if (pass.passCode.isNotEmpty) {
+                                await ApiService().useGuestPass(pass.passCode);
+                              }
+                              if (!mounted) return;
+                              if (isSingleUse) {
                                 _showMessage(
-                                  '📷 Đầu đọc QR Sảnh A đã mở cửa cho [${pass.name}]! Vì đây là Vé 1 lần nên hệ thống đã tự động hủy vé sau khi khách qua cổng.',
+                                  '📷 Đầu đọc QR Sảnh A đã mở cửa cho [${pass.name}]! Vé 1 lần đã được đánh dấu đã dùng trên Supabase.',
                                 );
                               } else {
                                 _showMessage(
-                                  '📷 Đầu đọc QR Sảnh A đã xác thực mã QR #${pass.pin} và mở cửa cho [${pass.name}]!',
+                                  '📷 Đầu đọc QR Sảnh A đã xác thực mã QR #${pass.pin} và lưu nhật ký mở cổng cho [${pass.name}]!',
                                 );
                               }
                             },
@@ -1309,16 +1719,23 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                   '• Trạng thái cổng từ: CHO PHÉP MỞ CỬA SẢNH A',
                                 ],
                                 confirmButtonLabel: '🔓 XÁC NHẬN QUÉT QR & MỞ CỔNG CHO KHÁCH',
-                                onConfirm: () {
+                                onConfirm: () async {
                                   final isSingleUse = pass.duration.contains('1 lần');
                                   if (isSingleUse) {
                                     setState(() => _passes.remove(pass));
+                                    _saveGuestPassesCache();
+                                  }
+                                  if (pass.passCode.isNotEmpty) {
+                                    await ApiService().useGuestPass(pass.passCode);
+                                  }
+                                  if (!mounted) return;
+                                  if (isSingleUse) {
                                     _showMessage(
-                                      '📷 Đầu đọc QR Sảnh A đã mở cửa cho [${pass.name}]! Vì đây là Vé 1 lần nên hệ thống đã tự động hủy vé sau khi khách qua cổng.',
+                                      '📷 Đầu đọc QR Sảnh A đã mở cửa cho [${pass.name}]! Vé 1 lần đã được đánh dấu đã dùng trên Supabase.',
                                     );
                                   } else {
                                     _showMessage(
-                                      '📷 Đầu đọc QR Sảnh A đã xác thực mã QR #${pass.pin} và mở cửa cho [${pass.name}]!',
+                                      '📷 Đầu đọc QR Sảnh A đã xác thực mã QR #${pass.pin} và lưu nhật ký mở cổng cho [${pass.name}]!',
                                     );
                                   }
                                 },
@@ -1619,26 +2036,45 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5)),
               icon: const Icon(Icons.qr_code_rounded, size: 16, color: Colors.white),
               label: const Text('Tạo Vé & Sinh Mã QR', style: TextStyle(color: Colors.white)),
-              onPressed: () {
+              onPressed: () async {
                 final name = _guestNameController.text.trim().isEmpty
-                    ? 'Khách ghé thăm P.305'
+                    ? 'Khách ghé thăm ${_effectiveRoomCode()}'
                     : _guestNameController.text.trim();
                 final phone = _guestPhoneController.text.trim();
-                final pin = (1000 + DateTime.now().millisecondsSinceEpoch % 9000).toString();
-                final maVe = 'GP-${DateTime.now().millisecondsSinceEpoch % 90000}';
-                setState(() {
-                  _passes.insert(0, _GuestPass(name, phone, _guestDuration, pin));
+                final fallbackPin =
+                    (1000 + DateTime.now().millisecondsSinceEpoch % 9000).toString();
+                final fallbackCode =
+                    'GP-${DateTime.now().millisecondsSinceEpoch % 90000}';
+                final res = await ApiService().createGuestPass({
+                  'roomCode': _effectiveRoomCode(),
+                  'guestName': name,
+                  'guestPhone': phone,
+                  'durationLabel': _guestDuration,
+                  'singleUse': _guestDuration.contains('1 lần'),
                 });
-                _supabase.syncGuestPass(
-                  maVe: maVe,
-                  roomCode: 'P.305',
-                  guestName: name,
-                  phone: phone,
-                  pin: pin,
-                  validUntil: _guestDuration,
+                final item = res != null && res['item'] is Map
+                    ? Map<String, dynamic>.from(res['item'] as Map)
+                    : null;
+                final newPass = item != null
+                    ? _GuestPass.fromJson(item)
+                    : _GuestPass(
+                        name,
+                        phone,
+                        _guestDuration,
+                        fallbackPin,
+                        passCode: fallbackCode,
+                      );
+                if (!mounted) return;
+                setState(() {
+                  _passes.insert(0, newPass);
+                });
+                _saveGuestPassesCache();
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                _showMessage(
+                  item != null
+                      ? 'Đã tạo & lưu vĩnh viễn vé khách [$name] (PIN #${newPass.pin}) lên Supabase PostgreSQL!'
+                      : 'Đã tạo vé khách [$name] (PIN #${newPass.pin}) & lưu cục bộ.',
                 );
-                Navigator.pop(dialogCtx);
-                _showMessage('Đã tạo & lưu vé khách cho [$name] với mã PIN #$pin lên Supabase!');
               },
             ),
           ],
@@ -1692,7 +2128,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             ? TieredUtilityService.calculateWater(projected30DayWater)
                 .totalAmount
             : 0.0);
-    final perMemberCost = totalEstimatedCost / 3; // Phòng P.305 có 3 thành viên
+    final ocrMemberCount = _roommates.isNotEmpty ? _roommates.length : 1;
+    final perMemberCost = totalEstimatedCost / ocrMemberCount;
+    final ocrRoomDisplay =
+        _hasAssignedRoom() ? _effectiveRoomCode() : 'Cá nhân';
 
     final elecAnomaly = includeElectric && elecConsumption > 115.0 * 1.3;
     final waterAnomaly = includeWater && waterConsumption > 7.5 * 1.3;
@@ -2072,12 +2511,13 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     value:
                         '${waterConsumption.toStringAsFixed(0)} m³ (khối nước) • ${AppFormatters.currency(waterResult.totalAmount)}',
                   ),
-                _buildNotificationStatChip(
-                  icon: Icons.groups_rounded,
-                  iconColor: const Color(0xFF4ADE80),
-                  title: 'Chia 3 người ở (P.305)',
-                  value: '~${AppFormatters.currency(perMemberCost)} / người',
-                ),
+                if (ocrMemberCount > 1)
+                  _buildNotificationStatChip(
+                    icon: Icons.groups_rounded,
+                    iconColor: const Color(0xFF4ADE80),
+                    title: 'Chia $ocrMemberCount thành viên ($ocrRoomDisplay)',
+                    value: '~${AppFormatters.currency(perMemberCost)} / người',
+                  ),
               ],
             ),
             const SizedBox(height: 14),
@@ -2215,7 +2655,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       '• Số ngày tính từ lần thanh toán trước (05/10) đến ảnh chụp hôm nay: $days ngày.\n'
                       '${includeElectric ? '• Trung bình mỗi ngày phòng bạn xài: ${dailyElec.toStringAsFixed(1)} kWh/ngày → Dự kiến đủ 30 ngày sẽ hết khoảng ${projected30DayElec.toStringAsFixed(0)} kWh.\n' : ''}'
                       '${includeWater ? '• Trung bình mỗi ngày phòng bạn xài: ${dailyWater.toStringAsFixed(2)} m³/ngày → Dự kiến đủ 30 ngày sẽ hết khoảng ${projected30DayWater.toStringAsFixed(1)} m³.\n' : ''}'
-                      '• Ước tính tổng tiền cuối tháng (nếu giữ nguyên thói quen sử dụng): ${AppFormatters.currency(projected30DayCost)} (Chia 3 thành viên P.305 ≈ ${AppFormatters.currency(projected30DayCost / 3)}/người).\n'
+                      '• Ước tính tổng tiền cuối tháng (nếu giữ nguyên thói quen sử dụng): ${AppFormatters.currency(projected30DayCost)}${ocrMemberCount > 1 ? ' (Chia $ocrMemberCount thành viên ≈ ${AppFormatters.currency(projected30DayCost / ocrMemberCount)}/người)' : ''}.\n'
                       '• Mẹo tiết kiệm: Hạn chế bật máy lạnh dưới 25°C và tắt bình nóng lạnh sau khi tắm giúp giảm ~18% tiền điện bậc 3 & bậc 4.',
                       style: const TextStyle(
                         fontSize: 12,
@@ -2293,7 +2733,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             setState(() {
                               _uploadedElectricDataUrl = null;
                               _electricPhotoLabel =
-                                  'Mặt đồng hồ công tơ điện tử P.305';
+                                  'Ảnh mặt đồng hồ công tơ điện';
                             });
                           },
                   ),
@@ -2317,7 +2757,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             setState(() {
                               _uploadedWaterDataUrl = null;
                               _waterPhotoLabel =
-                                  'Mặt đồng hồ nước sinh hoạt P.305';
+                                  'Ảnh mặt đồng hồ nước sinh hoạt';
                             });
                           },
                   ),
@@ -2721,7 +3161,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         child: Text(
                           hasAnomaly
                               ? 'Cảnh báo cho bạn: Lượng tiêu thụ hiện cao hơn >30% so với trung bình tháng trước. Hãy kiểm tra vòi nước rò rỉ hoặc thiết bị điện công suất lớn!'
-                              : 'Mức tiêu thụ hoàn toàn bình thường và ổn định so với trung bình các tháng trước của phòng P.305.',
+                              : 'Mức tiêu thụ ổn định so với mức sử dụng thông thường (${_hasAssignedRoom() ? "phòng $ocrRoomDisplay" : "chế độ tự kiểm tra cá nhân"}).',
                           style: TextStyle(
                             fontSize: 11,
                             color: hasAnomaly
@@ -2809,38 +3249,63 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             fontSize: 12,
                           ),
                         ),
-                        onPressed: () {
-                          final modeLabel = _ocrMode == 'electric'
-                              ? 'Chỉ tính Điện'
-                              : _ocrMode == 'water'
-                                  ? 'Chỉ tính Nước'
-                                  : 'Điện + Nước';
-                          final summary = _ocrMode == 'electric'
-                              ? '${elecConsumption.toStringAsFixed(0)} kWh điện'
-                              : _ocrMode == 'water'
-                                  ? '${waterConsumption.toStringAsFixed(0)} m³ nước'
-                                  : '${elecConsumption.toStringAsFixed(0)} kWh điện • ${waterConsumption.toStringAsFixed(0)} m³ nước';
-                          setState(() {
-                            _personalMeterLogs.insert(
-                              0,
-                              _PersonalMeterLog(
-                                dateLabel: 'Hôm nay (Tự chụp kiểm tra)',
-                                modeLabel: modeLabel,
-                                consumptionSummary: summary,
-                                estimatedCost: totalEstimatedCost,
-                              ),
-                            );
-                          });
-                          _pushResidentMeterToCloud(
-                            saveToLog: true,
-                            summary: summary,
-                            dateLabel: 'Hôm nay (Đồng bộ Giả lập Android & Web)',
-                            totalEstimatedCost: totalEstimatedCost,
-                          );
-                          _showMessage(
-                            '📌 Đã lưu kết quả tạm tính (${AppFormatters.currency(totalEstimatedCost)}) vào Sổ theo dõi cá nhân & đồng bộ sang các thiết bị của bạn (Không gửi Admin)!',
-                          );
-                        },
+                        onPressed: _isSavingPersonalMeterLog
+                            ? null
+                            : () async {
+                                if ((includeElectric && elecNew < elecOld) ||
+                                    (includeWater && waterNew < waterOld)) {
+                                  _showMessage(
+                                    '⚠️ Chỉ số mới không được nhỏ hơn chỉ số kỳ trước. Vui lòng kiểm tra lại trước khi lưu sổ cá nhân.',
+                                  );
+                                  return;
+                                }
+                                final modeLabel = _ocrMode == 'electric'
+                                    ? 'Chỉ tính Điện'
+                                    : _ocrMode == 'water'
+                                        ? 'Chỉ tính Nước'
+                                        : 'Điện + Nước';
+                                final summary = _ocrMode == 'electric'
+                                    ? '${elecConsumption.toStringAsFixed(0)} kWh điện'
+                                    : _ocrMode == 'water'
+                                        ? '${waterConsumption.toStringAsFixed(0)} m³ nước'
+                                        : '${elecConsumption.toStringAsFixed(0)} kWh điện • ${waterConsumption.toStringAsFixed(0)} m³ nước';
+                                final now = DateTime.now();
+                                final localDateLabel =
+                                    '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+                                setState(() {
+                                  _isSavingPersonalMeterLog = true;
+                                  _personalMeterLogs.insert(
+                                    0,
+                                    _PersonalMeterLog(
+                                      id: 0,
+                                      dateLabel: localDateLabel,
+                                      modeLabel: modeLabel,
+                                      consumptionSummary: summary,
+                                      estimatedCost: totalEstimatedCost,
+                                      electricOld: elecOld,
+                                      electricNew: elecNew,
+                                      waterOld: waterOld,
+                                      waterNew: waterNew,
+                                    ),
+                                  );
+                                });
+                                _savePersonalLogsCache();
+
+                                final synced = await _pushResidentMeterToCloud(
+                                  saveToLog: true,
+                                  summary: summary,
+                                  dateLabel: 'Tự kiểm tra cá nhân',
+                                  totalEstimatedCost: totalEstimatedCost,
+                                );
+                                if (!mounted) return;
+                                setState(() => _isSavingPersonalMeterLog = false);
+                                _showMessage(
+                                  synced
+                                      ? '📌 Đã lưu bền vững (${AppFormatters.currency(totalEstimatedCost)}) vào Sổ cá nhân trên Supabase PostgreSQL — Riêng tư 100%, KHÔNG gửi Admin!'
+                                      : '📌 Đã lưu (${AppFormatters.currency(totalEstimatedCost)}) vào bộ nhớ cục bộ trên thiết bị (sẽ đồng bộ lên tài khoản riêng khi có mạng).',
+                                );
+                              },
                       ),
                     ),
                   ],
@@ -2892,7 +3357,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Sổ Theo Dõi Chỉ Số Cá Nhân Của Bạn (Lưu Riêng Trên Thiết Bị)',
+                          'Sổ Theo Dõi Chỉ Số Cá Nhân Của Bạn (Riêng Tư • Lưu Vĩnh Viễn)',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -2912,53 +3377,83 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ],
             ),
             const SizedBox(height: 10),
-            ..._personalMeterLogs.map(
-              (log) => Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            if (_personalMeterLogs.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            log.dateLabel,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: Color(0xFF1E293B),
+                child: const Text(
+                  'Chưa có bản ghi tự kiểm tra nào. Hãy quét hoặc nhập chỉ số rồi bấm "Lưu Sổ cá nhân của tôi" — dữ liệu sẽ được giữ nguyên sau khi tải lại trang hoặc mở lại app (chỉ riêng tài khoản của bạn thấy).',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              )
+            else
+              ..._personalMeterLogs.map(
+                (log) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              log.dateLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Color(0xFF1E293B),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${log.modeLabel} • Tiêu thụ: ${log.consumptionSummary}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFF64748B),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${log.modeLabel} • Tiêu thụ: ${log.consumptionSummary}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF64748B),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Text(
-                      AppFormatters.currency(log.estimatedCost),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: Color(0xFF0F766E),
+                      const SizedBox(width: 8),
+                      Text(
+                        AppFormatters.currency(log.estimatedCost),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Color(0xFF0F766E),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Xóa bản ghi cá nhân này',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 19,
+                          color: Color(0xFFDC2626),
+                        ),
+                        onPressed: () => _deletePersonalMeterLog(log),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -3635,7 +4130,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     required double waterUsed,
   }) async {
     final auth = context.read<AuthProvider>();
-    final room = auth.user?.effectiveRoomCode ?? 'P.305';
+    final room = auth.assignedRoomCode ?? 'CANHAN';
     final cleanRoom = room.replaceAll('.', '').toUpperCase();
     final intAmount = amount.round();
     final refCode = 'SSOCR$cleanRoom${DateTime.now().millisecondsSinceEpoch % 10000}';
@@ -5152,6 +5647,26 @@ class _RoommateShare {
     this.stayDays = 30,
     this.customRatio = 0.333,
   });
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'roleBadge': roleBadge,
+    'mssv': mssv,
+    'code': code,
+    'isPaid': isPaid,
+    'stayDays': stayDays,
+    'customRatio': customRatio,
+  };
+
+  factory _RoommateShare.fromJson(Map<String, dynamic> json) => _RoommateShare(
+    name: (json['name'] ?? 'Thành viên').toString(),
+    roleBadge: (json['roleBadge'] ?? 'Thành viên').toString(),
+    mssv: (json['mssv'] ?? '').toString(),
+    code: (json['code'] ?? 'MEM').toString(),
+    isPaid: json['isPaid'] == true,
+    stayDays: (json['stayDays'] as num?)?.toInt() ?? 30,
+    customRatio: (json['customRatio'] as num?)?.toDouble() ?? 0.333,
+  );
 }
 
 class _GuestPass {
@@ -5159,7 +5674,37 @@ class _GuestPass {
   final String phone;
   final String duration;
   final String pin;
-  const _GuestPass(this.name, this.phone, this.duration, this.pin);
+  final String passCode;
+
+  const _GuestPass(
+    this.name,
+    this.phone,
+    this.duration,
+    this.pin, {
+    this.passCode = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'passCode': passCode,
+    'guestName': name,
+    'guestPhone': phone,
+    'durationLabel': duration,
+    'pinCode': pin,
+  };
+
+  factory _GuestPass.fromJson(Map<String, dynamic> json) {
+    final rawPin = (json['pinCode'] ?? json['pin'] ?? '0000')
+        .toString()
+        .replaceAll('#', '')
+        .trim();
+    return _GuestPass(
+      (json['guestName'] ?? json['name'] ?? 'Khách').toString(),
+      (json['guestPhone'] ?? json['phone'] ?? '').toString(),
+      (json['durationLabel'] ?? json['duration'] ?? '2 giờ').toString(),
+      rawPin.isEmpty ? '0000' : rawPin,
+      passCode: (json['passCode'] ?? '').toString(),
+    );
+  }
 }
 
 class _MarketReview {
@@ -5233,15 +5778,59 @@ class _MarketListing {
 }
 
 class _PersonalMeterLog {
+  final int id;
   final String dateLabel;
   final String modeLabel;
   final String consumptionSummary;
   final double estimatedCost;
+  final double electricOld;
+  final double electricNew;
+  final double waterOld;
+  final double waterNew;
 
   const _PersonalMeterLog({
+    this.id = 0,
     required this.dateLabel,
     required this.modeLabel,
     required this.consumptionSummary,
     required this.estimatedCost,
+    this.electricOld = 0,
+    this.electricNew = 0,
+    this.waterOld = 0,
+    this.waterNew = 0,
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'dateLabel': dateLabel,
+    'modeLabel': modeLabel,
+    'consumptionSummary': consumptionSummary,
+    'estimatedCost': estimatedCost,
+    'electricOld': electricOld,
+    'electricNew': electricNew,
+    'waterOld': waterOld,
+    'waterNew': waterNew,
+  };
+
+  factory _PersonalMeterLog.fromJson(Map<String, dynamic> json) {
+    final mode = (json['mode'] ?? '').toString().toLowerCase();
+    final modeLabel = (json['modeLabel'] ?? '').toString().trim().isNotEmpty
+        ? json['modeLabel'].toString()
+        : (mode == 'electric'
+              ? 'Chỉ tính Điện'
+              : mode == 'water'
+              ? 'Chỉ tính Nước'
+              : 'Điện + Nước');
+    return _PersonalMeterLog(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      dateLabel: (json['dateLabel'] ?? 'Đã lưu').toString(),
+      modeLabel: modeLabel,
+      consumptionSummary: (json['consumptionSummary'] ?? '').toString(),
+      estimatedCost: (json['estimatedCost'] as num?)?.toDouble() ?? 0.0,
+      electricOld: (json['electricOld'] as num?)?.toDouble() ?? 0.0,
+      electricNew: (json['electricNew'] as num?)?.toDouble() ?? 0.0,
+      waterOld: (json['waterOld'] as num?)?.toDouble() ?? 0.0,
+      waterNew: (json['waterNew'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
 }

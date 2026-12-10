@@ -133,6 +133,62 @@ public class IncidentCallApiController : ControllerBase
         return ToActionResult(result);
     }
 
+    public sealed class RateIncidentRequestDto
+    {
+        public int Rating { get; set; }
+        public string? Comment { get; set; }
+    }
+
+    /// <summary>Cư dân chấm điểm chất lượng xử lý sự cố (lưu thật vào PhieuSuCo.DanhGia).</summary>
+    [HttpPost("api/incidents/{id:int}/rate")]
+    public async Task<IActionResult> RateIncident(
+        int id,
+        [FromBody] RateIncidentRequestDto req,
+        [FromServices] SmartStay.Web.Data.SmartStayDbContext db,
+        CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null)
+            return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        if (req.Rating < 1 || req.Rating > 5)
+            return BadRequest(new { success = false, message = "Điểm đánh giá phải từ 1 đến 5 sao." });
+
+        var detail = await _service.GetIncidentDetailAsync(user, id, GetClientIp(), ct);
+        if (!detail.Success)
+            return ToActionResult(detail);
+
+        var ticket = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions
+            .FirstOrDefaultAsync(db.PhieuSuCos, p => p.MaPhieuSuCo == id, ct);
+        if (ticket == null)
+            return NotFound(new { success = false, message = "Không tìm thấy phiếu sự cố." });
+
+        ticket.DanhGia = (byte)req.Rating;
+        ticket.NhanXetDanhGia = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim();
+        ticket.ThoiDiemDanhGia = DateTime.UtcNow;
+
+        db.LichSuSuCos.Add(new SmartStay.Web.Models.LichSuSuCo
+        {
+            MaPhieuSuCo = ticket.MaPhieuSuCo,
+            TrangThaiCu = ticket.TrangThai,
+            TrangThaiMoi = ticket.TrangThai,
+            NguoiThayDoi = user.UserId,
+            GhiChu = $"Cư dân đánh giá {req.Rating}★: {ticket.NhanXetDanhGia ?? "Hài lòng"}",
+            ThoiDiemThayDoi = DateTime.UtcNow
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            success = true,
+            incidentId = ticket.MaPhieuSuCo,
+            rating = (int)ticket.DanhGia,
+            comment = ticket.NhanXetDanhGia,
+            ratedAt = ticket.ThoiDiemDanhGia
+        });
+    }
+
     // =========================================================================
     // 2. LUỒNG KẾT NỐI GỌI (CALL SESSION) - CHỐNG SPAM / COOLDOWN / RACE CONDITION
     // =========================================================================

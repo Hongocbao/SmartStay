@@ -272,6 +272,101 @@ public class PhongApiController : ControllerBase
 
         return Ok(grouped);
     }
+
+    public sealed class RecordRoomMeterRequestDto
+    {
+        public decimal? ElectricReading { get; set; }
+        public decimal? WaterReading { get; set; }
+        public string? Note { get; set; }
+    }
+
+    /// <summary>Ghi nhận chỉ số điện/nước chính thức của phòng vào bảng ChiSoSuDung trên Supabase.</summary>
+    [Authorize(Roles = "Admin,QuanLy,KyThuat")]
+    [HttpPost("{roomCode}/chi-so")]
+    public async Task<IActionResult> GhiChiSoPhong(
+        string roomCode,
+        [FromBody] RecordRoomMeterRequestDto req,
+        CancellationToken ct)
+    {
+        var code = (roomCode ?? string.Empty).Trim();
+        var phong = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong == code, ct);
+        if (phong == null)
+            return NotFound(new { success = false, message = $"Không tìm thấy phòng {code}." });
+
+        var uidStr = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        int actorId = int.TryParse(uidStr, out var parsedUid) && parsedUid > 0
+            ? parsedUid
+            : (await _db.NguoiDungs.OrderBy(u => u.MaNguoiDung).Select(u => u.MaNguoiDung).FirstOrDefaultAsync(ct));
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var period = new DateOnly(today.Year, today.Month, 1);
+
+        async Task UpsertServiceReadingAsync(int serviceId, string defaultName, string unit, decimal newReading)
+        {
+            var dv = await _db.DichVus.FirstOrDefaultAsync(d => d.MaDichVu == serviceId, ct);
+            if (dv == null)
+            {
+                dv = new DichVu
+                {
+                    MaDichVu = serviceId,
+                    TenDichVu = defaultName,
+                    DonVi = unit,
+                    LoaiDichVu = serviceId == 1 ? "Dien" : "Nuoc",
+                    DangHoatDong = true
+                };
+                _db.DichVus.Add(dv);
+                await _db.SaveChangesAsync(ct);
+            }
+
+            var current = await _db.ChiSoSuDungs
+                .FirstOrDefaultAsync(c => c.MaPhong == phong.MaPhong && c.MaDichVu == serviceId && c.KyTinhTien == period, ct);
+            if (current != null)
+            {
+                current.ChiSoHienTai = newReading;
+                current.NgayGhiChiSo = today;
+                current.NguoiGhiNhan = actorId;
+                current.GhiChu = string.IsNullOrWhiteSpace(req.Note) ? "Ghi nhận bởi Ban Quản Lý" : req.Note.Trim();
+            }
+            else
+            {
+                var prevReading = await _db.ChiSoSuDungs.AsNoTracking()
+                    .Where(c => c.MaPhong == phong.MaPhong && c.MaDichVu == serviceId)
+                    .OrderByDescending(c => c.KyTinhTien)
+                    .ThenByDescending(c => c.MaChiSo)
+                    .Select(c => (decimal?)c.ChiSoHienTai)
+                    .FirstOrDefaultAsync(ct) ?? Math.Max(0m, newReading);
+
+                _db.ChiSoSuDungs.Add(new ChiSoSuDung
+                {
+                    MaPhong = phong.MaPhong,
+                    MaDichVu = serviceId,
+                    KyTinhTien = period,
+                    LoaiGhiChiSo = "ThuCong",
+                    ChiSoTruoc = prevReading,
+                    ChiSoHienTai = newReading,
+                    NgayGhiChiSo = today,
+                    BatThuong = false,
+                    GhiChu = string.IsNullOrWhiteSpace(req.Note) ? "Ghi nhận bởi Ban Quản Lý" : req.Note.Trim(),
+                    NguoiGhiNhan = actorId
+                });
+            }
+        }
+
+        if (req.ElectricReading.HasValue)
+            await UpsertServiceReadingAsync(1, "Điện sinh hoạt", "kWh", req.ElectricReading.Value);
+        if (req.WaterReading.HasValue)
+            await UpsertServiceReadingAsync(2, "Nước sinh hoạt", "m³", req.WaterReading.Value);
+
+        await _db.SaveChangesAsync(ct);
+        return Ok(new
+        {
+            success = true,
+            roomCode = phong.KyHieuPhong,
+            electricReading = req.ElectricReading,
+            waterReading = req.WaterReading,
+            message = $"Đã lưu chỉ số điện/nước phòng {phong.KyHieuPhong} vào Supabase PostgreSQL."
+        });
+    }
 }
 
 [ApiController]
@@ -350,17 +445,38 @@ public class HoaDonApiController : ControllerBase
             {
                 if (residentId.HasValue)
                 {
-                    query = query.Where(h =>
-                        h.MaHopDongNavigation.CuDanHopDong != null
-                        && h.MaHopDongNavigation.CuDanHopDong.MaCuDan == residentId.Value);
+                    var activeContractIds = await _db.CuDanHopDongs.AsNoTracking()
+                        .Where(ch => ch.MaCuDan == residentId.Value
+                                     && ch.NgayChuyenRa == null
+                                     && ch.MaHopDongNavigation.TrangThai == "Đang hiệu lực")
+                        .Select(ch => ch.MaHopDong)
+                        .ToListAsync();
+
+                    if (activeContractIds.Count == 0)
+                    {
+                        return StatusCode(403, new
+                        {
+                            success = false,
+                            errorCode = "NO_ACTIVE_ROOM",
+                            message = "Tính năng Hóa Đơn & VietQR chỉ dành cho cư dân đã có phòng lưu trú hợp lệ."
+                        });
+                    }
+
+                    query = query.Where(h => activeContractIds.Contains(h.MaHopDong));
                 }
                 else
                 {
-                    var roomClaim = User.FindFirst("RoomCode")?.Value;
-                    if (!string.IsNullOrWhiteSpace(roomClaim))
+                    var roomClaim = User.FindFirst("RoomCode")?.Value?.Trim();
+                    if (!string.IsNullOrWhiteSpace(roomClaim)
+                        && !roomClaim.Equals("CHUA_CO_PHONG", StringComparison.OrdinalIgnoreCase))
                         query = query.Where(h => h.MaHopDongNavigation.MaPhongNavigation.KyHieuPhong == roomClaim);
                     else
-                        return Ok(new { invoices = Array.Empty<object>(), totalRevenue = 0m, collectedAmount = 0m, bankConfig = new { } });
+                        return StatusCode(403, new
+                        {
+                            success = false,
+                            errorCode = "NO_ACTIVE_ROOM",
+                            message = "Tính năng Hóa Đơn & VietQR chỉ dành cho cư dân đã có phòng lưu trú hợp lệ."
+                        });
                 }
             }
 
@@ -1080,10 +1196,36 @@ public class TroLyAiController : ControllerBase
 public class OcrApiController : ControllerBase
 {
     private readonly IMeterOcrService _meterOcr;
+    private readonly IIncidentCallSecurityService _security;
 
-    public OcrApiController(IMeterOcrService meterOcr)
+    public OcrApiController(IMeterOcrService meterOcr, IIncidentCallSecurityService security)
     {
         _meterOcr = meterOcr;
+        _security = security;
+    }
+
+    private async Task<IActionResult?> CheckResidentRoomAccessAsync(CancellationToken ct)
+    {
+        var scope = await _security.ResolveUserContextAsync(User, ct);
+        if (scope == null)
+        {
+            return Unauthorized(new
+            {
+                success = false,
+                errorCode = "UNAUTHORIZED",
+                message = "Phiên đăng nhập không hợp lệ."
+            });
+        }
+        if (!scope.IsStaff && (!scope.ActiveRoomId.HasValue || string.IsNullOrWhiteSpace(scope.ActiveRoomCode)))
+        {
+            return StatusCode(403, new
+            {
+                success = false,
+                errorCode = "NO_ACTIVE_ROOM",
+                message = "Tính năng AI Quét Công Tơ Điện Nước chỉ dành cho cư dân đã có phòng lưu trú hợp lệ."
+            });
+        }
+        return null;
     }
 
     /// <summary>
@@ -1094,6 +1236,9 @@ public class OcrApiController : ControllerBase
     [HttpPost("/api/tro-ly/ocr-cong-to")]
     public async Task<IActionResult> ReadMeter([FromBody] OcrReadMeterRequestDto req, CancellationToken ct)
     {
+        var denied = await CheckResidentRoomAccessAsync(ct);
+        if (denied != null) return denied;
+
         var (status, result) = await _meterOcr.AnalyzeBase64Async(
             req?.ImageBase64,
             req?.MeterType,
@@ -1111,6 +1256,9 @@ public class OcrApiController : ControllerBase
         [FromForm] int? previousReading,
         CancellationToken ct)
     {
+        var denied = await CheckResidentRoomAccessAsync(ct);
+        if (denied != null) return denied;
+
         if (file == null || file.Length == 0)
         {
             var (_, err) = await _meterOcr.AnalyzeBase64Async(null, meterType, previousReading, ct);

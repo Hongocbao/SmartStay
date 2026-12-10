@@ -101,9 +101,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _selectedRoom == 'CHUA_CO_PHONG'
-                      ? 'Đăng ký thành công! Hồ sơ tìm phòng của ${_fullNameController.text.trim()} đã được gửi tới Ban Quản Lý.'
-                      : 'Đăng ký thành công! Hồ sơ cư dân phòng $_selectedRoom của ${_fullNameController.text.trim()} đã được kích hoạt.',
+                  'Đăng ký tài khoản thành công cho ${_fullNameController.text.trim()}! Vui lòng vào mục "Khám Phá & Thuê Phòng" để chọn phòng và chờ Ban Quản Lý phê duyệt hợp đồng.',
                 ),
               ),
             ],

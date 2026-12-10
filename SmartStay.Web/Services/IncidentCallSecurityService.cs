@@ -611,8 +611,15 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
         if (!user.IsStaff)
         {
+            if (!user.ActiveRoomId.HasValue || string.IsNullOrWhiteSpace(user.ActiveRoomCode))
+            {
+                return ServiceOperationResult<List<IncidentSummaryDto>>.Fail(
+                    403,
+                    "NO_ACTIVE_ROOM",
+                    "Tính năng Báo hỏng hóc & Sự cố chỉ dành cho cư dân đã có phòng lưu trú hợp lệ.");
+            }
             var cuDanId = user.ActiveCuDanId ?? -1;
-            var roomId = user.ActiveRoomId ?? -1;
+            var roomId = user.ActiveRoomId.Value;
             query = query.Where(x => x.ps.MaCuDan == cuDanId || x.ps.MaPhong == roomId);
         }
         else if (!user.IsAdmin)
@@ -720,6 +727,14 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         string? ipAddress,
         CancellationToken ct = default)
     {
+        if (!user.IsStaff && (!user.ActiveRoomId.HasValue || string.IsNullOrWhiteSpace(user.ActiveRoomCode)))
+        {
+            return ServiceOperationResult<object>.Fail(
+                403,
+                "NO_ACTIVE_ROOM",
+                "Tính năng Báo hỏng hóc & Sự cố chỉ dành cho cư dân đã có phòng lưu trú hợp lệ.");
+        }
+
         var row = await (
             from ps in _db.PhieuSuCos.AsNoTracking()
             join p in _db.Phongs.AsNoTracking() on ps.MaPhong equals p.MaPhong

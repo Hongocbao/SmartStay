@@ -55,108 +55,115 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     final admin = context.watch<AdminProvider>();
     final auth = context.watch<AuthProvider>();
-    final themeCtrl = context.watch<ThemeController>();
     final summary = admin.summary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? SmartStayColors.surfaceDark : SmartStayColors.surfaceLight;
-    final borderColor = isDark ? SmartStayColors.borderDark : SmartStayColors.borderLight;
-    final textPrimary = isDark ? SmartStayColors.textPrimaryDark : SmartStayColors.textPrimaryLight;
-    final textSecondary = isDark ? SmartStayColors.textSecondaryDark : SmartStayColors.textSecondaryLight;
+    final surfaceColor = SmartStayColors.surfaceOf(context);
+    final borderColor = SmartStayColors.borderOf(context);
+    final textPrimary = SmartStayColors.inkOf(context);
+    final textSecondary = SmartStayColors.mutedInkOf(context);
+    final accentColor = SmartStayColors.accentOf(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Bàn Điều Hành SmartStay',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: textPrimary),
-            ),
-            Text(
-              'Vai trò: ${auth.currentRole} • ${auth.user?.fullName ?? ""}',
-              style: TextStyle(fontSize: 11, color: textSecondary),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: Icon(
-              themeCtrl.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              color: themeCtrl.isDark ? Colors.amber : SmartStayColors.textSecondaryLight,
-            ),
-            tooltip: themeCtrl.isDark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
-            onPressed: themeCtrl.toggle,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_suggest_rounded, color: Color(0xFF8B5CF6)),
-            tooltip: 'Cấu hình Hệ thống & VietQR',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminSystemConfigScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: _isRefreshing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded, color: SmartStayColors.primary),
-            tooltip: 'Làm mới dữ liệu Cloud',
-            onPressed: _isRefreshing ? null : _refreshDashboard,
-          ),
-        ],
-      ),
+      backgroundColor: SmartStayColors.canvasOf(context),
       body: RefreshIndicator(
+        color: accentColor,
         onRefresh: _refreshDashboard,
         child: _isRefreshing && admin.rooms.isEmpty
             ? const SingleChildScrollView(child: SmartStayDashboardSkeleton())
             : SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-            // KPI Summary Cards
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final kpiCards = [
-                  _buildKpiCard(
-                    title: 'Tỷ lệ lấp đầy',
-                    value: '${summary.occupancyRate.toStringAsFixed(1)}%',
-                    subtitle: '${summary.occupiedRooms}/${summary.totalRooms} phòng đang ở',
-                    icon: Icons.pie_chart_rounded,
-                    color: const Color(0xFF2563EB),
-                    bgColor: const Color(0xFFEFF6FF),
-                  ),
-                  _buildKpiCard(
-                    title: 'Doanh thu ${admin.latestBillingMonthLabel}',
-                    value: Formatters.formatCurrency(summary.monthlyRevenue),
-                    subtitle: '${summary.occupiedRooms}/${summary.totalRooms} phòng hoạt động',
-                    icon: Icons.monetization_on_rounded,
-                    color: const Color(0xFF16A34A),
-                    bgColor: const Color(0xFFF0FDF4),
-                  ),
-                  _buildKpiCard(
-                    title: 'Sự cố cần sửa',
-                    value: '${summary.pendingTickets}',
-                    subtitle: 'Kanban kỹ thuật viên',
-                    icon: Icons.engineering_rounded,
-                    color: const Color(0xFFF59E0B),
-                    bgColor: const Color(0xFFFFFBEB),
-                  ),
-                  _buildKpiCard(
-                    title: 'Chưa thanh toán',
-                    value: '${summary.uncollectedInvoices} phòng',
-                    subtitle: Formatters.formatCurrency(summary.uncollectedAmount),
-                    icon: Icons.receipt_long_rounded,
-                    color: const Color(0xFFDC2626),
-                    bgColor: const Color(0xFFFEF2F2),
-                  ),
-                ];
+                    // Compact operational header (no duplicate topbar/dark-mode toggle)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      runAlignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tổng quan vận hành',
+                              style: SmartStayTypography.pageTitle(context),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${auth.currentRole} · ${auth.user?.fullName ?? ""}',
+                              style: SmartStayTypography.meta(context),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const AdminSystemConfigScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.tune_outlined, size: 17),
+                              label: const Text('Cấu hình'),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              onPressed: _isRefreshing ? null : _refreshDashboard,
+                              icon: _isRefreshing
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.refresh_outlined, size: 17),
+                              label: const Text('Làm mới'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // KPI Summary Cards (Flat 1px border, tabular-nums, no pastel icon boxes)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final kpiCards = [
+                          _buildKpiCard(
+                            title: 'Tỷ lệ lấp đầy',
+                            value: '${summary.occupancyRate.toStringAsFixed(1)}%',
+                            subtitle: '${summary.occupiedRooms}/${summary.totalRooms} phòng đang ở',
+                            valueColor: textPrimary,
+                          ),
+                          _buildKpiCard(
+                            title: 'Doanh thu ${admin.latestBillingMonthLabel}',
+                            value: Formatters.formatCurrency(summary.monthlyRevenue),
+                            subtitle: '${summary.occupiedRooms}/${summary.totalRooms} phòng hoạt động',
+                            valueColor: textPrimary,
+                          ),
+                          _buildKpiCard(
+                            title: 'Sự cố cần xử lý',
+                            value: '${summary.pendingTickets} phiếu',
+                            subtitle: 'Bảng Kanban kỹ thuật',
+                            valueColor: summary.pendingTickets > 0
+                                ? SmartStayColors.warning
+                                : textPrimary,
+                          ),
+                          _buildKpiCard(
+                            title: 'Công nợ chưa thu',
+                            value: Formatters.formatCurrency(summary.uncollectedAmount),
+                            subtitle: '${summary.uncollectedInvoices} hóa đơn chưa xong',
+                            valueColor: summary.uncollectedAmount > 0
+                                ? SmartStayColors.danger
+                                : textPrimary,
+                          ),
+                        ];
 
                 if (constraints.maxWidth >= 660) {
                   return Row(
@@ -193,12 +200,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
             const SizedBox(height: 24),
 
-            // Biểu đồ Thống kê Doanh thu & Công nợ 6 tháng gần nhất (tương đương #revenueChart trên Web /Home/Index)
+            // Biểu đồ Thống kê Doanh thu & Công nợ 6 tháng gần nhất
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: surfaceColor,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
@@ -392,11 +399,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
             // Sơ đồ phòng Mini Visual Status
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,10 +411,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Phân Bổ Trạng Thái Phòng',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          'Phân bổ trạng thái phòng',
+                          style: SmartStayTypography.sectionTitle(context),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -418,7 +425,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             MaterialPageRoute(builder: (_) => const AdminRoomMatrixScreen()),
                           );
                         },
-                        child: const Text('Xem sơ đồ lưới >', style: TextStyle(fontSize: 12)),
+                        child: const Text('Xem sơ đồ'),
                       ),
                     ],
                   ),
@@ -467,9 +474,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             const SizedBox(height: 24),
 
             // Modules Phân Hệ Quản Lý (Quick Access Grid)
-            const Text(
-              'Phân Hệ Quản Lý Vận Hành',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+            Text(
+              'Phân hệ vận hành',
+              style: SmartStayTypography.sectionTitle(context),
             ),
             const SizedBox(height: 12),
             LayoutBuilder(
@@ -483,75 +490,68 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     crossAxisCount: crossAxisCount,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    mainAxisExtent: 106,
+                    mainAxisExtent: 102,
                   ),
                   children: [
                     _buildActionCard(
                       context,
-                      title: 'Sơ Đồ Phòng',
-                      desc: 'Ma trận phòng 5 tầng, Check-in / Check-out',
-                      icon: Icons.grid_view_rounded,
-                      color: const Color(0xFF2563EB),
+                      title: 'Sơ đồ phòng',
+                      desc: 'Ma trận phòng 5 tầng, check-in / check-out',
+                      icon: Icons.grid_view_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminRoomMatrixScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Kanban Sự Cố',
-                      desc: 'Phân công kỹ thuật & xử lý bảo trì',
-                      icon: Icons.view_kanban_rounded,
-                      color: const Color(0xFF8B5CF6),
+                      title: 'Kanban sự cố',
+                      desc: 'Phân công kỹ thuật và theo dõi bảo trì',
+                      icon: Icons.handyman_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminKanbanScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Tài Chính & VietQR',
-                      desc: 'Đối soát chuyển khoản & hóa đơn bậc thang',
-                      icon: Icons.qr_code_scanner_rounded,
-                      color: const Color(0xFF10B981),
+                      title: 'Tài chính & VietQR',
+                      desc: 'Đối soát chuyển khoản và hóa đơn bậc thang',
+                      icon: Icons.qr_code_2_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminFinanceScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Đăng Phòng & Video Tour',
-                      desc: 'Quản lý tin cho thuê, ảnh & video tour phòng',
-                      icon: Icons.video_camera_front_rounded,
-                      color: const Color(0xFF0284C7),
+                      title: 'Đăng phòng & Video Tour',
+                      desc: 'Quản lý tin cho thuê, ảnh và video thực tế',
+                      icon: Icons.video_camera_front_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminRoomPublishingScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Hợp Đồng & Cư Dân',
-                      desc: 'Ký điện tử PDF, nhập/xuất Excel cư dân',
-                      icon: Icons.assignment_ind_rounded,
-                      color: const Color(0xFFEA580C),
+                      title: 'Hợp đồng & Cư dân',
+                      desc: 'Quản lý hợp đồng thuê và hồ sơ cư dân',
+                      icon: Icons.badge_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminContractsScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Truyền Thông & Sự Kiện',
-                      desc: 'Phát sóng Firebase FCM, điểm danh sự kiện',
-                      icon: Icons.campaign_rounded,
-                      color: const Color(0xFFDB2777),
+                      title: 'Thông báo & Sự kiện',
+                      desc: 'Đăng thông báo nội quy và lịch tòa nhà',
+                      icon: Icons.campaign_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityScreen()));
                       },
                     ),
                     _buildActionCard(
                       context,
-                      title: 'Cấu Hình & VietQR',
-                      desc: 'Ngân hàng Napas 247, giá điện nước bậc thang',
-                      icon: Icons.tune_rounded,
-                      color: const Color(0xFF4F46E5),
+                      title: 'Cấu hình hệ thống',
+                      desc: 'Ngân hàng VietQR và đơn giá điện nước',
+                      icon: Icons.tune_outlined,
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminSystemConfigScreen()));
                       },
@@ -563,36 +563,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
             const SizedBox(height: 24),
 
-            // Nhiệm vụ cần Ban Quản lý xử lý ngay (tương đương bảng việc cấp bách trên /Home/Index Web)
+            // Nhiệm vụ cần Ban Quản lý xử lý ngay
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.notification_important_rounded, color: Color(0xFFDC2626), size: 20),
-                      const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Nhiệm Vụ Cần Ban Quản Lý Xử Lý Ngay',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          'Nhiệm vụ cần xử lý ngay',
+                          style: SmartStayTypography.sectionTitle(context),
                         ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
-                          borderRadius: BorderRadius.circular(12),
+                          color: SmartStayColors.dangerSoft,
+                          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusXs),
                         ),
-                        child: const Text(
+                        child: Text(
                           '3 việc cấp bách',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                          style: SmartStayTypography.meta(
+                            context,
+                            color: SmartStayColors.danger,
+                            tabular: true,
+                          ),
                         ),
                       ),
                     ],
@@ -638,67 +640,41 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required String title,
     required String value,
     required String subtitle,
-    required IconData icon,
-    required Color color,
-    required Color bgColor,
+    required Color valueColor,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? SmartStayColors.surfaceDark : SmartStayColors.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? SmartStayColors.borderDark : SmartStayColors.borderLight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: SmartStayColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? SmartStayColors.textSecondaryDark : SmartStayColors.textSecondaryLight,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isDark ? color.withValues(alpha: 0.18) : bgColor,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: color, size: 16),
-              ),
-            ],
+          Text(
+            title,
+            style: SmartStayTypography.label(context),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             value,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+            style: SmartStayTypography.numeric(
+              context,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: valueColor,
+            ),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: TextStyle(
-              fontSize: 10,
-              color: isDark ? SmartStayColors.textSecondaryDark : const Color(0xFF94A3B8),
-            ),
+            style: SmartStayTypography.meta(context, tabular: true),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -710,9 +686,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
         const SizedBox(width: 6),
-        Text(text, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+        Text(text, style: SmartStayTypography.meta(context, tabular: true)),
       ],
     );
   }
@@ -722,20 +702,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required String title,
     required String desc,
     required IconData icon,
-    required Color color,
     required VoidCallback onTap,
   }) {
+    final surfaceColor = SmartStayColors.surfaceOf(context);
+    final borderColor = SmartStayColors.borderOf(context);
+    final mutedColor = SmartStayColors.mutedInkOf(context);
+
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: surfaceColor,
+      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+            border: Border.all(color: borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -743,37 +726,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(icon, color: color, size: 18),
-                  ),
-                  const SizedBox(width: 10),
+                  Icon(icon, color: mutedColor, size: 18),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       title,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12.5,
-                        height: 1.15,
-                        color: Color(0xFF0F172A),
-                      ),
+                      style: SmartStayTypography.cardTitle(context),
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: mutedColor),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 desc,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.25),
+                style: SmartStayTypography.meta(context),
               ),
             ],
           ),
@@ -801,35 +772,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: badgeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(SmartStaySpacing.radiusXs),
                 ),
                 child: Text(
                   badge,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: badgeColor),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: badgeColor,
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
+              const SizedBox(height: 6),
+              Text(title, style: SmartStayTypography.cardTitle(context)),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: SmartStayTypography.meta(context, tabular: true),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         OutlinedButton(
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            minimumSize: const Size(0, 36),
           ),
-          child: Text(actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+          child: Text(actionLabel, style: const TextStyle(fontSize: 12.5)),
         ),
       ],
     );

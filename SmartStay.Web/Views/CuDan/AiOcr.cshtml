@@ -1,5 +1,7 @@
 @{
     ViewData["Title"] = "AI Camera Tự Kiểm Tra & Dự Toán Điện Nước Cá Nhân - SmartStay";
+    var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0";
+    var currentRoomCode = User.FindFirst("RoomCode")?.Value ?? "P.305";
 }
 
 <!-- Alert thông báo -->
@@ -300,51 +302,142 @@
     </div>
 </div>
 
-<!-- 5. SỔ THEO DÕI ĐIỆN NƯỚC CÁ NHÂN CỦA CƯ DÂN -->
+<!-- 5. SỔ THEO DÕI ĐIỆN NƯỚC CÁ NHÂN CỦA CƯ DÂN (RIÊNG TƯ 100% THEO USER_ID) -->
 <div class="card-custom mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h6 class="fw-bold text-slate-900 mb-0">
-            <i class="bi bi-journal-check text-success me-2"></i>Sổ Theo Dõi Chỉ Số Cá Nhân Của Bạn (Lưu Riêng Trên Thiết Bị)
+            <i class="bi bi-journal-check text-success me-2"></i>Sổ Theo Dõi Chỉ Số Cá Nhân Của Bạn (Lưu Bền Vững Trên Supabase &amp; Thiết Bị — Riêng Tư 100%)
         </h6>
-        <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 fs-9" id="personalLogCount">2 lần tự kiểm tra</span>
+        <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 fs-9" id="personalLogCount">0 lần tự kiểm tra</span>
     </div>
     <div id="personalLogList" class="d-flex flex-column gap-2">
-        <div class="p-3 rounded-3 bg-light border d-flex justify-content-between align-items-center">
-            <div>
-                <div class="fw-bold fs-8 text-dark">20/10/2026 (Kiểm tra giữa tháng)</div>
-                <div class="fs-9 text-muted">Điện + Nước • Tiêu thụ: 78 kWh điện • 5 m³ nước</div>
-            </div>
-            <div class="fw-bold text-success fs-7">215.400 đ</div>
-        </div>
-        <div class="p-3 rounded-3 bg-light border d-flex justify-content-between align-items-center">
-            <div>
-                <div class="fw-bold fs-8 text-dark">12/10/2026 (Sau 1 tuần lắp máy lạnh)</div>
-                <div class="fs-9 text-muted">Chỉ tính Điện • Tiêu thụ: 35 kWh điện (chữ điện)</div>
-            </div>
-            <div class="fw-bold text-success fs-7">63.000 đ</div>
+        <div class="p-3 rounded-3 bg-light border text-center text-muted fs-8">
+            <i class="bi bi-journal-text me-1"></i> Đang tải sổ theo dõi cá nhân của bạn...
         </div>
     </div>
 </div>
 
 <script src="~/js/smartstay-ocr.js" asp-append-version="true"></script>
 <script>
+    const CURRENT_USER_ID = '@currentUserId';
+    const CURRENT_ROOM_CODE = '@currentRoomCode';
+    const PERSONAL_LOG_STORAGE_KEY = `smartstay_personal_meter_logs_v2_${CURRENT_USER_ID}`;
+    const PERSONAL_STATE_STORAGE_KEY = `smartstay_personal_meter_state_v2_${CURRENT_USER_ID}`;
+
     let currentOcrMode = 'both'; // 'electric' | 'water' | 'both'
     let showDetail = false;
-    let logCount = 2;
+    let personalLogs = [];
     let lastLocalInputTime = 0;
     let uploadedElectricDataUrl = null;
     let uploadedWaterDataUrl = null;
     let lastWaterOcrPrimary = null;
     let lastWaterOcrAlt = null;
 
+    function escapeLogHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function saveLogsToLocalStorage() {
+        try {
+            localStorage.setItem(PERSONAL_LOG_STORAGE_KEY, JSON.stringify(personalLogs));
+            localStorage.setItem(PERSONAL_STATE_STORAGE_KEY, JSON.stringify({
+                mode: currentOcrMode,
+                electricOld: parseFloat(document.getElementById('inputElecOld').value) || 0,
+                electricNew: parseFloat(document.getElementById('inputElecNew').value) || 0,
+                waterOld: parseFloat(document.getElementById('inputWaterOld').value) || 0,
+                waterNew: parseFloat(document.getElementById('inputWaterNew').value) || 0
+            }));
+        } catch (_) { }
+    }
+
+    function loadLogsFromLocalStorage() {
+        try {
+            const rawState = localStorage.getItem(PERSONAL_STATE_STORAGE_KEY);
+            if (rawState) {
+                const st = JSON.parse(rawState);
+                if (st && typeof st === 'object') {
+                    if (st.mode) currentOcrMode = st.mode;
+                    if (Number.isFinite(st.electricOld)) document.getElementById('inputElecOld').value = st.electricOld;
+                    if (Number.isFinite(st.electricNew)) document.getElementById('inputElecNew').value = st.electricNew;
+                    if (Number.isFinite(st.waterOld)) document.getElementById('inputWaterOld').value = st.waterOld;
+                    if (Number.isFinite(st.waterNew)) document.getElementById('inputWaterNew').value = st.waterNew;
+                }
+            }
+            const rawLogs = localStorage.getItem(PERSONAL_LOG_STORAGE_KEY);
+            if (rawLogs) {
+                const parsed = JSON.parse(rawLogs);
+                if (Array.isArray(parsed)) {
+                    personalLogs = parsed;
+                    renderPersonalLogs();
+                }
+            }
+        } catch (_) { }
+    }
+
+    function renderPersonalLogs() {
+        const countEl = document.getElementById('personalLogCount');
+        const listEl = document.getElementById('personalLogList');
+        if (countEl) countEl.innerText = `${personalLogs.length} lần tự kiểm tra`;
+        if (!listEl) return;
+
+        if (!personalLogs.length) {
+            listEl.innerHTML = `
+                <div class="p-3 rounded-3 bg-light border text-center text-muted fs-8">
+                    <i class="bi bi-journal-plus me-1"></i> Chưa có bản ghi nào trong Sổ cá nhân của bạn. Bấm <strong>"Lưu Sổ cá nhân của tôi"</strong> để lưu vĩnh viễn vào tài khoản riêng của bạn!
+                </div>`;
+            return;
+        }
+
+        listEl.innerHTML = personalLogs.map(item => {
+            const id = item.id || 0;
+            const dateLabel = escapeLogHtml(item.dateLabel || 'Vừa lưu');
+            const modeLabel = escapeLogHtml(item.modeLabel || 'Điện + Nước');
+            const summary = escapeLogHtml(item.consumptionSummary || '');
+            const costText = formatVnd(item.estimatedCost || 0);
+            const deleteBtn = id > 0
+                ? `<button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1 ms-2" style="min-height:34px;min-width:34px;" title="Xóa bản ghi" onclick="deletePersonalLog(${id})"><i class="bi bi-trash3"></i></button>`
+                : '';
+            return `
+                <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-bold fs-8 text-dark">${dateLabel}</div>
+                        <div class="fs-9 text-muted">${modeLabel} • Tiêu thụ: ${summary}</div>
+                    </div>
+                    <div class="d-flex align-items-center">
+                        <div class="fw-bold text-success fs-7">${costText}</div>
+                        ${deleteBtn}
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    async function deletePersonalLog(id) {
+        if (!confirm('Xóa bản ghi này khỏi Sổ theo dõi cá nhân của bạn?')) return;
+        try {
+            const res = await fetch(`/api/personal-meter-logs/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+            if (res.ok) {
+                personalLogs = personalLogs.filter(x => x.id !== id);
+                saveLogsToLocalStorage();
+                renderPersonalLogs();
+                showOcrAlert('Đã xóa bản ghi khỏi Sổ theo dõi cá nhân của bạn.');
+            }
+        } catch (_) {
+            showOcrAlert('⚠️ Không thể xóa bản ghi lúc này. Vui lòng thử lại.');
+        }
+    }
+
     async function pushMeterStateToCloud(saveToLog = false) {
         lastLocalInputTime = Date.now();
         const incElec = currentOcrMode === 'electric' || currentOcrMode === 'both';
         const incWater = currentOcrMode === 'water' || currentOcrMode === 'both';
-        const elecOld = parseFloat(document.getElementById('inputElecOld').value) || 1420;
-        const elecNew = parseFloat(document.getElementById('inputElecNew').value) || 1540;
-        const waterOld = parseFloat(document.getElementById('inputWaterOld').value) || 84;
-        const waterNew = parseFloat(document.getElementById('inputWaterNew').value) || 92;
+        const elecOld = parseFloat(document.getElementById('inputElecOld').value) || 0;
+        const elecNew = parseFloat(document.getElementById('inputElecNew').value) || 0;
+        const waterOld = parseFloat(document.getElementById('inputWaterOld').value) || 0;
+        const waterNew = parseFloat(document.getElementById('inputWaterNew').value) || 0;
         const elecUsed = incElec && elecNew >= elecOld ? (elecNew - elecOld) : 0;
         const waterUsed = incWater && waterNew >= waterOld ? (waterNew - waterOld) : 0;
         const totalCost = (incElec ? calculateTieredElectricity(elecUsed).total : 0) + (incWater ? calculateTieredWater(waterUsed).total : 0);
@@ -352,66 +445,72 @@
             ? `${elecUsed} kWh điện`
             : (currentOcrMode === 'water' ? `${waterUsed} m³ nước` : `${elecUsed} kWh điện • ${waterUsed} m³ nước`);
 
+        saveLogsToLocalStorage();
+
         try {
-            await fetch('/api/sync/chi-so-cu-dan', {
+            const res = await fetch('/api/personal-meter-logs', {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    KyHieuPhong: 'P.305',
-                    CheDo: currentOcrMode,
-                    DienKyTruoc: elecOld,
-                    DienMoiChup: elecNew,
-                    NuocKyTruoc: waterOld,
-                    NuocMoiChup: waterNew,
-                    TongTienTamTinh: totalCost,
-                    TomTatTieuThu: summary,
-                    NhanThoiGian: 'Hôm nay (Đồng bộ từ Web Cư Dân)',
-                    NguonCapNhat: 'Web Cư Dân (Render)',
-                    LuuVaoSoCaNhan: saveToLog
+                    roomCode: CURRENT_ROOM_CODE,
+                    mode: currentOcrMode,
+                    electricOld: elecOld,
+                    electricNew: elecNew,
+                    waterOld: waterOld,
+                    waterNew: waterNew,
+                    estimatedCost: totalCost,
+                    consumptionSummary: summary,
+                    source: 'Web Cư Dân (Riêng tư)',
+                    saveToLog: saveToLog
                 })
             });
-        } catch (_) {}
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data.logs)) {
+                    personalLogs = data.logs;
+                    saveLogsToLocalStorage();
+                    renderPersonalLogs();
+                }
+                return data;
+            }
+        } catch (_) { }
+        return null;
     }
 
     async function pullMeterStateFromCloud() {
         if (Date.now() - lastLocalInputTime < 3500) return;
         try {
-            const res = await fetch('/api/sync/snapshot');
+            const res = await fetch('/api/personal-meter-logs', { credentials: 'same-origin' });
             if (!res.ok) return;
             const data = await res.json();
-            if (!data || !data.chiSoCuDan) return;
-            const m = data.chiSoCuDan;
-            const mode = m.cheDo || m.CheDo || 'both';
-            const eOld = m.dienKyTruoc ?? m.DienKyTruoc ?? 1420;
-            const eNew = m.dienMoiChup ?? m.DienMoiChup ?? 1540;
-            const wOld = m.nuocKyTruoc ?? m.NuocKyTruoc ?? 84;
-            const wNew = m.nuocMoiChup ?? m.NuocMoiChup ?? 92;
+            if (!data || !data.success) return;
 
-            let changed = false;
-            if (mode !== currentOcrMode) {
-                currentOcrMode = mode;
-                changed = true;
+            if (Array.isArray(data.logs)) {
+                personalLogs = data.logs;
+                renderPersonalLogs();
             }
-            if (parseFloat(document.getElementById('inputElecOld').value) !== eOld) {
-                document.getElementById('inputElecOld').value = eOld;
-                changed = true;
+
+            if (data.latestState) {
+                const m = data.latestState;
+                const mode = m.mode || 'both';
+                const eOld = Number(m.electricOld ?? 1420);
+                const eNew = Number(m.electricNew ?? 1540);
+                const wOld = Number(m.waterOld ?? 84);
+                const wNew = Number(m.waterNew ?? 92);
+
+                let changed = false;
+                if (mode !== currentOcrMode) { currentOcrMode = mode; changed = true; }
+                if (parseFloat(document.getElementById('inputElecOld').value) !== eOld) { document.getElementById('inputElecOld').value = eOld; changed = true; }
+                if (parseFloat(document.getElementById('inputElecNew').value) !== eNew) { document.getElementById('inputElecNew').value = eNew; changed = true; }
+                if (parseFloat(document.getElementById('inputWaterOld').value) !== wOld) { document.getElementById('inputWaterOld').value = wOld; changed = true; }
+                if (parseFloat(document.getElementById('inputWaterNew').value) !== wNew) { document.getElementById('inputWaterNew').value = wNew; changed = true; }
+                if (changed) {
+                    recalculateAll(false);
+                }
             }
-            if (parseFloat(document.getElementById('inputElecNew').value) !== eNew) {
-                document.getElementById('inputElecNew').value = eNew;
-                changed = true;
-            }
-            if (parseFloat(document.getElementById('inputWaterOld').value) !== wOld) {
-                document.getElementById('inputWaterOld').value = wOld;
-                changed = true;
-            }
-            if (parseFloat(document.getElementById('inputWaterNew').value) !== wNew) {
-                document.getElementById('inputWaterNew').value = wNew;
-                changed = true;
-            }
-            if (changed) {
-                recalculateAll(false);
-            }
-        } catch (_) {}
+            saveLogsToLocalStorage();
+        } catch (_) { }
     }
 
     function formatVnd(amount) {
@@ -776,26 +875,42 @@
         }
     }
 
-    function saveToPersonalLog() {
+    async function saveToPersonalLog() {
         recalculateAll(false);
-        pushMeterStateToCloud(true);
-        logCount++;
-        document.getElementById('personalLogCount').innerText = `${logCount} lần tự kiểm tra`;
-        const modeText = document.getElementById('resModeBadge').innerText;
-        const headline = document.getElementById('bannerHeadline').innerText;
         const total = document.getElementById('bannerTotalCost').innerText;
-        const list = document.getElementById('personalLogList');
-        const item = document.createElement('div');
-        item.className = 'p-3 rounded-3 bg-light border d-flex justify-content-between align-items-center';
-        item.innerHTML = `
-            <div>
-                <div class="fw-bold fs-8 text-dark">Hôm nay (Tự chụp kiểm tra)</div>
-                <div class="fs-9 text-muted">${modeText} • ${headline}</div>
-            </div>
-            <div class="fw-bold text-success fs-7">${total}</div>
-        `;
-        list.prepend(item);
-        showOcrAlert(`📌 Đã lưu kết quả tạm tính (${total}) vào Sổ theo dõi cá nhân & đồng bộ sang App Android của bạn (Không gửi Admin)!`);
+        const incElec = currentOcrMode === 'electric' || currentOcrMode === 'both';
+        const incWater = currentOcrMode === 'water' || currentOcrMode === 'both';
+        const elecOld = parseFloat(document.getElementById('inputElecOld').value) || 0;
+        const elecNew = parseFloat(document.getElementById('inputElecNew').value) || 0;
+        const waterOld = parseFloat(document.getElementById('inputWaterOld').value) || 0;
+        const waterNew = parseFloat(document.getElementById('inputWaterNew').value) || 0;
+        if ((incElec && elecNew < elecOld) || (incWater && waterNew < waterOld)) {
+            showOcrAlert('⚠️ Không thể lưu: Chỉ số mới đang nhỏ hơn chỉ số kỳ trước!');
+            return;
+        }
+
+        const saved = await pushMeterStateToCloud(true);
+        if (saved && saved.success) {
+            showOcrAlert(`📌 Đã lưu bền vững kết quả (${total}) vào Sổ cá nhân trên Supabase & thiết bị (Riêng tư 100%, không gửi Admin)!`);
+        } else {
+            // Lưu cục bộ ngay lập tức nếu tạm mất mạng
+            const elecUsed = incElec ? (elecNew - elecOld) : 0;
+            const waterUsed = incWater ? (waterNew - waterOld) : 0;
+            const totalCost = (incElec ? calculateTieredElectricity(elecUsed).total : 0) + (incWater ? calculateTieredWater(waterUsed).total : 0);
+            const summary = currentOcrMode === 'electric'
+                ? `${elecUsed} kWh điện`
+                : (currentOcrMode === 'water' ? `${waterUsed} m³ nước` : `${elecUsed} kWh điện • ${waterUsed} m³ nước`);
+            personalLogs.unshift({
+                id: 0,
+                dateLabel: new Date().toLocaleString('vi-VN'),
+                modeLabel: currentOcrMode === 'electric' ? 'Chỉ tính Điện' : (currentOcrMode === 'water' ? 'Chỉ tính Nước' : 'Điện + Nước'),
+                consumptionSummary: summary,
+                estimatedCost: totalCost
+            });
+            saveLogsToLocalStorage();
+            renderPersonalLogs();
+            showOcrAlert(`📌 Đã lưu tạm vào thiết bị (${total}) — sẽ tự đồng bộ Supabase khi kết nối ổn định.`);
+        }
     }
 
     function showOcrAlert(msg) {
@@ -810,6 +925,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        loadLogsFromLocalStorage();
         recalculateAll(false);
         pullMeterStateFromCloud();
         setInterval(pullMeterStateFromCloud, 30000);
