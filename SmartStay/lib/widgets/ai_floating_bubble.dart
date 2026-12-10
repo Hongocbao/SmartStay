@@ -314,13 +314,12 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
   }
 
   Widget _buildLauncherButton(String roleMode, bool isCompactScreen) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final labelText = _isOpen
         ? 'Thu gọn'
         : (isCompactScreen ? 'Trợ lý' : 'Trợ lý SmartStay');
 
     return Material(
-      color: isDark ? SmartStayColors.surfaceDark : SmartStayColors.ink,
+      color: const Color(0xFF4F46E5),
       elevation: 0,
       borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
       child: InkWell(
@@ -340,20 +339,18 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           padding: EdgeInsets.symmetric(
-            horizontal: isCompactScreen ? 12 : 14,
+            horizontal: isCompactScreen ? 12 : 16,
             vertical: 10,
           ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
             border: Border.all(
-              color: isDark
-                  ? const Color(0xFF334155)
-                  : const Color(0xFF1E293B),
+              color: const Color(0xFF4338CA),
               width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: SmartStayColors.ink.withValues(alpha: 0.10),
+                color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -454,10 +451,10 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                // Flat Header (no blue-purple gradient)
+                // Flat Header (explicit deep indigo, never flips white in Dark Mode)
                 Container(
                   padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                  color: SmartStayColors.ink,
+                  color: const Color(0xFF1E1B4B),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

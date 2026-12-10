@@ -34,28 +34,38 @@
 
     <style>
         :root {
-            /* Light Mode: dịu mắt, hết chói, tách khối rõ */
+            /* Light Mode: dịu mắt (canvas #E2E8F0), Sidebar tối sang trọng (#0F172A), phân tách lớp rõ */
             --ss-surface: #FFFFFF;
-            --ss-canvas: #EEF2F6;
-            --ss-sidebar-bg: #F8FAFC;
+            --ss-floor-bg: #F8FAFC;
+            --ss-canvas: #E2E8F0;
+            --ss-sidebar-bg: #0F172A;
             --ss-input-bg: #F8FAFC;
             --ss-border: #CBD5E1;
             --ss-divider: #E2E8F0;
             --ss-border-strong: #94A3B8;
             --ss-ink: #0F172A;
-            --ss-ink-secondary: #475569;
+            --ss-ink-secondary: #334155;
             --ss-ink-muted: #64748B;
             --ss-accent: #4338CA;
             --ss-accent-hover: #3730A3;
             --ss-accent-soft: #EEF2FF;
+            --ss-price-color: #1D4ED8;
 
-            /* 3 Functional Status Colors */
-            --ss-success: #047857;
-            --ss-success-soft: #ECFDF5;
+            /* Functional Status Colors (đậm nét, dễ phân biệt khi nhìn lướt) */
+            --ss-success: #15803D;
+            --ss-success-soft: #DCFCE7;
+            --ss-success-border: #86EFAC;
+            --ss-info: #1D4ED8;
+            --ss-info-soft: #DBEAFE;
+            --ss-info-border: #93C5FD;
+            --ss-purple: #7E22CE;
+            --ss-purple-soft: #F3E8FF;
+            --ss-purple-border: #D8B4FE;
             --ss-warning: #B45309;
-            --ss-warning-soft: #FFFBEB;
+            --ss-warning-soft: #FEF3C7;
+            --ss-warning-border: #FCD34D;
             --ss-danger: #BE123C;
-            --ss-danger-soft: #FFF1F2;
+            --ss-danger-soft: #FFE4E6;
 
             /* Spacing & Radii */
             --ss-radius-xs: 6px;
@@ -66,8 +76,8 @@
             --primary: var(--ss-accent);
             --primary-hover: var(--ss-accent-hover);
             --sidebar-bg: var(--ss-sidebar-bg);
-            --sidebar-text: var(--ss-ink-secondary);
-            --sidebar-active: var(--ss-accent);
+            --sidebar-text: #CBD5E1;
+            --sidebar-active: #FFFFFF;
             --body-bg: var(--ss-canvas);
             --card-border: var(--ss-border);
             --bs-primary: #4338CA;
@@ -141,12 +151,12 @@
             color: var(--ss-ink);
         }
 
-        /* Light Editorial Sidebar Styles (Linear / Airbnb Host style) */
+        /* Deep Slate Sidebar (điểm tựa thị giác giảm chói ở Light Mode & đồng bộ ở Dark Mode) */
         .sidebar {
             width: 256px;
             height: 100vh;
-            background-color: var(--ss-sidebar-bg);
-            border-right: 1px solid var(--ss-border);
+            background-color: #0F172A;
+            border-right: 1px solid #1E293B;
             position: fixed;
             top: 0;
             left: 0;
@@ -162,13 +172,13 @@
             display: flex;
             align-items: center;
             gap: 10px;
-            border-bottom: 1px solid var(--ss-border);
+            border-bottom: 1px solid #1E293B;
         }
 
         .brand-icon {
             width: 32px;
             height: 32px;
-            background: var(--ss-accent);
+            background: #4F46E5;
             border-radius: var(--ss-radius-sm);
             display: flex;
             align-items: center;
@@ -179,7 +189,7 @@
         }
 
         .brand-text {
-            color: var(--ss-ink);
+            color: #F8FAFC;
             font-size: 15px;
             font-weight: 600;
             letter-spacing: -0.02em;
@@ -188,7 +198,7 @@
         }
 
         .brand-sub {
-            color: var(--ss-ink-muted);
+            color: #94A3B8;
             font-size: 12px;
             font-weight: 400;
             margin: 0;
@@ -202,7 +212,7 @@
         }
 
         .menu-label {
-            color: var(--ss-ink-muted);
+            color: #64748B;
             font-size: 12px;
             font-weight: 500;
             padding: 0 12px 6px 12px;
@@ -219,7 +229,7 @@
             gap: 10px;
             min-height: 40px;
             padding: 8px 12px;
-            color: var(--ss-ink-secondary);
+            color: #CBD5E1;
             text-decoration: none;
             font-size: 13.5px;
             font-weight: 500;
@@ -229,13 +239,13 @@
         }
 
         .nav-link-custom:hover {
-            color: var(--ss-ink);
-            background: #EEF2F6;
+            color: #FFFFFF;
+            background: #1E293B;
         }
 
         .nav-link-custom.active {
-            color: var(--ss-accent);
-            background: var(--ss-accent-soft);
+            color: #FFFFFF;
+            background: #1E293B;
             font-weight: 600;
         }
         .nav-link-custom.active::before {
@@ -246,16 +256,16 @@
             bottom: 8px;
             width: 3px;
             border-radius: 2px;
-            background: var(--ss-accent);
+            background: #6366F1;
         }
 
         .nav-link-custom i {
             font-size: 17px;
-            color: var(--ss-ink-muted);
+            color: #94A3B8;
             flex-shrink: 0;
         }
         .nav-link-custom.active i {
-            color: var(--ss-accent);
+            color: #A5B4FC;
         }
 
         /* Main Content */
@@ -329,34 +339,60 @@
             flex-grow: 1;
         }
 
-        /* Flat Hairline Card (no heavy shadow, radius 12px) */
+        /* Card tách khối rõ với viền #CBD5E1 & đổ bóng nhẹ ở Light Mode */
         .card-custom {
             background: var(--ss-surface);
             border: 1px solid var(--ss-border);
             border-radius: var(--ss-radius-md);
-            box-shadow: none;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
             padding: 20px;
             margin-bottom: 20px;
         }
 
-        /* Functional Status Badges only (radius 6px) */
+        /* Functional Status Badges đậm nét, dễ quét bằng mắt */
         .badge-status {
-            padding: 4px 8px;
+            padding: 4px 9px;
             border-radius: var(--ss-radius-xs);
             font-size: 12px;
-            font-weight: 500;
+            font-weight: 600;
+            border: 1px solid transparent;
         }
-        .badge-trong { background: var(--ss-success-soft); color: var(--ss-success); }
-        .badge-dango { background: var(--ss-accent-soft); color: var(--ss-accent); }
-        .badge-baotri { background: var(--ss-warning-soft); color: var(--ss-warning); }
-        .badge-dadat { background: #F1F5F9; color: var(--ss-ink-secondary); }
+        .badge-trong { background: var(--ss-success-soft); color: var(--ss-success); border-color: var(--ss-success-border); }
+        .badge-dango { background: var(--ss-info-soft); color: var(--ss-info); border-color: var(--ss-info-border); }
+        .badge-oghep { background: var(--ss-purple-soft); color: var(--ss-purple); border-color: var(--ss-purple-border); }
+        .badge-baotri { background: var(--ss-warning-soft); color: var(--ss-warning); border-color: var(--ss-warning-border); }
+        .badge-dadat { background: #E0E7FF; color: #4338CA; border-color: #A5B4FC; }
 
-        /* Kanban Styles */
+        /* Kanban & Status Card Styles */
         .kanban-col {
-            background: #F1F5F9;
+            background: var(--ss-floor-bg);
+            border: 1px solid var(--ss-border);
             border-radius: 14px;
             padding: 16px;
             min-height: 520px;
+        }
+        .kanban-col-progress {
+            background: #EEF2FF;
+            border-color: #C7D2FE;
+        }
+        .kanban-col-done {
+            background: #ECFDF5;
+            border-color: #A7F3D0;
+        }
+        .ss-card-unpaid {
+            background: #FFFDF5;
+        }
+        body.ss-dark-mode .kanban-col-progress {
+            background: #0F172A !important;
+            border-color: rgba(129, 140, 248, 0.35) !important;
+        }
+        body.ss-dark-mode .kanban-col-done {
+            background: #0F172A !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
+        }
+        body.ss-dark-mode .ss-card-unpaid {
+            background: #1E293B !important;
+            border-color: rgba(251, 191, 36, 0.5) !important;
         }
         .kanban-card {
             background: #fff;
@@ -438,7 +474,7 @@
             canvas { max-width: 100% !important; }
         }
 
-        /* ===== Calm Linear-style Floating Assistant Launcher ===== */
+        /* ===== Floating Assistant Launcher (Solid Indigo #4F46E5 + White text in BOTH Light & Dark Mode) ===== */
         .ss-ai-bubble-launcher {
             position: fixed;
             right: 20px;
@@ -448,19 +484,20 @@
             align-items: center;
             gap: 8px;
             min-height: 44px;
-            padding: 9px 14px;
-            border: 1px solid #1E293B;
+            padding: 9px 16px;
+            border: 1px solid #4338CA !important;
             border-radius: var(--ss-radius-sm);
-            color: #fff;
+            color: #FFFFFF !important;
             font-weight: 600;
-            font-size: 13px;
-            background: var(--ss-ink);
-            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+            font-size: 13.5px;
+            background: #4F46E5 !important;
+            box-shadow: 0 8px 20px rgba(79, 70, 229, 0.28);
             cursor: pointer;
             transition: background-color 0.15s ease, transform 0.15s ease;
         }
         .ss-ai-bubble-launcher:hover {
-            background: #1E293B;
+            background: #4338CA !important;
+            color: #FFFFFF !important;
         }
         .ss-ai-chat-popup {
             position: fixed;
@@ -474,7 +511,7 @@
             background: var(--ss-surface);
             border: 1px solid var(--ss-border-strong);
             border-radius: var(--ss-radius-md);
-            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -482,8 +519,8 @@
         .ss-ai-chat-popup.d-none { display: none !important; }
         .ss-ai-popup-header {
             padding: 12px 14px;
-            color: #fff;
-            background: var(--ss-ink);
+            color: #FFFFFF !important;
+            background: #1E1B4B !important;
         }
         .ss-ai-role-lock-bar {
             display: flex;
@@ -680,6 +717,7 @@
         /* ===== SmartStay Dark Mode Support (Full-Screen Slate, WCAG >= 4.5:1) ===== */
         body.ss-dark-mode {
             --ss-canvas: #0B1120;
+            --ss-floor-bg: #0F172A;
             --ss-sidebar-bg: #0F172A;
             --ss-surface: #1E293B;
             --ss-input-bg: #0F172A;
@@ -692,10 +730,21 @@
             --ss-accent: #A5B4FC;
             --ss-accent-hover: #818CF8;
             --ss-accent-soft: #1E1B4B;
+            --ss-price-color: #93C5FD;
             --body-bg: #0B1120;
             --card-border: #334155;
             background-color: #0B1120 !important;
             color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%);
+        }
+        body.ss-dark-mode .text-purple {
+            color: #D8B4FE !important;
+        }
+        body.ss-dark-mode .bg-purple {
+            background-color: #7E22CE !important;
+            color: #FFFFFF !important;
         }
         body.ss-dark-mode .sidebar {
             background-color: #0F172A !important;
@@ -867,10 +916,11 @@
         body.ss-dark-mode .bg-danger-subtle { background-color: rgba(244, 63, 94, 0.22) !important; color: #FDA4AF !important; }
         body.ss-dark-mode .bg-info-subtle { background-color: rgba(14, 165, 233, 0.20) !important; color: #7DD3FC !important; }
         body.ss-dark-mode .bg-secondary-subtle { background-color: #334155 !important; color: #E2E8F0 !important; }
-        body.ss-dark-mode .badge-trong { background-color: rgba(16, 185, 129, 0.20) !important; color: #6EE7B7 !important; }
-        body.ss-dark-mode .badge-dango { background-color: rgba(99, 102, 241, 0.24) !important; color: #C7D2FE !important; }
-        body.ss-dark-mode .badge-baotri { background-color: rgba(245, 158, 11, 0.20) !important; color: #FCD34D !important; }
-        body.ss-dark-mode .badge-dadat { background-color: #334155 !important; color: #E2E8F0 !important; }
+        body.ss-dark-mode .badge-trong { background-color: rgba(34, 197, 94, 0.22) !important; color: #86EFAC !important; border-color: rgba(74, 222, 128, 0.42) !important; }
+        body.ss-dark-mode .badge-dango { background-color: rgba(99, 102, 241, 0.26) !important; color: #C7D2FE !important; border-color: rgba(129, 140, 248, 0.45) !important; }
+        body.ss-dark-mode .badge-oghep { background-color: rgba(168, 85, 247, 0.24) !important; color: #E9D5FF !important; border-color: rgba(192, 132, 252, 0.48) !important; }
+        body.ss-dark-mode .badge-baotri { background-color: rgba(245, 158, 11, 0.22) !important; color: #FDE68A !important; border-color: rgba(251, 191, 36, 0.45) !important; }
+        body.ss-dark-mode .badge-dadat { background-color: rgba(129, 140, 248, 0.22) !important; color: #C7D2FE !important; border-color: rgba(165, 180, 252, 0.40) !important; }
         body.ss-dark-mode .alert-info { background-color: rgba(59, 130, 246, 0.16) !important; border-color: rgba(96, 165, 250, 0.35) !important; color: #BFDBFE !important; }
         body.ss-dark-mode .alert-success { background-color: rgba(16, 185, 129, 0.16) !important; border-color: rgba(52, 211, 153, 0.35) !important; color: #A7F3D0 !important; }
         body.ss-dark-mode .alert-warning { background-color: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.35) !important; color: #FDE68A !important; }
@@ -1441,30 +1491,31 @@
 
             function buildAiCardsHtml(cards) {
                 if (!Array.isArray(cards) || !cards.length) return '';
+                var isDark = document.body.classList.contains('ss-dark-mode');
                 return cards.map(function (c) {
-                    var titleHtml = '<div style="font-weight:700;font-size:11.5px;color:#1E293B;margin-bottom:6px;">' + escapeAiHtml(c.title || '') + '</div>';
+                    var titleHtml = '<div style="font-weight:700;font-size:11.5px;color:var(--ss-ink);margin-bottom:6px;">' + escapeAiHtml(c.title || '') + '</div>';
                     if (c.type === 'metrics' && Array.isArray(c.metrics)) {
                         var grid = c.metrics.map(function (m) {
-                            var color = m.tone === 'success' ? '#15803D' : (m.tone === 'danger' ? '#DC2626' : (m.tone === 'warning' ? '#B45309' : (m.tone === 'primary' ? '#4338CA' : '#0F172A')));
-                            return '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:6px 8px;">' +
-                                '<div style="font-size:10px;color:#64748B;">' + escapeAiHtml(m.label) + '</div>' +
+                            var color = m.tone === 'success' ? (isDark ? '#6EE7B7' : '#15803D') : (m.tone === 'danger' ? (isDark ? '#FDA4AF' : '#DC2626') : (m.tone === 'warning' ? (isDark ? '#FCD34D' : '#B45309') : (m.tone === 'primary' ? (isDark ? '#A5B4FC' : '#4338CA') : 'var(--ss-ink)')));
+                            return '<div style="background:var(--ss-input-bg);border:1px solid var(--ss-border);border-radius:8px;padding:6px 8px;">' +
+                                '<div style="font-size:10px;color:var(--ss-ink-muted);">' + escapeAiHtml(m.label) + '</div>' +
                                 '<div style="font-size:12px;font-weight:700;color:' + color + ';">' + escapeAiHtml(m.value) + '</div>' +
                                 '</div>';
                         }).join('');
-                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                        return '<div style="margin-top:8px;background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:10px;padding:8px;">' + titleHtml +
                             '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">' + grid + '</div></div>';
                     }
                     if (c.type === 'table' && Array.isArray(c.columns) && Array.isArray(c.rows)) {
-                        var ths = c.columns.map(function (col) { return '<th style="padding:4px 6px;background:#F1F5F9;font-size:10.5px;white-space:nowrap;">' + escapeAiHtml(col) + '</th>'; }).join('');
+                        var ths = c.columns.map(function (col) { return '<th style="padding:4px 6px;background:var(--ss-input-bg);color:var(--ss-ink);font-size:10.5px;white-space:nowrap;">' + escapeAiHtml(col) + '</th>'; }).join('');
                         var trs = c.rows.map(function (r) {
-                            return '<tr>' + r.map(function (cell) { return '<td style="padding:4px 6px;border-top:1px solid #E2E8F0;font-size:11px;">' + escapeAiHtml(cell) + '</td>'; }).join('') + '</tr>';
+                            return '<tr>' + r.map(function (cell) { return '<td style="padding:4px 6px;border-top:1px solid var(--ss-border);color:var(--ss-ink);font-size:11px;">' + escapeAiHtml(cell) + '</td>'; }).join('') + '</tr>';
                         }).join('');
-                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                        return '<div style="margin-top:8px;background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:10px;padding:8px;">' + titleHtml +
                             '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></div></div>';
                     }
                     if (Array.isArray(c.items) && c.items.length) {
-                        var lis = c.items.map(function (it) { return '<li style="margin-bottom:3px;font-size:11.5px;">' + escapeAiHtml(it) + '</li>'; }).join('');
-                        return '<div style="margin-top:8px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px;">' + titleHtml +
+                        var lis = c.items.map(function (it) { return '<li style="margin-bottom:3px;font-size:11.5px;color:var(--ss-ink);">' + escapeAiHtml(it) + '</li>'; }).join('');
+                        return '<div style="margin-top:8px;background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:10px;padding:8px;">' + titleHtml +
                             '<ul style="margin:0;padding-left:16px;">' + lis + '</ul></div>';
                     }
                     return '';
@@ -1474,9 +1525,9 @@
             function appendPendingActionCard(bubble, action) {
                 if (!action || !action.actionId) return;
                 var box = document.createElement('div');
-                box.style.cssText = 'margin-top:8px;background:#EEF2FF;border:1px solid #C7D2FE;border-radius:10px;padding:10px;';
-                box.innerHTML = '<div style="font-weight:700;font-size:12px;color:#312E81;margin-bottom:4px;">⚡ ' + escapeAiHtml(action.title || 'Xác nhận thao tác') + '</div>' +
-                    '<div style="font-size:11.5px;color:#334155;white-space:pre-line;margin-bottom:8px;">' + escapeAiHtml(action.description || '') + '</div>';
+                box.style.cssText = 'margin-top:8px;background:var(--ss-accent-soft);border:1px solid var(--ss-border);border-radius:10px;padding:10px;';
+                box.innerHTML = '<div style="font-weight:700;font-size:12px;color:var(--ss-accent);margin-bottom:4px;">' + escapeAiHtml(action.title || 'Xác nhận thao tác') + '</div>' +
+                    '<div style="font-size:11.5px;color:var(--ss-ink-secondary);white-space:pre-line;margin-bottom:8px;">' + escapeAiHtml(action.description || '') + '</div>';
                 var btnRow = document.createElement('div');
                 btnRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
                 var okBtn = document.createElement('button');

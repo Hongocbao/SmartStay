@@ -296,17 +296,30 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
 
   Widget _buildFloorChip(String title, int floor) {
     final isSelected = _selectedFloor == floor;
+    final isDark = SmartStayColors.isDark(context);
     return ChoiceChip(
       label: Text(title),
       selected: isSelected,
-      selectedColor: SmartStayColors.accent,
+      selectedColor: isDark
+          ? const Color(0xFF6366F1).withValues(alpha: 0.25)
+          : SmartStayColors.accent,
       labelStyle: TextStyle(
         fontSize: 12,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected ? Colors.white : SmartStayColors.secondaryInkOf(context),
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        color: isSelected
+            ? (isDark ? const Color(0xFFE0E7FF) : Colors.white)
+            : SmartStayColors.secondaryInkOf(context),
       ),
-      backgroundColor: SmartStayColors.surfaceSubtleOf(context),
-      side: BorderSide.none,
+      backgroundColor: isDark
+          ? SmartStayColors.surfaceDark
+          : SmartStayColors.surfaceSubtleOf(context),
+      side: BorderSide(
+        color: isSelected
+            ? (isDark
+                  ? const Color(0xFF818CF8).withValues(alpha: 0.6)
+                  : SmartStayColors.accent)
+            : SmartStayColors.borderOf(context),
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       onSelected: (val) {
         setState(() {
@@ -318,6 +331,7 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
 
   Widget _buildStatusChip(String title, Color? color) {
     final isSelected = _selectedStatus == title;
+    final isDark = SmartStayColors.isDark(context);
     return ChoiceChip(
       avatar: color != null
           ? Container(
@@ -328,14 +342,26 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           : null,
       label: Text(title),
       selected: isSelected,
-      selectedColor: SmartStayColors.accent,
+      selectedColor: isDark
+          ? const Color(0xFF6366F1).withValues(alpha: 0.25)
+          : SmartStayColors.accent,
       labelStyle: TextStyle(
         fontSize: 12,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected ? Colors.white : SmartStayColors.secondaryInkOf(context),
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        color: isSelected
+            ? (isDark ? const Color(0xFFE0E7FF) : Colors.white)
+            : SmartStayColors.secondaryInkOf(context),
       ),
-      backgroundColor: SmartStayColors.surfaceSubtleOf(context),
-      side: BorderSide.none,
+      backgroundColor: isDark
+          ? SmartStayColors.surfaceDark
+          : SmartStayColors.surfaceSubtleOf(context),
+      side: BorderSide(
+        color: isSelected
+            ? (isDark
+                  ? const Color(0xFF818CF8).withValues(alpha: 0.6)
+                  : SmartStayColors.accent)
+            : SmartStayColors.borderOf(context),
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       onSelected: (val) {
         setState(() {
@@ -346,31 +372,41 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
   }
 
   Widget _buildRoomCard(RoomItemModel room, AdminProvider admin) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = SmartStayColors.isDark(context);
     final effectiveState = _resolveEffectiveRoomState(room, admin);
     Color statusColor;
     Color statusBgColor;
     switch (effectiveState) {
       case 'Đang ở':
-        statusColor = const Color(0xFF2563EB);
-        statusBgColor = const Color(0xFFEFF6FF);
+        statusColor = isDark ? const Color(0xFFC7D2FE) : const Color(0xFF1D4ED8);
+        statusBgColor = isDark
+            ? const Color(0xFF6366F1).withValues(alpha: 0.24)
+            : const Color(0xFFDBEAFE);
         break;
       case 'Trống':
-        statusColor = const Color(0xFF10B981);
-        statusBgColor = const Color(0xFFF0FDF4);
+        statusColor = isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
+        statusBgColor = isDark
+            ? const Color(0xFF22C55E).withValues(alpha: 0.20)
+            : const Color(0xFFDCFCE7);
         break;
       case 'Sắp hết hạn HĐ':
       case 'Đã đặt':
-        statusColor = const Color(0xFFF59E0B);
-        statusBgColor = const Color(0xFFFFFBEB);
+        statusColor = isDark ? const Color(0xFFFDE68A) : const Color(0xFFB45309);
+        statusBgColor = isDark
+            ? const Color(0xFFF59E0B).withValues(alpha: 0.22)
+            : const Color(0xFFFEF3C7);
         break;
       case 'Quá hạn thanh toán':
-        statusColor = const Color(0xFF9333EA);
-        statusBgColor = const Color(0xFFFAF5FF);
+        statusColor = isDark ? const Color(0xFFE9D5FF) : const Color(0xFF7E22CE);
+        statusBgColor = isDark
+            ? const Color(0xFFA855F7).withValues(alpha: 0.24)
+            : const Color(0xFFF3E8FF);
         break;
       default:
-        statusColor = const Color(0xFFEF4444);
-        statusBgColor = const Color(0xFFFEF2F2);
+        statusColor = isDark ? const Color(0xFFFDA4AF) : const Color(0xFFBE123C);
+        statusBgColor = isDark
+            ? const Color(0xFFF43F5E).withValues(alpha: 0.22)
+            : const Color(0xFFFFE4E6);
     }
 
     return Material(

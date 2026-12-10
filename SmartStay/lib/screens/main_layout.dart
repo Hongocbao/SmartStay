@@ -325,12 +325,15 @@ class _MainLayoutState extends State<MainLayout> {
     int safeIndex, {
     bool isDrawer = false,
   }) {
-    final sidebarBg = SmartStayColors.sidebarOf(context);
-    final borderColor = SmartStayColors.borderOf(context);
-    final inkColor = SmartStayColors.inkOf(context);
-    final mutedColor = SmartStayColors.mutedInkOf(context);
-    final accentColor = SmartStayColors.accentOf(context);
-    final activeBg = SmartStayColors.accentSoftOf(context);
+    // Deep Slate Sidebar (#0F172A) tạo điểm tựa thị giác sang trọng & hết chói ở cả Light và Dark Mode
+    const sidebarBg = SmartStayColors.sidebarLight;
+    const sidebarBorder = Color(0xFF1E293B);
+    const sidebarTitleInk = Color(0xFFF8FAFC);
+    const sidebarItemInk = Color(0xFFCBD5E1);
+    const sidebarMutedInk = Color(0xFF94A3B8);
+    const sidebarActiveBg = Color(0xFF1E293B);
+    const sidebarActiveAccent = Color(0xFF6366F1);
+    const sidebarActiveIcon = Color(0xFFA5B4FC);
 
     final items = _getSidebarItems(auth.isAdmin, hasRoom: auth.hasAssignedRoom);
     final pendingRegCount = auth.isAdmin
@@ -348,9 +351,9 @@ class _MainLayoutState extends State<MainLayout> {
 
     return Container(
       width: 256,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: sidebarBg,
-        border: Border(right: BorderSide(color: borderColor, width: 1)),
+        border: Border(right: BorderSide(color: sidebarBorder, width: 1)),
       ),
       child: SafeArea(
         child: Column(
@@ -360,8 +363,8 @@ class _MainLayoutState extends State<MainLayout> {
             Container(
               height: 60,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: borderColor, width: 1)),
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: sidebarBorder, width: 1)),
               ),
               child: Row(
                 children: [
@@ -369,7 +372,7 @@ class _MainLayoutState extends State<MainLayout> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: SmartStayColors.accent,
+                      color: const Color(0xFF4F46E5),
                       borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
                     ),
                     child: const Icon(
@@ -379,7 +382,7 @@ class _MainLayoutState extends State<MainLayout> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,7 +390,7 @@ class _MainLayoutState extends State<MainLayout> {
                         Text(
                           'SmartStay',
                           style: TextStyle(
-                            color: inkColor,
+                            color: sidebarTitleInk,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             letterSpacing: -0.2,
@@ -397,7 +400,7 @@ class _MainLayoutState extends State<MainLayout> {
                         Text(
                           'Quản lý lưu trú',
                           style: TextStyle(
-                            color: mutedColor,
+                            color: sidebarMutedInk,
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
                             height: 1.2,
@@ -415,7 +418,12 @@ class _MainLayoutState extends State<MainLayout> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Text(
                 sectionTitle,
-                style: SmartStayTypography.meta(context, tabular: true),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF64748B),
+                  fontFeatures: SmartStayTypography.tabularFeatures,
+                ),
               ),
             ),
 
@@ -436,6 +444,7 @@ class _MainLayoutState extends State<MainLayout> {
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
+                        hoverColor: sidebarActiveBg,
                         onTap: () {
                           _onTabSelected(
                             item.screenIndex,
@@ -452,7 +461,7 @@ class _MainLayoutState extends State<MainLayout> {
                             vertical: 9,
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected ? activeBg : Colors.transparent,
+                            color: isSelected ? sidebarActiveBg : Colors.transparent,
                             borderRadius: BorderRadius.circular(
                               SmartStaySpacing.radiusSm,
                             ),
@@ -465,7 +474,7 @@ class _MainLayoutState extends State<MainLayout> {
                                 margin: const EdgeInsets.only(right: 10),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? accentColor
+                                      ? sidebarActiveAccent
                                       : Colors.transparent,
                                   borderRadius: BorderRadius.circular(2),
                                 ),
@@ -473,7 +482,9 @@ class _MainLayoutState extends State<MainLayout> {
                               Icon(
                                 item.icon,
                                 size: 19,
-                                color: isSelected ? accentColor : mutedColor,
+                                color: isSelected
+                                    ? sidebarActiveIcon
+                                    : sidebarMutedInk,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -483,8 +494,8 @@ class _MainLayoutState extends State<MainLayout> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: isSelected
-                                        ? accentColor
-                                        : SmartStayColors.secondaryInkOf(context),
+                                        ? Colors.white
+                                        : sidebarItemInk,
                                     fontSize: 13.5,
                                     fontWeight: isSelected
                                         ? FontWeight.w600
@@ -501,17 +512,19 @@ class _MainLayoutState extends State<MainLayout> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: SmartStayColors.dangerSoft,
+                                    color: SmartStayColors.dangerSoftDark,
                                     borderRadius: BorderRadius.circular(
                                       SmartStaySpacing.radiusXs,
                                     ),
                                   ),
                                   child: Text(
                                     '$pendingRegCount',
-                                    style: SmartStayTypography.meta(
-                                      context,
-                                      color: SmartStayColors.danger,
-                                      tabular: true,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: SmartStayColors.dangerDark,
+                                      fontFeatures:
+                                          SmartStayTypography.tabularFeatures,
                                     ),
                                   ),
                                 ),
@@ -525,11 +538,11 @@ class _MainLayoutState extends State<MainLayout> {
               ),
             ),
 
-            // Account Footer (replaces decorative DB badge)
+            // Account Footer
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: borderColor, width: 1)),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: sidebarBorder, width: 1)),
               ),
               child: Row(
                 children: [
@@ -550,8 +563,8 @@ class _MainLayoutState extends State<MainLayout> {
                           fullName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: inkColor,
+                          style: const TextStyle(
+                            color: sidebarTitleInk,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -564,9 +577,10 @@ class _MainLayoutState extends State<MainLayout> {
                                     : 'Chưa có phòng'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: SmartStayTypography.meta(
-                            context,
-                            tabular: true,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: sidebarMutedInk,
+                            fontFeatures: SmartStayTypography.tabularFeatures,
                           ),
                         ),
                       ],
@@ -575,10 +589,10 @@ class _MainLayoutState extends State<MainLayout> {
                   IconButton(
                     tooltip: 'Đăng xuất',
                     onPressed: auth.logout,
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.logout_outlined,
                       size: 18,
-                      color: mutedColor,
+                      color: sidebarMutedInk,
                     ),
                     constraints: const BoxConstraints(
                       minWidth: 40,

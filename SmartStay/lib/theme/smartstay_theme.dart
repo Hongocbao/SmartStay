@@ -21,20 +21,27 @@ import '../services/local_storage_service.dart';
 class SmartStayColors {
   SmartStayColors._();
 
-  // ===== Light Mode Core Tokens =====
+  // ===== Light Mode Core Tokens (Canvas #E2E8F0 · Floor #F8FAFC · Card #FFFFFF · Sidebar #0F172A) =====
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color canvas = Color(0xFFEEF2F6);
-  static const Color sidebarLight = Color(0xFFF8FAFC);
+  static const Color canvas = Color(0xFFE2E8F0);
+  static const Color floorGroupLight = Color(0xFFF8FAFC);
+  static const Color sidebarLight = Color(0xFF0F172A);
   static const Color inputFillLight = Color(0xFFF8FAFC);
   static const Color border = Color(0xFFCBD5E1);
   static const Color dividerLight = Color(0xFFE2E8F0);
   static const Color borderStrong = Color(0xFF94A3B8);
   static const Color ink = Color(0xFF0F172A);
-  static const Color inkSecondary = Color(0xFF475569);
+  static const Color inkSecondary = Color(0xFF334155);
   static const Color inkMuted = Color(0xFF64748B);
   static const Color accent = Color(0xFF4338CA);
   static const Color accentHover = Color(0xFF3730A3);
   static const Color accentSoft = Color(0xFFEEF2FF);
+  static const Color priceLight = Color(0xFF1D4ED8);
+  static const Color priceDark = Color(0xFF93C5FD);
+  static const Color purple = Color(0xFF7E22CE);
+  static const Color purpleSoft = Color(0xFFF3E8FF);
+  static const Color purpleDark = Color(0xFFE9D5FF);
+  static const Color purpleSoftDark = Color(0xFF3B0764);
 
   // ===== Dark Mode Core Tokens =====
   static const Color bgDark = Color(0xFF0B1120);
@@ -63,15 +70,15 @@ class SmartStayColors {
   static const Color textPrimaryLight = ink;
   static const Color textSecondaryLight = inkSecondary;
 
-  // ===== 3 Functional Status Colors (Light) =====
-  static const Color success = Color(0xFF047857);
-  static const Color successSoft = Color(0xFFECFDF5);
+  // ===== Functional Status Colors (Light — đậm nét, dễ quét bằng mắt) =====
+  static const Color success = Color(0xFF15803D);
+  static const Color successSoft = Color(0xFFDCFCE7);
   static const Color warning = Color(0xFFB45309);
-  static const Color warningSoft = Color(0xFFFFFBEB);
+  static const Color warningSoft = Color(0xFFFEF3C7);
   static const Color danger = Color(0xFFBE123C);
-  static const Color dangerSoft = Color(0xFFFFF1F2);
-  static const Color info = accent;
-  static const Color infoSoft = accentSoft;
+  static const Color dangerSoft = Color(0xFFFFE4E6);
+  static const Color info = Color(0xFF1D4ED8);
+  static const Color infoSoft = Color(0xFFDBEAFE);
 
   // ===== 3 Functional Status Colors (Dark — WCAG >= 7:1 trên #1E293B) =====
   static const Color successDark = Color(0xFF6EE7B7);
@@ -90,7 +97,19 @@ class SmartStayColors {
       isDark(context) ? surfaceDark : surface;
 
   static Color surfaceSubtleOf(BuildContext context) =>
-      isDark(context) ? surfaceSubtleDark : sidebarLight;
+      isDark(context) ? surfaceSubtleDark : floorGroupLight;
+
+  static Color floorGroupOf(BuildContext context) =>
+      isDark(context) ? sidebarDark : floorGroupLight;
+
+  static Color priceOf(BuildContext context) =>
+      isDark(context) ? priceDark : priceLight;
+
+  static Color purpleOf(BuildContext context) =>
+      isDark(context) ? purpleDark : purple;
+
+  static Color purpleSoftOf(BuildContext context) =>
+      isDark(context) ? purpleSoftDark : purpleSoft;
 
   static Color canvasOf(BuildContext context) =>
       isDark(context) ? bgDark : canvas;

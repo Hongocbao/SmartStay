@@ -40,13 +40,15 @@ void main() {
   });
 
   group('WCAG 2.1 Contrast Ratios — Light & Dark Tokens', () {
-    test('Light Mode separates canvas (#EEF2F6), sidebar (#F8FAFC), card (#FFFFFF) and meets WCAG AA (>= 4.5:1)', () {
-      expect(SmartStayColors.canvas, const Color(0xFFEEF2F6));
-      expect(SmartStayColors.sidebarLight, const Color(0xFFF8FAFC));
+    test('Light Mode separates canvas (#E2E8F0), dark slate sidebar (#0F172A), floor (#F8FAFC), card (#FFFFFF) and meets WCAG AA (>= 4.5:1)', () {
+      expect(SmartStayColors.canvas, const Color(0xFFE2E8F0));
+      expect(SmartStayColors.sidebarLight, const Color(0xFF0F172A));
+      expect(SmartStayColors.floorGroupLight, const Color(0xFFF8FAFC));
       expect(SmartStayColors.surface, const Color(0xFFFFFFFF));
 
-      // Clear separation between canvas and card surface (anti-glare)
+      // Clear separation between canvas, floor group, and card surface (anti-glare)
       expect(SmartStayColors.canvas != SmartStayColors.surface, isTrue);
+      expect(SmartStayColors.canvas != SmartStayColors.floorGroupLight, isTrue);
 
       expect(_contrastRatio(SmartStayColors.ink, SmartStayColors.surface), greaterThanOrEqualTo(4.5));
       expect(_contrastRatio(SmartStayColors.inkSecondary, SmartStayColors.surface), greaterThanOrEqualTo(4.5));
@@ -54,6 +56,10 @@ void main() {
       expect(_contrastRatio(SmartStayColors.ink, SmartStayColors.inputFillLight), greaterThanOrEqualTo(4.5));
       expect(_contrastRatio(Colors.white, SmartStayColors.accent), greaterThanOrEqualTo(4.5));
       expect(_contrastRatio(SmartStayColors.accent, SmartStayColors.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(SmartStayColors.priceLight, SmartStayColors.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(SmartStayColors.purple, SmartStayColors.purpleSoft), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(SmartStayColors.success, SmartStayColors.successSoft), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(Colors.white, const Color(0xFF4F46E5)), greaterThanOrEqualTo(4.5));
     });
 
     test('Dark Mode uses deep slate canvas (#0B1120), slate cards (#1E293B), dark inputs (#0F172A) and meets WCAG AA (>= 4.5:1)', () {
