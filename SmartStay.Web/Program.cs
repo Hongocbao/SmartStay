@@ -393,6 +393,16 @@ _ = Task.Run(async () =>
             var socialAndPenaltyPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "supabase_social_chat_and_spam_penalties.sql"));
             await ExecuteSqlFileSafeAsync(socialAndPenaltyPath);
             Console.WriteLine("[SmartStay] Đã chuẩn hóa toàn bộ bảng mở rộng, mạng xã hội cư dân, xử phạt spam linh hoạt & Supabase Storage!");
+
+            // Tự động nạp bộ dữ liệu mẫu Demo quy mô lớn (36 phòng, 32 cư dân, 168 hóa đơn...) một lần nếu DB còn ít phòng (< 20)
+            var currentRoomCount = await db.Phongs.AsNoTracking().CountAsync();
+            if (currentRoomCount < 20)
+            {
+                var demoSeedPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "database", "seed_demo_smartstay.sql"));
+                if (!File.Exists(demoSeedPath)) demoSeedPath = "/database/seed_demo_smartstay.sql";
+                await ExecuteSqlFileSafeAsync(demoSeedPath);
+                Console.WriteLine("[SmartStay] Đã tự động nạp bộ dữ liệu Demo quy mô lớn (36 phòng / 168 hóa đơn) lên Supabase PostgreSQL!");
+            }
         }
     }
     catch (Exception ex)
