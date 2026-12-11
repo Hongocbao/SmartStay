@@ -3,14 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartstay/models/social_chat_models.dart';
 import 'package:smartstay/models/user_model.dart';
+import 'package:smartstay/providers/admin_provider.dart';
+import 'package:smartstay/providers/ai_chat_provider.dart';
 import 'package:smartstay/providers/auth_provider.dart';
+import 'package:smartstay/providers/community_provider.dart';
+import 'package:smartstay/providers/invoice_provider.dart';
+import 'package:smartstay/providers/room_discovery_provider.dart';
 import 'package:smartstay/providers/social_chat_provider.dart';
+import 'package:smartstay/providers/ticket_provider.dart';
+import 'package:smartstay/screens/main_layout.dart';
 import 'package:smartstay/screens/social/chat_conversation_pane.dart';
 import 'package:smartstay/screens/social/chat_room_screen.dart';
 import 'package:smartstay/screens/social/resident_social_screen.dart';
 import 'package:smartstay/services/local_storage_service.dart';
 import 'package:smartstay/theme/smartstay_theme.dart';
 import 'package:smartstay/utils/provider_scope.dart';
+import 'package:smartstay/widgets/ai_floating_bubble.dart';
+import 'package:smartstay/widgets/call_center_modal.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -220,6 +229,167 @@ void main() {
       expect(find.byType(ChatRoomScreen), findsOneWidget);
       expect(find.byTooltip('Quay lại'), findsOneWidget);
       expect(find.text('Ok!'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'SocialChat group call modal renders ONLY group name + members + call controls (zero Admin Call Center chrome)',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final auth = AuthProvider()
+        ..setSessionForTest(
+          user: makeResident(),
+          contract: null,
+          roommates: const [],
+        );
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ],
+          child: MaterialApp(
+            theme: SmartStayTheme.light(),
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      showSmartStayCallModal(
+                        ctx,
+                        callPurpose: 'SocialChat',
+                        socialRoomId: 101,
+                        initialTargetRole: 'CuDan',
+                        initialTargetName: '3 thang bao',
+                        participantNames: const [
+                          'Trần Văn Nam',
+                          'Lê Minh Khôi',
+                          'Phạm Thu Hà',
+                        ],
+                        isGroupCall: true,
+                        initialVideo: true,
+                        autoStart: false,
+                      );
+                    },
+                    child: const Text('Open Group Call'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Group Call'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('3 thang bao'), findsAtLeastNWidgets(1));
+      expect(find.text('Thành viên trong nhóm (3)'), findsOneWidget);
+      expect(find.text('Trần Văn Nam'), findsOneWidget);
+      expect(find.text('Lê Minh Khôi'), findsOneWidget);
+      expect(find.text('Phạm Thu Hà'), findsOneWidget);
+
+      // Zero Admin Call Center form elements
+      expect(find.text('Tổng Đài Thoại & Video Call SmartStay'), findsNothing);
+      expect(find.text('Chọn nhanh vai trò liên hệ:'), findsNothing);
+      expect(find.text('Người nhận cuộc gọi / Số phòng'), findsNothing);
+      expect(find.text('Biên bản / Ghi chú tình hình trao đổi'), findsNothing);
+      expect(find.textContaining('Nhật ký cuộc gọi gần đây'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'AiFloatingBubble is draggable on normal screens and automatically hidden on Bạn bè & Nhắn tin',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final auth = AuthProvider()
+        ..setSessionForTest(
+          user: makeResident(),
+          contract: null,
+          roommates: const [],
+        );
+      final inv = InvoiceProvider();
+      final tickets = TicketProvider();
+      final comm = CommunityProvider();
+      final ai = AiChatProvider();
+      final admin = AdminProvider();
+      final discovery = RoomDiscoveryProvider();
+      final social = SocialChatProvider();
+      final theme = ThemeController();
+      addTearDown(auth.dispose);
+      addTearDown(inv.dispose);
+      addTearDown(tickets.dispose);
+      addTearDown(comm.dispose);
+      addTearDown(ai.dispose);
+      addTearDown(admin.dispose);
+      addTearDown(discovery.dispose);
+      addTearDown(social.dispose);
+      addTearDown(theme.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeController>.value(value: theme),
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<InvoiceProvider>.value(value: inv),
+            ChangeNotifierProvider<TicketProvider>.value(value: tickets),
+            ChangeNotifierProvider<CommunityProvider>.value(value: comm),
+            ChangeNotifierProvider<AiChatProvider>.value(value: ai),
+            ChangeNotifierProvider<AdminProvider>.value(value: admin),
+            ChangeNotifierProvider<RoomDiscoveryProvider>.value(
+              value: discovery,
+            ),
+            ChangeNotifierProvider<SocialChatProvider>.value(value: social),
+          ],
+          child: const MaterialApp(home: MainLayout()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // Visible on Home screen & draggable
+      final bubble = find.byKey(const Key('draggable_ai_bubble'));
+      expect(bubble, findsOneWidget);
+      final beforePos = tester.getTopLeft(bubble);
+      await tester.drag(bubble, const Offset(-120, -100));
+      await tester.pump();
+      final afterPos = tester.getTopLeft(bubble);
+      expect(afterPos.dx, lessThan(beforePos.dx));
+      expect(afterPos.dy, lessThan(beforePos.dy));
+
+      // Navigate to "Bạn bè & Nhắn tin" -> AiFloatingBubble auto-hides
+      await tester.tap(find.text('Bạn bè & Nhắn tin'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(AiFloatingBubble), findsNothing);
+
+      // Topbar Avatar Account Menu Dropdown (spring + stagger reveal)
+      expect(find.byKey(const Key('account_avatar_trigger')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('account_avatar_trigger')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('account_avatar_dropdown')), findsOneWidget);
+      expect(find.text('Cài đặt / Đổi giao diện'), findsOneWidget);
+      expect(find.text('Đăng xuất'), findsOneWidget);
+
+      // Tap outside closes menu cleanly
+      await tester.tapAt(const Offset(120, 400));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('account_avatar_dropdown')), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

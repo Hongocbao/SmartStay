@@ -696,12 +696,13 @@ public class HoaDonApiController : ControllerBase
             if (hasPendingPayment)
                 return Conflict(new { success = false, message = "Hóa đơn đã có yêu cầu thanh toán đang chờ đối soát." });
 
+            var normalizedMethod = NormalizePaymentMethod(req.PhuongThucThanhToan ?? req.PaymentMethod);
             var thanhToan = new ThanhToan
             {
                 MaHoaDon = id,
                 SoTien = req.SoTien,
-                PhuongThucThanhToan = "VietQR",
-                DuongDanBienLai = string.IsNullOrWhiteSpace(req.DuongDanBienLai) ? (hoaDon.DuongDanQr ?? "VietQR") : req.DuongDanBienLai.Trim(),
+                PhuongThucThanhToan = normalizedMethod,
+                DuongDanBienLai = string.IsNullOrWhiteSpace(req.DuongDanBienLai) ? (hoaDon.DuongDanQr ?? normalizedMethod) : req.DuongDanBienLai.Trim(),
                 MaGiaoDich = string.IsNullOrWhiteSpace(req.MaGiaoDich) ? $"FT{DateTime.UtcNow:yyMMddHHmmss}" : req.MaGiaoDich.Trim(),
                 GhiChu = req.GhiChu,
                 TrangThai = "Chờ xác nhận",
@@ -720,6 +721,18 @@ public class HoaDonApiController : ControllerBase
             _logger.LogError(ex, "Lỗi ghi nhận thanh toán hóa đơn ID={HoaDonId}.", id);
             return StatusCode(500, new { success = false, message = $"Không thể lưu biên lai: {ex.GetBaseException().Message}" });
         }
+    }
+
+    private static string NormalizePaymentMethod(string? raw)
+    {
+        var key = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        return key switch
+        {
+            "momo" or "ví điện tử momo" or "vi momo" => "MoMo",
+            "vnpay" or "zalopay" or "vnpay / zalopay" => "VNPay / ZaloPay",
+            "cash" or "tiền mặt" or "tien mat" or "tiền mặt tại ban quản lý" => "Tiền mặt",
+            _ => "VietQR"
+        };
     }
 
     [Authorize(Roles = "Admin,QuanLy")]
@@ -758,6 +771,8 @@ public class HoaDonApiController : ControllerBase
                 target.ThoiDiemXacNhan = DateTime.UtcNow;
                 if (!string.IsNullOrWhiteSpace(req?.GhiChu))
                     target.GhiChu = req.GhiChu.Trim();
+                if (!string.IsNullOrWhiteSpace(req?.PhuongThucThanhToan ?? req?.PaymentMethod))
+                    target.PhuongThucThanhToan = NormalizePaymentMethod(req?.PhuongThucThanhToan ?? req?.PaymentMethod);
             }
             else
             {
@@ -770,7 +785,7 @@ public class HoaDonApiController : ControllerBase
                     {
                         MaHoaDon = hoaDon.MaHoaDon,
                         SoTien = amount,
-                        PhuongThucThanhToan = "VietQR",
+                        PhuongThucThanhToan = NormalizePaymentMethod(req?.PhuongThucThanhToan ?? req?.PaymentMethod),
                         ThoiDiemThanhToan = DateTime.UtcNow,
                         MaGiaoDich = $"ADM-{DateTime.UtcNow:yyyyMMddHHmmss}",
                         TrangThai = "Đã xác nhận",

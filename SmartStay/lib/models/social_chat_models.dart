@@ -166,6 +166,33 @@ class ChatRoomModel {
   }
 }
 
+class ChatMessageReactionGroup {
+  final String emoji;
+  final int count;
+  final List<int> userIds;
+
+  const ChatMessageReactionGroup({
+    required this.emoji,
+    required this.count,
+    required this.userIds,
+  });
+
+  bool hasUser(int? userId) => userId != null && userIds.contains(userId);
+
+  factory ChatMessageReactionGroup.fromJson(Map<String, dynamic> json) {
+    final rawUsers = json['userIds'];
+    final users = rawUsers is List
+        ? rawUsers.whereType<num>().map((e) => e.toInt()).toList()
+        : <int>[];
+    final cnt = (json['count'] as num?)?.toInt() ?? users.length;
+    return ChatMessageReactionGroup(
+      emoji: (json['emoji'] ?? '').toString(),
+      count: cnt > 0 ? cnt : users.length,
+      userIds: users,
+    );
+  }
+}
+
 class ChatMessageItem {
   final int messageId;
   final int roomId;
@@ -177,6 +204,7 @@ class ChatMessageItem {
   final String content;
   final String? mediaUrl;
   final DateTime createdAt;
+  final List<ChatMessageReactionGroup> reactions;
 
   bool get isRecalled => messageType == 'recalled';
 
@@ -191,11 +219,40 @@ class ChatMessageItem {
     required this.content,
     this.mediaUrl,
     required this.createdAt,
+    this.reactions = const [],
   });
+
+  ChatMessageItem copyWithReactions(List<ChatMessageReactionGroup> next) {
+    return ChatMessageItem(
+      messageId: messageId,
+      roomId: roomId,
+      senderId: senderId,
+      senderName: senderName,
+      senderAvatarUrl: senderAvatarUrl,
+      isMine: isMine,
+      messageType: messageType,
+      content: content,
+      mediaUrl: mediaUrl,
+      createdAt: createdAt,
+      reactions: next,
+    );
+  }
 
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
     final rawAt = (json['createdAtUtc'] ?? json['createdAt'] ?? '').toString();
     final parsed = DateTime.tryParse(rawAt);
+    final rawReactions = json['reactions'];
+    final reactions = rawReactions is List
+        ? rawReactions
+            .whereType<Map>()
+            .map(
+              (r) => ChatMessageReactionGroup.fromJson(
+                Map<String, dynamic>.from(r),
+              ),
+            )
+            .where((r) => r.emoji.isNotEmpty && r.count > 0)
+            .toList()
+        : const <ChatMessageReactionGroup>[];
     return ChatMessageItem(
       messageId: ((json['messageId'] ?? 0) as num).toInt(),
       roomId: ((json['roomId'] ?? 0) as num).toInt(),
@@ -209,6 +266,7 @@ class ChatMessageItem {
       createdAt: parsed != null
           ? (parsed.isUtc ? parsed.toLocal() : parsed)
           : DateTime.now(),
+      reactions: reactions,
     );
   }
 }

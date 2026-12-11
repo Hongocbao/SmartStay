@@ -508,6 +508,119 @@ class SocialChatProvider extends ChangeNotifier {
     }
   }
 
+  /// Thả hoặc gỡ cảm xúc (emoji reaction) cho một tin nhắn (optimistic UI + đồng bộ server).
+  Future<({bool ok, String message})> toggleMessageReaction(
+    int roomId,
+    int messageId,
+    String emoji, {
+    required int currentUserId,
+  }) async {
+    final trimmed = emoji.trim();
+    if (trimmed.isEmpty) {
+      return (ok: false, message: 'Biểu tượng cảm xúc không hợp lệ.');
+    }
+
+    final previousList = _messagesByRoom[roomId];
+    if (previousList != null) {
+      _messagesByRoom[roomId] = previousList.map((m) {
+        if (m.messageId != messageId) return m;
+        final next = <ChatMessageReactionGroup>[];
+        var matched = false;
+        for (final g in m.reactions) {
+          if (g.emoji == trimmed) {
+            matched = true;
+            final nextUsers = List<int>.from(g.userIds);
+            if (nextUsers.contains(currentUserId)) {
+              nextUsers.remove(currentUserId);
+            } else {
+              nextUsers.add(currentUserId);
+            }
+            if (nextUsers.isNotEmpty) {
+              next.add(
+                ChatMessageReactionGroup(
+                  emoji: g.emoji,
+                  count: nextUsers.length,
+                  userIds: nextUsers,
+                ),
+              );
+            }
+          } else {
+            next.add(g);
+          }
+        }
+        if (!matched) {
+          next.add(
+            ChatMessageReactionGroup(
+              emoji: trimmed,
+              count: 1,
+              userIds: [currentUserId],
+            ),
+          );
+        }
+        return m.copyWithReactions(next);
+      }).toList();
+      notifyListeners();
+    }
+
+    try {
+      final res = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse(
+          '${ApiService.baseUrl}/chat/messages/$messageId/reactions',
+        ),
+        headers: _headers(json: true),
+        body: jsonEncode({'emoji': trimmed}),
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map && decoded['data'] is Map) {
+          final rawReactions = (decoded['data'] as Map)['reactions'];
+          if (rawReactions is List) {
+            final serverGroups = rawReactions
+                .whereType<Map>()
+                .map(
+                  (r) => ChatMessageReactionGroup.fromJson(
+                    Map<String, dynamic>.from(r),
+                  ),
+                )
+                .where((r) => r.emoji.isNotEmpty && r.count > 0)
+                .toList();
+            applyRealtimeReactions(roomId, messageId, serverGroups);
+          }
+        }
+        return (ok: true, message: 'Đã cập nhật cảm xúc.');
+      }
+      if (previousList != null) {
+        _messagesByRoom[roomId] = previousList;
+        notifyListeners();
+      }
+      return (ok: false, message: _extractError(res.body, res.statusCode));
+    } catch (_) {
+      if (previousList != null) {
+        _messagesByRoom[roomId] = previousList;
+        notifyListeners();
+      }
+      return (ok: false, message: 'Không thể cập nhật cảm xúc lúc này.');
+    }
+  }
+
+  /// Áp dụng danh sách cảm xúc mới nhận từ server hoặc SignalR Realtime.
+  void applyRealtimeReactions(
+    int roomId,
+    int messageId,
+    List<ChatMessageReactionGroup> reactions,
+  ) {
+    final list = _messagesByRoom[roomId];
+    if (list == null) return;
+    var changed = false;
+    _messagesByRoom[roomId] = list.map((m) {
+      if (m.messageId != messageId) return m;
+      changed = true;
+      return m.copyWithReactions(reactions);
+    }).toList();
+    if (changed) notifyListeners();
+  }
+
   /// Rời nhóm chat (xóa chính mình khỏi danh sách thành viên).
   Future<({bool ok, String message})> leaveGroup(int roomId, int myUserId) async {
     try {

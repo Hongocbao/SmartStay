@@ -762,7 +762,7 @@
                 }
 
                 var callTargetArg = esc((b.hoTen || 'Khách đăng ký') + ' (' + (b.kyHieuPhong || b.maPhieu) + ')');
-                var callOptsArg = '{callPurpose:\'RentalInquiry\',targetUserId:' + Number(b.userId || 0) + ',roomId:' + Number(b.maPhong || 0) + ',bookingCode:\'' + esc(b.maPhieu || '') + '\'}';
+                var callOptsArg = '{callPurpose:\'RentalInquiry\',contextType:\'booking\',contextId:\'' + esc(b.maPhieu || '') + '\',targetUserId:' + Number(b.userId || 0) + ',roomId:' + Number(b.maPhong || 0) + ',bookingCode:\'' + esc(b.maPhieu || '') + '\'}';
                 var actionsHtml = '';
                 if (st === 'ChoDuyet') {
                     actionsHtml = '<div class="d-inline-flex flex-wrap gap-1 justify-content-end">' +
@@ -950,9 +950,18 @@
             }
         }
 
-        window.clearEditorVideo = function () {
-            edVideoUrl = '';
-            updateVideoPreviewUi();
+        window.clearEditorVideo = async function () {
+            await window.SmartStayConfirm.delete({
+                title: 'Xóa Video Tour phòng này?',
+                message: 'Video Tour sẽ bị gỡ khỏi tin đăng phòng. Bạn cần bấm "Lưu tin đăng" để áp dụng lên hệ thống.',
+                confirmText: 'Xóa Video',
+                cancelText: 'Hủy',
+                onConfirm: function () {
+                    edVideoUrl = '';
+                    updateVideoPreviewUi();
+                    return true;
+                }
+            });
         };
 
         async function uploadBlobToServer(fileOrBlob, fileName, folder) {

@@ -416,13 +416,16 @@ class ApiService {
     String receiptUrl,
     String? note, {
     String? transactionCode,
+    String paymentMethod = 'vietqr',
   }) async {
     final res = await _post('/hoadon/$invoiceId/xac-nhan-thanh-toan', {
       'SoTien': amount,
       'DuongDanBienLai': receiptUrl,
+      'PhuongThucThanhToan': paymentMethod,
+      'PaymentMethod': paymentMethod,
       if (transactionCode != null && transactionCode.trim().isNotEmpty)
         'MaGiaoDich': transactionCode.trim(),
-      'GhiChu': note ?? 'Cư dân gửi thanh toán qua VietQR Mobile App',
+      'GhiChu': note ?? 'Cư dân gửi thanh toán qua SmartStay',
     });
     return res != null && res['success'] == true;
   }
@@ -835,6 +838,8 @@ class ApiService {
   Future<Map<String, dynamic>?> initiateIncidentCall({
     int? incidentId,
     String callPurpose = 'Maintenance',
+    String? contextType,
+    String? contextId,
     int? roomId,
     int? buildingId,
     int? targetUserId,
@@ -845,6 +850,9 @@ class ApiService {
   }) => _post('/calls/initiate', {
     if (incidentId != null && incidentId > 0) 'incidentId': incidentId,
     'callPurpose': callPurpose,
+    if (contextType != null && contextType.isNotEmpty)
+      'contextType': contextType,
+    if (contextId != null && contextId.isNotEmpty) 'contextId': contextId,
     if (roomId != null && roomId > 0) 'roomId': roomId,
     if (buildingId != null && buildingId > 0) 'buildingId': buildingId,
     if (targetUserId != null && targetUserId > 0) 'targetUserId': targetUserId,
@@ -853,6 +861,26 @@ class ApiService {
     'callMode': callMode,
     if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
   });
+
+  /// Lấy lịch sử cuộc gọi đã cô lập theo ngữ cảnh (incident | booking | social_chat) và mã phiếu/phòng.
+  Future<List<Map<String, dynamic>>> getCallHistory({
+    required String contextType,
+    String? contextId,
+  }) async {
+    final qs = Uri(
+      queryParameters: {
+        'contextType': contextType,
+        if (contextId != null && contextId.trim().isNotEmpty)
+          'contextId': contextId.trim(),
+      },
+    ).query;
+    final res = await _get('/calls/history?$qs');
+    final data = res?['data'];
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().toList();
+    }
+    return const [];
+  }
 
   Future<Map<String, dynamic>?> acceptIncidentCall(String sessionId) =>
       _post('/calls/$sessionId/accept', const {});

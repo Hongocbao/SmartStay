@@ -149,6 +149,10 @@ public partial class SmartStayDbContext
             entity.ToTable("NhatKyCuocGoi");
             entity.HasKey(e => e.MaCuocGoi);
             entity.Property(e => e.MaCuocGoi).HasMaxLength(64);
+            entity.Property(e => e.ContextType).HasColumnName("context_type").HasMaxLength(24);
+            entity.Property(e => e.ContextId).HasColumnName("context_id").HasMaxLength(64);
+            entity.Property(e => e.CallerId).HasColumnName("caller_id");
+            entity.Property(e => e.ParticipantIds).HasColumnName("participant_ids");
 
             entity.HasOne(d => d.MaNguoiGoiNavigation)
                 .WithMany()
@@ -304,6 +308,10 @@ public partial class SmartStayDbContext
             entity.Property(e => e.VaiTroMucTieu).HasMaxLength(32);
             entity.Property(e => e.LoaiCuocGoi).HasMaxLength(20);
             entity.Property(e => e.LoaiYeuCau).HasMaxLength(32);
+            entity.Property(e => e.ContextType).HasColumnName("context_type").HasMaxLength(24);
+            entity.Property(e => e.ContextId).HasColumnName("context_id").HasMaxLength(64);
+            entity.Property(e => e.CallerId).HasColumnName("caller_id");
+            entity.Property(e => e.ParticipantIds).HasColumnName("participant_ids");
             entity.Property(e => e.MucDoUuTienGoi).HasMaxLength(32);
             entity.Property(e => e.ChannelToken).HasMaxLength(128);
             entity.Property(e => e.ChannelGroupHash).HasMaxLength(64);

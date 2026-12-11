@@ -251,6 +251,16 @@ try
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MucDoUuTienGoi"" VARCHAR(32) NOT NULL DEFAULT 'PriorityResident';",
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MaNguoiNhan"" INTEGER;",
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MaPhongChat"" BIGINT;",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS context_type VARCHAR(24) NOT NULL DEFAULT 'incident';",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS context_id VARCHAR(64) NOT NULL DEFAULT '';",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS caller_id INTEGER;",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS participant_ids TEXT NOT NULL DEFAULT '[]';",
+            @"CREATE INDEX IF NOT EXISTS ix_phiengoisuco_context ON ""PhienGoiSuCo"" (context_type, context_id, ""KhoiTaoLuc"" DESC);",
+            @"ALTER TABLE IF EXISTS ""NhatKyCuocGoi"" ADD COLUMN IF NOT EXISTS context_type VARCHAR(24) NOT NULL DEFAULT 'incident';",
+            @"ALTER TABLE IF EXISTS ""NhatKyCuocGoi"" ADD COLUMN IF NOT EXISTS context_id VARCHAR(64) NOT NULL DEFAULT '';",
+            @"ALTER TABLE IF EXISTS ""NhatKyCuocGoi"" ADD COLUMN IF NOT EXISTS caller_id INTEGER;",
+            @"ALTER TABLE IF EXISTS ""NhatKyCuocGoi"" ADD COLUMN IF NOT EXISTS participant_ids TEXT NOT NULL DEFAULT '[]';",
+            @"CREATE INDEX IF NOT EXISTS ix_nhatkycuocgoi_context_time ON ""NhatKyCuocGoi"" (context_type, context_id, ""ThoiDiem"" DESC);",
             @"DROP INDEX IF EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"";",
             @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"" ON ""PhienGoiSuCo"" (""MaPhieuSuCo"") WHERE ""MaPhieuSuCo"" IS NOT NULL AND ""TrangThai"" IN ('Ringing', 'Connected');",
             @"CREATE TABLE IF NOT EXISTS personal_meter_logs (id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, room_code VARCHAR(32) NOT NULL DEFAULT 'P.305', mode VARCHAR(20) NOT NULL DEFAULT 'both', electric_old DOUBLE PRECISION NOT NULL DEFAULT 0, electric_new DOUBLE PRECISION NOT NULL DEFAULT 0, water_old DOUBLE PRECISION NOT NULL DEFAULT 0, water_new DOUBLE PRECISION NOT NULL DEFAULT 0, electric_used DOUBLE PRECISION NOT NULL DEFAULT 0, water_used DOUBLE PRECISION NOT NULL DEFAULT 0, estimated_cost DOUBLE PRECISION NOT NULL DEFAULT 0, consumption_summary VARCHAR(300) NOT NULL DEFAULT '', note VARCHAR(300), source VARCHAR(80) NOT NULL DEFAULT 'Web/App', is_log_entry BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
@@ -260,6 +270,8 @@ try
             @"CREATE TABLE IF NOT EXISTS room_split_bills (id BIGSERIAL PRIMARY KEY, room_code VARCHAR(32) NOT NULL, billing_period VARCHAR(32) NOT NULL DEFAULT '2026-10', invoice_code VARCHAR(64) NOT NULL DEFAULT 'HD-2026-10', split_method VARCHAR(24) NOT NULL DEFAULT 'equal', total_amount NUMERIC(18,2) NOT NULL DEFAULT 0, fixed_cost NUMERIC(18,2) NOT NULL DEFAULT 0, utility_cost NUMERIC(18,2) NOT NULL DEFAULT 0, members_json TEXT NOT NULL DEFAULT '[]', updated_by_user_id INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
             @"CREATE UNIQUE INDEX IF NOT EXISTS ux_room_split_bills_room_period ON room_split_bills (room_code, billing_period);",
             @"CREATE TABLE IF NOT EXISTS community_events (id BIGSERIAL PRIMARY KEY, title VARCHAR(200) NOT NULL, description TEXT NOT NULL DEFAULT '', location VARCHAR(200) NOT NULL DEFAULT '', start_time TIMESTAMPTZ NOT NULL, end_time TIMESTAMPTZ NOT NULL, registration_deadline TIMESTAMPTZ NOT NULL, max_participants INTEGER NOT NULL DEFAULT 60, created_by_user_id INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
+            @"CREATE TABLE IF NOT EXISTS chat_message_reactions (id BIGSERIAL PRIMARY KEY, message_id BIGINT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, emoji VARCHAR(32) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), CONSTRAINT ux_chat_message_reactions_msg_user_emoji UNIQUE (message_id, user_id, emoji));",
+            @"CREATE INDEX IF NOT EXISTS ix_chat_message_reactions_message_id ON chat_message_reactions (message_id);",
             @"CREATE TABLE IF NOT EXISTS community_event_rsvps (id BIGSERIAL PRIMARY KEY, event_id BIGINT NOT NULL REFERENCES community_events(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
             @"CREATE UNIQUE INDEX IF NOT EXISTS ux_community_event_rsvps_event_user ON community_event_rsvps (event_id, user_id);",
             @"CREATE TABLE IF NOT EXISTS guest_passes (id BIGSERIAL PRIMARY KEY, pass_code VARCHAR(40) NOT NULL, user_id INTEGER NOT NULL, room_code VARCHAR(32) NOT NULL DEFAULT 'P.305', guest_name VARCHAR(120) NOT NULL, guest_phone VARCHAR(30) NOT NULL DEFAULT '', pin_code VARCHAR(20) NOT NULL, duration_label VARCHAR(80) NOT NULL DEFAULT '2 giờ', single_use BOOLEAN NOT NULL DEFAULT FALSE, status VARCHAR(32) NOT NULL DEFAULT 'Active', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ);",
@@ -276,7 +288,16 @@ try
             @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'LoaiYeuCau') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD LoaiYeuCau NVARCHAR(32) NOT NULL DEFAULT 'Maintenance';",
             @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';",
             @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MaNguoiNhan') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MaNguoiNhan INT NULL;",
-            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MaPhongChat') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MaPhongChat BIGINT NULL;"
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MaPhongChat') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MaPhongChat BIGINT NULL;",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'context_type') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD context_type NVARCHAR(24) NOT NULL DEFAULT 'incident';",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'context_id') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD context_id NVARCHAR(64) NOT NULL DEFAULT '';",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'caller_id') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD caller_id INT NULL;",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'participant_ids') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD participant_ids NVARCHAR(MAX) NOT NULL DEFAULT '[]';",
+            @"IF OBJECT_ID('dbo.NhatKyCuocGoi', 'U') IS NOT NULL AND COL_LENGTH('dbo.NhatKyCuocGoi', 'context_type') IS NULL ALTER TABLE dbo.NhatKyCuocGoi ADD context_type NVARCHAR(24) NOT NULL DEFAULT 'incident';",
+            @"IF OBJECT_ID('dbo.NhatKyCuocGoi', 'U') IS NOT NULL AND COL_LENGTH('dbo.NhatKyCuocGoi', 'context_id') IS NULL ALTER TABLE dbo.NhatKyCuocGoi ADD context_id NVARCHAR(64) NOT NULL DEFAULT '';",
+            @"IF OBJECT_ID('dbo.NhatKyCuocGoi', 'U') IS NOT NULL AND COL_LENGTH('dbo.NhatKyCuocGoi', 'caller_id') IS NULL ALTER TABLE dbo.NhatKyCuocGoi ADD caller_id INT NULL;",
+            @"IF OBJECT_ID('dbo.NhatKyCuocGoi', 'U') IS NOT NULL AND COL_LENGTH('dbo.NhatKyCuocGoi', 'participant_ids') IS NULL ALTER TABLE dbo.NhatKyCuocGoi ADD participant_ids NVARCHAR(MAX) NOT NULL DEFAULT '[]';",
+            @"IF OBJECT_ID('dbo.chat_message_reactions', 'U') IS NULL CREATE TABLE dbo.chat_message_reactions (id BIGINT IDENTITY(1,1) PRIMARY KEY, message_id BIGINT NOT NULL, user_id INT NOT NULL, emoji NVARCHAR(32) NOT NULL, created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(), CONSTRAINT ux_chat_message_reactions_msg_user_emoji UNIQUE (message_id, user_id, emoji));"
         };
 
     foreach (var sql in statements)

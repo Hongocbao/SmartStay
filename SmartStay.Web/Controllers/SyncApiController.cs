@@ -149,7 +149,7 @@ public class SyncApiController : ControllerBase
         var marketItems = new Dictionary<string, SyncMarketItem>(_liveMarketItems, StringComparer.OrdinalIgnoreCase);
         var guestPassesResult = new List<object>();
         var splitBillsResult = new List<object>();
-        var callLogsResult = new List<SyncCallLogItem>(_liveCallLogs.Reverse().Take(20));
+        var callLogsResult = new List<SyncCallLogItem>();
         var meterLogsResult = new List<SyncResidentMeterLogItem>(_residentMeterLogs.Reverse().Take(15));
         var latestMeter = _latestResidentMeter;
 
@@ -401,10 +401,28 @@ public class SyncApiController : ControllerBase
                     if (dbLogs.Count > 0) meterLogsResult = dbLogs;
                 }
 
-                // 6. Nhật ký cuộc gọi
-                using (var cmd = conn.CreateCommand())
+                // 6. Nhật ký cuộc gọi — LỌC CỨNG theo userId từ JWT & loại trừ tuyệt đối social_chat (chống lộ lịch sử người khác)
+                callLogsResult = new List<SyncCallLogItem>();
+                var currentUidRaw = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (int.TryParse(currentUidRaw, out var currentUid) && currentUid > 0)
                 {
-                    cmd.CommandText = @"SELECT ""MaCuocGoi"", ""NguoiGoi"", ""VaiTroNguoiGoi"", ""NguoiNhan"", ""VaiTroNguoiNhan"", ""LoaiCuocGoi"", ""NoiDungTraoDoi"", ""ThoiLuongGiay"", ""TrangThai"", ""ThoiDiem"" FROM ""NhatKyCuocGoi"" ORDER BY ""ThoiDiem"" DESC LIMIT 20";
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
+                        SELECT ""MaCuocGoi"", ""NguoiGoi"", ""VaiTroNguoiGoi"", ""NguoiNhan"", ""VaiTroNguoiNhan"", ""LoaiCuocGoi"", ""NoiDungTraoDoi"", ""ThoiLuongGiay"", ""TrangThai"", ""ThoiDiem""
+                        FROM ""NhatKyCuocGoi""
+                        WHERE COALESCE(context_type, 'incident') <> 'social_chat'
+                          AND (
+                                caller_id = @uid
+                             OR ""MaNguoiGoi"" = @uid
+                             OR ""MaNguoiNhan"" = @uid
+                             OR participant_ids = '[' || @uid::TEXT || ']'
+                             OR participant_ids LIKE '[' || @uid::TEXT || ',%'
+                             OR participant_ids LIKE '%,' || @uid::TEXT || ',%'
+                             OR participant_ids LIKE '%,' || @uid::TEXT || ']'
+                          )
+                        ORDER BY ""ThoiDiem"" DESC
+                        LIMIT 20";
+                    AddDbParam(cmd, "@uid", currentUid);
                     using var r = await cmd.ExecuteReaderAsync();
                     var dbCalls = new List<SyncCallLogItem>();
                     while (await r.ReadAsync())
@@ -423,7 +441,7 @@ public class SyncApiController : ControllerBase
                             ThoiDiem = r.GetDateTime(9)
                         });
                     }
-                    if (dbCalls.Count > 0) callLogsResult = dbCalls;
+                    callLogsResult = dbCalls;
                 }
             }
         }
@@ -1319,6 +1337,9 @@ public class SyncApiController : ControllerBase
             _liveCallLogs.Enqueue(log);
         }
 
+        var currentUidRaw = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        int.TryParse(currentUidRaw, out var callerUid);
+
         try
         {
             if (_db.Database.IsNpgsql())
@@ -1330,21 +1351,25 @@ public class SyncApiController : ControllerBase
                     INSERT INTO ""NhatKyCuocGoi"" (
                         ""MaCuocGoi"", ""MaNguoiGoi"", ""MaNguoiNhan"", ""MaCuDan"", ""MaPhong"",
                         ""NguoiGoi"", ""VaiTroNguoiGoi"", ""NguoiNhan"", ""VaiTroNguoiNhan"",
-                        ""LoaiCuocGoi"", ""NoiDungTraoDoi"", ""ThoiLuongGiay"", ""TrangThai"", ""ThoiDiem""
+                        ""LoaiCuocGoi"", ""NoiDungTraoDoi"", ""ThoiLuongGiay"", ""TrangThai"", ""ThoiDiem"",
+                        context_type, context_id, caller_id, participant_ids
                     )
                     VALUES (
                         @p0,
-                        (SELECT u.""MaNguoiDung"" FROM ""NguoiDung"" u ORDER BY u.""MaNguoiDung"" LIMIT 1),
-                        (SELECT u.""MaNguoiDung"" FROM ""NguoiDung"" u ORDER BY u.""MaNguoiDung"" DESC LIMIT 1),
-                        (SELECT c.""MaCuDan"" FROM ""CuDan"" c ORDER BY c.""MaCuDan"" LIMIT 1),
+                        CASE WHEN @uid > 0 THEN @uid ELSE (SELECT u.""MaNguoiDung"" FROM ""NguoiDung"" u ORDER BY u.""MaNguoiDung"" LIMIT 1) END,
+                        NULL,
+                        (SELECT c.""MaCuDan"" FROM ""CuDan"" c WHERE c.""MaNguoiDung"" = @uid LIMIT 1),
                         (SELECT p.""MaPhong"" FROM ""Phong"" p ORDER BY p.""MaPhong"" LIMIT 1),
-                        @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9
+                        @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9,
+                        'incident', '', CASE WHEN @uid > 0 THEN @uid ELSE NULL END,
+                        CASE WHEN @uid > 0 THEN '[' || @uid::TEXT || ']' ELSE '[]' END
                     )
                     ON CONFLICT (""MaCuocGoi"") DO UPDATE SET
                         ""ThoiLuongGiay"" = GREATEST(""NhatKyCuocGoi"".""ThoiLuongGiay"", EXCLUDED.""ThoiLuongGiay""),
                         ""TrangThai"" = EXCLUDED.""TrangThai"",
                         ""NoiDungTraoDoi"" = EXCLUDED.""NoiDungTraoDoi"";";
                 AddDbParam(cmd, "@p0", log.MaCuocGoi);
+                AddDbParam(cmd, "@uid", callerUid);
                 AddDbParam(cmd, "@p1", log.NguoiGoi);
                 AddDbParam(cmd, "@p2", log.VaiTroNguoiGoi);
                 AddDbParam(cmd, "@p3", log.NguoiNhan);
@@ -1367,7 +1392,7 @@ public class SyncApiController : ControllerBase
         {
             success = true,
             call = log,
-            cuocGois = _liveCallLogs.Reverse().Take(20).ToList()
+            cuocGois = new[] { log }
         });
     }
 

@@ -268,16 +268,25 @@ else
     }
 
     async function revokePass(passCode, name) {
-        if (!confirm(`Bạn có chắc chắn muốn thu hồi mã khách của [${name}]?`)) return;
-        const res = await fetch(`/api/guest-passes/${encodeURIComponent(passCode)}`, {
-            method: 'DELETE',
-            credentials: 'same-origin'
+        await window.SmartStayConfirm.delete({
+            title: 'Thu hồi mã khách?',
+            message: `Bạn có chắc chắn muốn thu hồi mã khách của [${name}]? Mã sẽ mất hiệu lực ngay lập tức.`,
+            confirmText: 'Thu hồi',
+            cancelText: 'Hủy',
+            onConfirm: async () => {
+                const res = await fetch(`/api/guest-passes/${encodeURIComponent(passCode)}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) {
+                    throw new Error('Không thể thu hồi mã khách lúc này. Vui lòng thử lại.');
+                }
+                guestPassItems = guestPassItems.filter(p => p.passCode !== passCode);
+                renderGuestPasses();
+                showPassAlert(`Đã hủy vĩnh viễn vé của [${name}] trên Supabase!`);
+                return true;
+            }
         });
-        if (res.ok) {
-            guestPassItems = guestPassItems.filter(p => p.passCode !== passCode);
-            renderGuestPasses();
-            showPassAlert(`Đã hủy vĩnh viễn vé của [${name}] trên Supabase!`);
-        }
     }
 
     function sharePass(name, pin) {

@@ -131,8 +131,15 @@ class AuthProvider extends ChangeNotifier {
   String? get assignedRoomCode => _user?.assignedRoomCode;
   String? get token => _token;
   bool get isLoading => _isLoading;
-  bool get isAuthenticated => _user != null;
+  bool _holdLoginTransition = false;
+  bool get isAuthenticated => _user != null && !_holdLoginTransition;
   String? get errorMessage => _errorMessage;
+
+  void completeLoginTransition() {
+    if (!_holdLoginTransition) return;
+    _holdLoginTransition = false;
+    notifyListeners();
+  }
 
   List<RoommateInfoModel> _roommates = [];
 
@@ -498,7 +505,12 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Đăng nhập xác thực qua Backend API, tự động chuyển sang Offline-First Fallback nếu Backend chưa bật
-  Future<bool> login(String username, String password) async {
+  Future<bool> login(
+    String username,
+    String password, {
+    bool deferNavigation = false,
+  }) async {
+    _holdLoginTransition = deferNavigation;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -507,6 +519,7 @@ class AuthProvider extends ChangeNotifier {
     final cleanPass = password.trim();
 
     if (cleanUser.isEmpty || cleanPass.isEmpty) {
+      _holdLoginTransition = false;
       _errorMessage = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!';
       _isLoading = false;
       notifyListeners();

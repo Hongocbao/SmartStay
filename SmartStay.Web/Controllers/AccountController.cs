@@ -59,18 +59,30 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
+        var isAjax = string.Equals(
+            Request.Headers["X-Requested-With"],
+            "XMLHttpRequest",
+            StringComparison.OrdinalIgnoreCase);
+
         if (!ModelState.IsValid)
         {
+            if (isAjax)
+            {
+                var firstErr = ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
+                    ?? "Vui lòng nhập đầy đủ tài khoản và mật khẩu.";
+                return BadRequest(new { success = false, message = firstErr });
+            }
             return View(model);
         }
 
         var cleanUser = model.TenDangNhap.Trim();
         var cleanPass = model.MatKhau;
-        var requestedRole = model.VaiTro switch
-        {
-            "CuDan" => "CuDan",
-            _ => "Admin"
-        };
+        var requestedRole = string.IsNullOrWhiteSpace(model.VaiTro) || model.VaiTro == "Auto"
+            ? "Auto"
+            : (model.VaiTro == "CuDan" ? "CuDan" : "Admin");
 
         string userIdStr = string.Empty;
         string username = cleanUser;
@@ -78,6 +90,7 @@ public class AccountController : Controller
         string email = string.Empty;
         string role = string.Empty;
         string? roomCode = null;
+        string? avatarUrl = null;
         var isAuthenticated = false;
 
         try
@@ -94,9 +107,10 @@ public class AccountController : Controller
                 catch (BCrypt.Net.SaltParseException) { passwordMatches = false; }
 
                 role = dbUser.MaVaiTroNavigation?.TenVaiTro ?? string.Empty;
-                var roleMatches = requestedRole == "Admin"
-                    ? role is "Admin" or "QuanLy" or "KyThuat"
-                    : role == requestedRole;
+                var roleMatches = requestedRole == "Auto"
+                    || (requestedRole == "Admin"
+                        ? role is "Admin" or "QuanLy" or "KyThuat"
+                        : role == requestedRole);
 
                 if (passwordMatches && roleMatches)
                 {
@@ -105,6 +119,7 @@ public class AccountController : Controller
                     username = dbUser.TenDangNhap;
                     fullName = dbUser.HoTen;
                     email = dbUser.ThuDienTu ?? string.Empty;
+                    avatarUrl = dbUser.AvatarUrl;
                     if (role == "CuDan")
                     {
                         roomCode = await (from cdhd in _db.CuDanHopDongs
@@ -119,9 +134,10 @@ public class AccountController : Controller
             {
                 // Tài khoản demo dự phòng nếu DB chưa seed đủ tài khoản mẫu
                 var demo = TryGetDemoAccount(cleanUser, cleanPass);
-                if (demo != null && (requestedRole == "Admin"
-                    ? demo.Role is "Admin" or "QuanLy" or "KyThuat"
-                    : demo.Role == requestedRole))
+                if (demo != null && (requestedRole == "Auto"
+                    || (requestedRole == "Admin"
+                        ? demo.Role is "Admin" or "QuanLy" or "KyThuat"
+                        : demo.Role == requestedRole)))
                 {
                     isAuthenticated = true;
                     userIdStr = demo.UserId.ToString();
@@ -137,9 +153,10 @@ public class AccountController : Controller
         {
             _logger.LogWarning(ex, "DB chưa sẵn sàng khi đăng nhập Web, kiểm tra danh sách tài khoản chuẩn.");
             var demo = TryGetDemoAccount(cleanUser, cleanPass);
-            if (demo != null && (requestedRole == "Admin"
-                ? demo.Role is "Admin" or "QuanLy" or "KyThuat"
-                : demo.Role == requestedRole))
+            if (demo != null && (requestedRole == "Auto"
+                || (requestedRole == "Admin"
+                    ? demo.Role is "Admin" or "QuanLy" or "KyThuat"
+                    : demo.Role == requestedRole)))
             {
                 isAuthenticated = true;
                 userIdStr = demo.UserId.ToString();
@@ -153,7 +170,12 @@ public class AccountController : Controller
 
         if (!isAuthenticated)
         {
-            ModelState.AddModelError("", "Tài khoản, mật khẩu hoặc nhóm quyền không chính xác.");
+            const string errMsg = "Tài khoản hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.";
+            if (isAjax)
+            {
+                return Unauthorized(new { success = false, message = errMsg });
+            }
+            ModelState.AddModelError("", errMsg);
             return View(model);
         }
 
@@ -194,6 +216,30 @@ public class AccountController : Controller
             authProperties);
 
         _logger.LogInformation("Người dùng {User} đã đăng nhập với vai trò {Role}.", username, role);
+
+        var targetUrl = !string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl)
+            ? model.ReturnUrl
+            : (role switch
+            {
+                "KyThuat" => Url.Action("Kanban", "SuCo"),
+                "CuDan" => Url.Action("Index", "CuDan"),
+                _ => Url.Action("Index", "Home")
+            } ?? "/");
+
+        if (isAjax)
+        {
+            return Json(new
+            {
+                success = true,
+                fullName,
+                username,
+                role,
+                roleName = displayRoleName,
+                roomCode,
+                avatarUrl,
+                redirectUrl = targetUrl
+            });
+        }
 
         if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
         {

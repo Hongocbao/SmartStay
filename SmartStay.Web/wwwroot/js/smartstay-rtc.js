@@ -720,6 +720,8 @@
         if (opts.buildingId) reqPayload.buildingId = Number(opts.buildingId);
         if (opts.targetUserId) reqPayload.targetUserId = Number(opts.targetUserId);
         if (opts.socialRoomId) reqPayload.socialRoomId = Number(opts.socialRoomId);
+        if (opts.contextType) reqPayload.contextType = String(opts.contextType);
+        if (opts.contextId) reqPayload.contextId = String(opts.contextId);
         if (opts.note) reqPayload.note = String(opts.note).slice(0, 250);
 
         var response = await fetch(this.signalUrl('/api/calls/initiate'), {

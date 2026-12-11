@@ -10,7 +10,9 @@ import '../../providers/social_chat_provider.dart';
 import '../../services/api_transport.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
-import '../../widgets/call_center_modal.dart';
+import '../../widgets/smartstay_delete_dialog.dart';
+import '../../widgets/social_call_modal.dart';
+import '../../widgets/u477_emoji_picker.dart';
 
 const Color _kOnlineGreen = Color(0xFF22C55E);
 const Color _kMineBubble = Color(0xFF4F46E5);
@@ -159,8 +161,98 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   bool _uploadingImage = false;
   bool _polling = false;
   bool _showInfo = false;
+  bool _showComposerEmojiPicker = false;
   int? _hoveredMessageId;
   int _lastMessageCount = 0;
+  final Map<int, GlobalKey> _reactionAnchorKeys = {};
+
+  GlobalKey _anchorKeyFor(int messageId) =>
+      _reactionAnchorKeys.putIfAbsent(messageId, () => GlobalKey());
+
+  void _insertEmojiIntoComposer(String emoji) {
+    final text = _msgController.text;
+    final sel = _msgController.selection;
+    if (sel.isValid && sel.start >= 0 && sel.end >= sel.start) {
+      final next = text.replaceRange(sel.start, sel.end, emoji);
+      _msgController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: sel.start + emoji.length),
+      );
+    } else {
+      final next = '$text$emoji';
+      _msgController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    }
+  }
+
+  Future<void> _commitReactionToggle(ChatMessageItem m, String emoji) async {
+    if (!mounted) return;
+    final myUserId = context.read<AuthProvider>().user?.userId ?? 0;
+    final res = await context.read<SocialChatProvider>().toggleMessageReaction(
+      _roomId,
+      m.messageId,
+      emoji,
+      currentUserId: myUserId,
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      _snack(res.message, isError: true);
+    }
+  }
+
+  void _triggerReactionWithFlight(
+    ChatMessageItem m,
+    String emoji,
+    Offset? fromGlobalCenter,
+  ) {
+    if (fromGlobalCenter == null || fromGlobalCenter == Offset.zero) {
+      unawaited(_commitReactionToggle(m, emoji));
+      return;
+    }
+    final anchorBox =
+        _anchorKeyFor(m.messageId).currentContext?.findRenderObject()
+            as RenderBox?;
+    if (anchorBox == null || !anchorBox.attached) {
+      unawaited(_commitReactionToggle(m, emoji));
+      return;
+    }
+    final toGlobalCenter = anchorBox.localToGlobal(
+      Offset(
+        m.isMine ? anchorBox.size.width - 14 : 14,
+        anchorBox.size.height - 2,
+      ),
+    );
+    launchU477ArcFlight(
+      context,
+      emoji: emoji,
+      fromGlobalCenter: fromGlobalCenter,
+      toGlobalCenter: toGlobalCenter,
+      onLand: () => unawaited(_commitReactionToggle(m, emoji)),
+    );
+  }
+
+  Future<void> _openReactionPickerForMessage(ChatMessageItem m) async {
+    if (m.isRecalled) return;
+    final picked = await showDialog<({String emoji, Offset pos})>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (ctx) {
+        final maxW = (MediaQuery.of(ctx).size.width - 24).clamp(260.0, 304.0);
+        return Center(
+          child: U477EmojiPicker(
+            width: maxW,
+            onEmojiSelected: (emoji, globalCenter) {
+              Navigator.of(ctx).pop((emoji: emoji, pos: globalCenter));
+            },
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    _triggerReactionWithFlight(m, picked.emoji, picked.pos);
+  }
 
   int get _roomId => widget.room.roomId;
 
@@ -290,13 +382,13 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       return;
     }
 
-    await showSmartStayCallModal(
+    await showSocialCallModal(
       context,
-      callPurpose: 'SocialChat',
       socialRoomId: _roomId,
       targetUserId: widget.room.peerUserId,
-      initialTargetRole: 'CuDan',
-      initialTargetName: widget.room.name,
+      peerOrGroupName: widget.room.name,
+      participantNames: widget.room.members.map((m) => m.fullName).toList(),
+      isGroupCall: widget.room.isGroup,
       initialVideo: isVideo,
       autoStart: true,
     );
@@ -313,33 +405,30 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 
   Future<void> _confirmRecall(ChatMessageItem m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thu hồi tin nhắn?'),
-        content: const Text(
+    ({bool ok, String message})? recallRes;
+    final ok = await showSmartStayDeleteDialog(
+      context,
+      title: 'Thu hồi tin nhắn?',
+      message:
           'Tin nhắn sẽ được thu hồi với mọi người trong đoạn chat. Thao tác này không thể hoàn tác.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: SmartStayColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Thu hồi'),
-          ),
-        ],
-      ),
+      confirmText: 'Thu hồi',
+      cancelText: 'Hủy',
+      onConfirm: () async {
+        recallRes = await context
+            .read<SocialChatProvider>()
+            .recallMessage(_roomId, m.messageId);
+        if (recallRes?.ok != true) {
+          throw Exception(
+            recallRes?.message ?? 'Không thể thu hồi tin nhắn lúc này.',
+          );
+        }
+        return true;
+      },
     );
-    if (ok != true || !mounted) return;
-    final res = await context.read<SocialChatProvider>().recallMessage(_roomId, m.messageId);
-    if (!mounted) return;
-    _snack(res.message, isError: !res.ok);
+    if (!ok || !mounted) return;
+    if (recallRes != null) {
+      _snack(recallRes!.message, isError: !recallRes!.ok);
+    }
   }
 
   void _showMessageActions(ChatMessageItem m) {
@@ -355,7 +444,39 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final quick in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        unawaited(_commitReactionToggle(m, quick));
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(quick, style: const TextStyle(fontSize: 22)),
+                      ),
+                    ),
+                  IconButton(
+                    tooltip: 'Chọn emoji khác',
+                    icon: Icon(
+                      Icons.add_reaction_outlined,
+                      color: SmartStayColors.accentOf(ctx),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openReactionPickerForMessage(m);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: SmartStayColors.borderOf(ctx)),
             ListTile(
               leading: Icon(Icons.copy_rounded, color: SmartStayColors.inkOf(ctx)),
               title: const Text('Sao chép'),
@@ -408,36 +529,33 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 
   Future<void> _leaveGroup() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Rời nhóm?'),
-        content: Text(
-          'Bạn sẽ không còn nhận tin nhắn từ nhóm "${widget.room.name}".',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Ở lại'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: SmartStayColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Rời nhóm'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
     final myId = context.read<AuthProvider>().user?.userId;
     if (myId == null) return;
-    final res = await context.read<SocialChatProvider>().leaveGroup(_roomId, myId);
-    if (!mounted) return;
-    _snack(res.message, isError: !res.ok);
-    if (res.ok) widget.onLeftRoom?.call();
+    ({bool ok, String message})? leaveRes;
+    final ok = await showSmartStayDeleteDialog(
+      context,
+      title: 'Rời nhóm?',
+      message:
+          'Bạn sẽ không còn nhận tin nhắn từ nhóm "${widget.room.name}".',
+      confirmText: 'Rời nhóm',
+      cancelText: 'Ở lại',
+      onConfirm: () async {
+        leaveRes = await context
+            .read<SocialChatProvider>()
+            .leaveGroup(_roomId, myId);
+        if (leaveRes?.ok != true) {
+          throw Exception(
+            leaveRes?.message ?? 'Không thể rời nhóm lúc này.',
+          );
+        }
+        return true;
+      },
+    );
+    if (!ok || !mounted) return;
+    if (leaveRes != null) {
+      _snack(leaveRes!.message, isError: !leaveRes!.ok);
+      if (leaveRes!.ok) widget.onLeftRoom?.call();
+    }
   }
 
   void _openInfo(bool wide, ChatRoomModel room, List<ChatMessageItem> messages) {
@@ -791,6 +909,11 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        btn(
+          Icons.add_reaction_outlined,
+          'Thả cảm xúc',
+          () => _openReactionPickerForMessage(m),
+        ),
         btn(Icons.copy_rounded, 'Sao chép', () => _copyMessage(m)),
         if (canRecall)
           btn(Icons.undo_rounded, 'Thu hồi', () => _confirmRecall(m), color: SmartStayColors.dangerOf(context)),
@@ -891,12 +1014,15 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     }
 
     final isImage = m.messageType == 'image' && !m.isRecalled;
-    final bubble = GestureDetector(
+    final myUserId = context.read<AuthProvider>().user?.userId;
+    final hasReactions = !m.isRecalled && m.reactions.isNotEmpty;
+    final bubbleCore = GestureDetector(
       onLongPress: () => _showMessageActions(m),
       child: ConstrainedBox(
         key: Key('bubble-${m.messageId}'),
         constraints: BoxConstraints(maxWidth: maxBubbleWidth),
         child: Container(
+          key: _anchorKeyFor(m.messageId),
           padding: isImage
               ? const EdgeInsets.all(4)
               : const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
@@ -909,6 +1035,36 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         ),
       ),
     );
+
+    final bubble = hasReactions
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: bubbleCore,
+              ),
+              Positioned(
+                bottom: 0,
+                right: isMe ? 6 : null,
+                left: isMe ? null : 6,
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: m.reactions.take(5).map((r) {
+                    return U477ReactionPill(
+                      key: ValueKey('rx_${m.messageId}_${r.emoji}'),
+                      emoji: r.emoji,
+                      count: r.count,
+                      reactedByMe: r.hasUser(myUserId),
+                      onTap: () => unawaited(_commitReactionToggle(m, r.emoji)),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          )
+        : bubbleCore;
 
     final hovered = _hoveredMessageId == m.messageId && !m.isRecalled;
     final timeText = '${_two(m.createdAt.hour)}:${_two(m.createdAt.minute)}';
@@ -998,66 +1154,114 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconButton(
-              tooltip: 'Gửi ảnh',
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: (locked || _uploadingImage) ? null : _pickAndSendImage,
-              icon: _uploadingImage
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(Icons.image_outlined, color: SmartStayColors.accentOf(context)),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: TextField(
-                controller: _msgController,
-                enabled: !locked && !_sending,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _sendText(),
-                style: TextStyle(fontSize: 14, color: SmartStayColors.inkOf(context)),
-                decoration: InputDecoration(
-                  hintText: locked ? 'Tính năng nhắn tin đang bị khóa' : 'Aa',
-                  isDense: true,
-                  filled: true,
-                  fillColor: SmartStayColors.inputFillOf(context),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide(color: SmartStayColors.accentOf(context)),
-                  ),
+            if (_showComposerEmojiPicker && !locked)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: LayoutBuilder(
+                  builder: (ctx, c) {
+                    final pickerW = c.maxWidth.clamp(260.0, 316.0);
+                    return U477EmojiPicker(
+                      width: pickerW,
+                      onEmojiSelected: (emoji, _) => _insertEmojiIntoComposer(emoji),
+                    );
+                  },
                 ),
               ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: 'Gửi tin nhắn',
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: (locked || _sending) ? null : _sendText,
-              icon: _sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Icons.send_rounded,
-                      color: locked ? SmartStayColors.mutedInkOf(context) : SmartStayColors.accentOf(context),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Gửi ảnh',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: (locked || _uploadingImage) ? null : _pickAndSendImage,
+                  icon: _uploadingImage
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(Icons.image_outlined, color: SmartStayColors.accentOf(context)),
+                ),
+                IconButton(
+                  tooltip: 'Chèn Emoji',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: locked
+                      ? null
+                      : () => setState(
+                            () => _showComposerEmojiPicker = !_showComposerEmojiPicker,
+                          ),
+                  icon: Icon(
+                    _showComposerEmojiPicker
+                        ? Icons.keyboard_outlined
+                        : Icons.sentiment_satisfied_alt_outlined,
+                    color: _showComposerEmojiPicker
+                        ? SmartStayColors.accentOf(context)
+                        : SmartStayColors.mutedInkOf(context),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: TextField(
+                    controller: _msgController,
+                    enabled: !locked && !_sending,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) {
+                      if (_showComposerEmojiPicker) {
+                        setState(() => _showComposerEmojiPicker = false);
+                      }
+                      _sendText();
+                    },
+                    style: TextStyle(fontSize: 14, color: SmartStayColors.inkOf(context)),
+                    decoration: InputDecoration(
+                      hintText: locked ? 'Tính năng nhắn tin đang bị khóa' : 'Aa',
+                      isDense: true,
+                      filled: true,
+                      fillColor: SmartStayColors.inputFillOf(context),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide(color: SmartStayColors.accentOf(context)),
+                      ),
                     ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Gửi tin nhắn',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: (locked || _sending)
+                      ? null
+                      : () {
+                          if (_showComposerEmojiPicker) {
+                            setState(() => _showComposerEmojiPicker = false);
+                          }
+                          _sendText();
+                        },
+                  icon: _sending
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.send_rounded,
+                          color: locked ? SmartStayColors.mutedInkOf(context) : SmartStayColors.accentOf(context),
+                        ),
+                ),
+              ],
             ),
           ],
         ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/system_config.dart';
 import '../utils/provider_scope.dart';
+import '../services/local_storage_service.dart';
 import '../theme/smartstay_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/admin_provider.dart';
@@ -19,6 +20,7 @@ import 'resident_services/resident_services_screen.dart';
 import 'discovery/room_discovery_screen.dart';
 import 'social/resident_social_screen.dart';
 import 'ai_chat/ai_chat_screen.dart';
+import '../widgets/account_avatar_menu.dart';
 import '../widgets/ai_floating_bubble.dart';
 
 // Admin screens
@@ -61,10 +63,16 @@ class _MainLayoutState extends State<MainLayout> {
   Timer? _realtimeSyncTimer;
   bool _isSyncing = false;
   bool? _lastKnownHasRoom;
+  double _scrollProgress = 0.0;
+  bool _showBackToTop = false;
+  ScrollPosition? _activeScrollPosition;
+  bool _isSidebarRail = false;
+  static const String _kSidebarRailKey = 'smartstay_sidebar_rail_v1';
 
   @override
   void initState() {
     super.initState();
+    _isSidebarRail = LocalStorageService.getString(_kSidebarRailKey) == '1';
     final initialAuth = context.read<AuthProvider>();
     _lastKnownHasRoom = initialAuth.hasAssignedRoom;
     // Tài khoản CHUA_CO_PHONG mặc định mở ngay trang "Khám Phá & Thuê Phòng" (index 7)
@@ -161,6 +169,9 @@ class _MainLayoutState extends State<MainLayout> {
         : index;
     setState(() {
       _currentIndex = targetIndex;
+      _scrollProgress = 0.0;
+      _showBackToTop = false;
+      _activeScrollPosition = null;
       if (serviceTab != null) {
         _residentServiceTab = serviceTab;
       }
@@ -337,17 +348,17 @@ class _MainLayoutState extends State<MainLayout> {
     const sidebarTitleInk = Color(0xFFF8FAFC);
     const sidebarItemInk = Color(0xFFCBD5E1);
     const sidebarMutedInk = Color(0xFF94A3B8);
-    const sidebarActiveBg = Color(0xFF1E293B);
-    const sidebarActiveAccent = Color(0xFF6366F1);
     const sidebarActiveIcon = Color(0xFFA5B4FC);
 
     final items = _getSidebarItems(auth.isAdmin, hasRoom: auth.hasAssignedRoom);
     final pendingRegCount = auth.isAdmin
         ? context.watch<RoomDiscoveryProvider>().pendingRegistrationsCount
         : 0;
-    final incomingSocialCount = (!auth.isAdmin && auth.hasAssignedRoom)
-        ? context.watch<SocialChatProvider>().incomingRequestCount
-        : 0;
+    final socialProv = (!auth.isAdmin && auth.hasAssignedRoom)
+        ? context.watch<SocialChatProvider>()
+        : null;
+    final socialBadgeCount = socialProv?.totalBadgeCount ?? 0;
+    final bool isRail = !isDrawer && _isSidebarRail;
     final sectionTitle = auth.isAdmin
         ? 'Ban quản lý'
         : (auth.hasAssignedRoom
@@ -358,8 +369,26 @@ class _MainLayoutState extends State<MainLayout> {
         : 'Người dùng SmartStay';
     final initials = fullName.split(' ').first.toUpperCase();
 
-    return Container(
-      width: 256,
+    int activeListIdx = 0;
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      if (item.screenIndex == safeIndex &&
+          (item.residentServiceTab == null ||
+              item.residentServiceTab == _residentServiceTab)) {
+        activeListIdx = i;
+        break;
+      }
+    }
+
+    const double itemHeight = 42.0;
+    const double itemGap = 2.0;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    final sidebarSurface = AnimatedContainer(
+      key: const Key('u417_sidebar_container'),
+      duration: Duration(milliseconds: reduceMotion ? 1 : 520),
+      curve: Curves.easeOutBack,
+      width: isDrawer ? 256 : (isRail ? 68 : 240),
       decoration: const BoxDecoration(
         color: sidebarBg,
         border: Border(right: BorderSide(color: sidebarBorder, width: 1)),
@@ -368,7 +397,7 @@ class _MainLayoutState extends State<MainLayout> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Flat Brand Header (no gradient, no glow)
+            // Brand Header
             Container(
               height: 60,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -378,8 +407,8 @@ class _MainLayoutState extends State<MainLayout> {
               child: Row(
                 children: [
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       color: const Color(0xFF4F46E5),
                       borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
@@ -390,257 +419,390 @@ class _MainLayoutState extends State<MainLayout> {
                       size: 18,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'SmartStay',
-                          style: TextStyle(
-                            color: sidebarTitleInk,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            height: 1.15,
+                  if (!isRail) ...[
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'SmartStay',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: sidebarTitleInk,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
+                              height: 1.15,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'Quản lý lưu trú',
-                          style: TextStyle(
-                            color: sidebarMutedInk,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w400,
-                            height: 1.2,
+                          Text(
+                            'Quản lý lưu trú',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: sidebarMutedInk,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              height: 1.2,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
 
-            // Sentence-case section label (no ALL-CAPS tracking)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                sectionTitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF64748B),
-                  fontFeatures: SmartStayTypography.tabularFeatures,
+            // Section label (collapses smoothly in Rail mode)
+            AnimatedCrossFade(
+              duration: const Duration(milliseconds: 240),
+              crossFadeState:
+                  isRail ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+              firstChild: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Text(
+                  sectionTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF64748B),
+                    fontFeatures: SmartStayTypography.tabularFeatures,
+                  ),
                 ),
               ),
+              secondChild: const SizedBox(height: 10),
             ),
 
-            // Menu Items (monochrome outline icons, flat active indicator)
+            // Menu Items with sliding u417 active pill
             Expanded(
-              child: ListView.builder(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                itemCount: items.length,
-                itemBuilder: (context, idx) {
-                  final item = items[idx];
-                  final bool isSelected = item.screenIndex == safeIndex &&
-                      (item.residentServiceTab == null ||
-                          item.residentServiceTab == _residentServiceTab);
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-                        hoverColor: sidebarActiveBg,
-                        onTap: () {
-                          _onTabSelected(
-                            item.screenIndex,
-                            serviceTab: item.residentServiceTab,
-                          );
-                          if (isDrawer && Navigator.canPop(context)) {
-                            Navigator.pop(context);
-                          }
-                        },
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 42),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected ? sidebarActiveBg : Colors.transparent,
-                            borderRadius: BorderRadius.circular(
-                              SmartStaySpacing.radiusSm,
+                child: Stack(
+                  children: [
+                    if (items.isNotEmpty)
+                      AnimatedPositioned(
+                        duration: Duration(milliseconds: reduceMotion ? 1 : 480),
+                        curve: Curves.easeOutBack,
+                        left: 0,
+                        right: 0,
+                        top: activeListIdx * (itemHeight + itemGap),
+                        height: itemHeight,
+                        child: IgnorePointer(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF4F46E5).withValues(alpha: 0.20),
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: const Color(0xFF818CF8).withValues(alpha: 0.30),
+                              ),
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 3,
-                                height: 18,
-                                margin: const EdgeInsets.only(right: 10),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? sidebarActiveAccent
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              Icon(
-                                item.icon,
-                                size: 19,
-                                color: isSelected
-                                    ? sidebarActiveIcon
-                                    : sidebarMutedInk,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  item.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: isSelected
-                                        ? Colors.white
-                                        : sidebarItemInk,
-                                    fontSize: 13.5,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              if (auth.isAdmin &&
-                                  item.screenIndex == 10 &&
-                                  pendingRegCount > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: SmartStayColors.dangerSoftDark,
-                                    borderRadius: BorderRadius.circular(
-                                      SmartStaySpacing.radiusXs,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '$pendingRegCount',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: SmartStayColors.dangerDark,
-                                      fontFeatures:
-                                          SmartStayTypography.tabularFeatures,
-                                    ),
-                                  ),
-                                ),
-                              if (!auth.isAdmin &&
-                                  item.screenIndex == 8 &&
-                                  incomingSocialCount > 0)
-                                Semantics(
-                                  label: '$incomingSocialCount lời mời kết bạn đang chờ',
-                                  child: Container(
-                                    key: const Key('sidebar_social_request_badge'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: SmartStayColors.danger,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '$incomingSocialCount',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        fontFeatures:
-                                            SmartStayTypography.tabularFeatures,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
                           ),
                         ),
                       ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(items.length, (idx) {
+                        final item = items[idx];
+                        final bool isSelected = idx == activeListIdx;
+                        final int badgeCount = auth.isAdmin && item.screenIndex == 10
+                            ? pendingRegCount
+                            : (!auth.isAdmin && item.screenIndex == 8
+                                  ? socialBadgeCount
+                                  : 0);
+                        final bool isSocialBadge = !auth.isAdmin && item.screenIndex == 8;
+
+                        final rowWidget = Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(11),
+                            hoverColor: Colors.white.withValues(alpha: 0.05),
+                            onTap: () {
+                              _onTabSelected(
+                                item.screenIndex,
+                                serviceTab: item.residentServiceTab,
+                              );
+                              if (isDrawer && Navigator.canPop(context)) {
+                                Navigator.pop(context);
+                              }
+                            },
+                            child: SizedBox(
+                              height: itemHeight,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: isRail ? 0 : 12,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: isRail
+                                          ? MainAxisAlignment.center
+                                          : MainAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          item.icon,
+                                          size: 19,
+                                          color: isSelected
+                                              ? sidebarActiveIcon
+                                              : sidebarMutedInk,
+                                        ),
+                                        if (!isRail) ...[
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: isSelected
+                                                    ? Colors.white
+                                                    : sidebarItemInk,
+                                                fontSize: 13.5,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          if (badgeCount > 0)
+                                            Semantics(
+                                              label: isSocialBadge
+                                                  ? '$badgeCount lời mời kết bạn và tin chưa đọc'
+                                                  : '$badgeCount mục đang chờ',
+                                              child: Container(
+                                                key: isSocialBadge
+                                                    ? const Key('sidebar_social_request_badge')
+                                                    : null,
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: SmartStayColors.danger,
+                                                  borderRadius: BorderRadius.circular(999),
+                                                ),
+                                                child: Text(
+                                                  '$badgeCount',
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                    fontFeatures:
+                                                        SmartStayTypography.tabularFeatures,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (isRail && badgeCount > 0)
+                                    Positioned(
+                                      right: 4,
+                                      top: 4,
+                                      child: Semantics(
+                                        label: isSocialBadge
+                                            ? '$badgeCount lời mời kết bạn và tin chưa đọc'
+                                            : '$badgeCount mục đang chờ',
+                                        child: Container(
+                                          key: isSocialBadge
+                                              ? const Key('sidebar_social_request_badge')
+                                              : null,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 16,
+                                            minHeight: 16,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                                          decoration: BoxDecoration(
+                                            color: SmartStayColors.danger,
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: sidebarBg,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            '$badgeCount',
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                              fontFeatures:
+                                                  SmartStayTypography.tabularFeatures,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: itemGap),
+                          child: isRail
+                              ? Tooltip(
+                                  message: item.title,
+                                  preferBelow: false,
+                                  child: rowWidget,
+                                )
+                              : rowWidget,
+                        );
+                      }),
                     ),
-                  );
-                },
+                  ],
+                ),
               ),
             ),
 
             // Account Footer
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: isRail ? 8 : 12,
+                vertical: 10,
+              ),
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: sidebarBorder, width: 1)),
               ),
-              child: Row(
-                children: [
-                  UserAvatarWidget(
-                    user: auth.user,
-                    radius: 15,
-                    fontSize: 11,
-                    fallbackText:
-                        initials.length > 2 ? initials.substring(0, 2) : initials,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+              child: isRail
+                  ? Center(
+                      child: Tooltip(
+                        message: fullName,
+                        child: UserAvatarWidget(
+                          user: auth.user,
+                          radius: 16,
+                          fontSize: 11,
+                          fallbackText: initials.length > 2
+                              ? initials.substring(0, 2)
+                              : initials,
+                        ),
+                      ),
+                    )
+                  : Row(
                       children: [
-                        Text(
-                          fullName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: sidebarTitleInk,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                        UserAvatarWidget(
+                          user: auth.user,
+                          radius: 15,
+                          fontSize: 11,
+                          fallbackText: initials.length > 2
+                              ? initials.substring(0, 2)
+                              : initials,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                fullName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: sidebarTitleInk,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                auth.isAdmin
+                                    ? 'Quản trị viên'
+                                    : (auth.hasAssignedRoom
+                                          ? 'Phòng ${auth.assignedRoomCode}'
+                                          : 'Chưa có phòng'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: sidebarMutedInk,
+                                  fontFeatures:
+                                      SmartStayTypography.tabularFeatures,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          auth.isAdmin
-                              ? 'Quản trị viên'
-                              : (auth.hasAssignedRoom
-                                    ? 'Phòng ${auth.assignedRoomCode}'
-                                    : 'Chưa có phòng'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
+                        IconButton(
+                          tooltip: 'Đăng xuất',
+                          onPressed: auth.logout,
+                          icon: const Icon(
+                            Icons.logout_outlined,
+                            size: 18,
                             color: sidebarMutedInk,
-                            fontFeatures: SmartStayTypography.tabularFeatures,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Đăng xuất',
-                    onPressed: auth.logout,
-                    icon: const Icon(
-                      Icons.logout_outlined,
-                      size: 18,
-                      color: sidebarMutedInk,
-                    ),
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
       ),
+    );
+
+    if (isDrawer) return sidebarSurface;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        sidebarSurface,
+        Positioned(
+          right: -13,
+          top: 17,
+          child: Tooltip(
+            message: isRail ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên',
+            child: Material(
+              color: SmartStayColors.surfaceOf(context),
+              shape: CircleBorder(
+                side: BorderSide(color: SmartStayColors.borderOf(context)),
+              ),
+              elevation: 2,
+              child: InkWell(
+                key: const Key('u417_sidebar_toggle'),
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  final next = !_isSidebarRail;
+                  setState(() => _isSidebarRail = next);
+                  LocalStorageService.setString(
+                    _kSidebarRailKey,
+                    next ? '1' : '0',
+                  );
+                },
+                child: SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: Center(
+                    child: AnimatedRotation(
+                      duration: Duration(milliseconds: reduceMotion ? 1 : 480),
+                      curve: Curves.easeOutBack,
+                      turns: isRail ? 0.5 : 0.0,
+                      child: Icon(
+                        Icons.chevron_left_rounded,
+                        size: 16,
+                        color: SmartStayColors.inkOf(context),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -724,65 +886,19 @@ class _MainLayoutState extends State<MainLayout> {
               size: 20,
             ),
           ),
-          if (!isCompact) ...[
-            const SizedBox(width: 8),
-            Container(width: 1, height: 22, color: topbarBorder),
-            const SizedBox(width: 12),
-            UserAvatarWidget(
-              user: auth.user,
-              radius: 15,
-              fontSize: 11,
-              fallbackText:
-                  initials.length > 2 ? initials.substring(0, 2) : initials,
-            ),
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    fullName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: inkColor,
-                      height: 1.15,
-                    ),
-                  ),
-                  Text(
-                    roleLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SmartStayTypography.meta(context, tabular: true),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            TextButton.icon(
-              onPressed: auth.logout,
-              style: TextButton.styleFrom(
-                foregroundColor: mutedColor,
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              icon: const Icon(Icons.logout_outlined, size: 17),
-              label: const Text('Đăng xuất', style: TextStyle(fontSize: 13)),
-            ),
-          ] else ...[
-            const SizedBox(width: 4),
-            UserAvatarWidget(
-              user: auth.user,
-              radius: 14,
-              fontSize: 10,
-              fallbackText:
-                  initials.length > 2 ? initials.substring(0, 2) : initials,
-            ),
-          ],
+          const SizedBox(width: 6),
+          AccountAvatarMenu(
+            user: auth.user,
+            fullName: fullName,
+            subtitle: roleLabel,
+            fallbackInitials:
+                initials.length > 2 ? initials.substring(0, 2) : initials,
+            isDarkMode: themeCtrl.isDark,
+            onOpenProfile: () => _onTabSelected(auth.isAdmin ? 5 : 6),
+            onToggleTheme: themeCtrl.toggle,
+            onOpenAssistant: () => _onTabSelected(auth.isAdmin ? 8 : 3),
+            onLogout: auth.logout,
+          ),
         ],
       ),
     );
@@ -1061,17 +1177,52 @@ class _MainLayoutState extends State<MainLayout> {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: IndexedStack(
-                          index: safeIndex,
-                          children: screens,
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.metrics.axis == Axis.vertical &&
+                                notification.depth == 0) {
+                              final maxExt = notification.metrics.maxScrollExtent;
+                              final px = notification.metrics.pixels;
+                              final nextProgress = maxExt > 0
+                                  ? (px / maxExt).clamp(0.0, 1.0)
+                                  : 0.0;
+                              final nextShow = px > 140;
+                              if ((nextProgress - _scrollProgress).abs() > 0.015 ||
+                                  nextShow != _showBackToTop) {
+                                final pos = Scrollable.maybeOf(
+                                  notification.context ?? context,
+                                )?.position;
+                                setState(() {
+                                  _scrollProgress = nextProgress;
+                                  _showBackToTop = nextShow;
+                                  if (pos != null) _activeScrollPosition = pos;
+                                });
+                              }
+                            }
+                            return false;
+                          },
+                          child: IndexedStack(
+                            index: safeIndex,
+                            children: screens,
+                          ),
                         ),
                       ),
                       if (!((auth.isAdmin && safeIndex == 8) ||
-                          (!auth.isAdmin && safeIndex == 3)))
-                        Positioned(
-                          right: 16,
-                          bottom: 16,
-                          child: AiFloatingBubble(
+                          (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8))))
+                        Positioned.fill(
+                          child: _DraggableAiOverlay(
+                            scrollProgress: _scrollProgress,
+                            showBackToTop: _showBackToTop,
+                            onBackToTop: () {
+                              final pos = _activeScrollPosition;
+                              if (pos != null && pos.hasPixels) {
+                                pos.animateTo(
+                                  0,
+                                  duration: const Duration(milliseconds: 480),
+                                  curve: Curves.easeOutCubic,
+                                );
+                              }
+                            },
                             onOpenFullScreen: () =>
                                 _onTabSelected(auth.isAdmin ? 8 : 3),
                           ),
@@ -1123,6 +1274,67 @@ class _MainLayoutState extends State<MainLayout> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// Bao bọc nút nổi "Trợ lý SmartStay" cho phép kéo thả tự do trong khung màn hình
+/// và tự động giới hạn tọa độ để không bao giờ bị trôi ra ngoài mép.
+class _DraggableAiOverlay extends StatefulWidget {
+  final VoidCallback onOpenFullScreen;
+  final double scrollProgress;
+  final bool showBackToTop;
+  final VoidCallback? onBackToTop;
+
+  const _DraggableAiOverlay({
+    required this.onOpenFullScreen,
+    this.scrollProgress = 0.0,
+    this.showBackToTop = false,
+    this.onBackToTop,
+  });
+
+  @override
+  State<_DraggableAiOverlay> createState() => _DraggableAiOverlayState();
+}
+
+class _DraggableAiOverlayState extends State<_DraggableAiOverlay> {
+  double _right = 16;
+  double _bottom = 16;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxRight = (constraints.maxWidth - 72).clamp(16.0, double.infinity);
+        final maxBottom = (constraints.maxHeight - 72).clamp(16.0, double.infinity);
+        final clampedRight = _right.clamp(8.0, maxRight);
+        final clampedBottom = _bottom.clamp(8.0, maxBottom);
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              right: clampedRight,
+              bottom: clampedBottom,
+              child: GestureDetector(
+                key: const Key('draggable_ai_bubble'),
+                onPanUpdate: (details) {
+                  setState(() {
+                    _right = (clampedRight - details.delta.dx).clamp(8.0, maxRight);
+                    _bottom = (clampedBottom - details.delta.dy).clamp(8.0, maxBottom);
+                  });
+                },
+                child: AiFloatingBubble(
+                  onOpenFullScreen: widget.onOpenFullScreen,
+                  scrollProgress: widget.scrollProgress,
+                  showBackToTop: widget.showBackToTop,
+                  onBackToTop: widget.onBackToTop,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/social_chat_provider.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
+import '../../widgets/smartstay_delete_dialog.dart';
 import '../../widgets/smartstay_ui.dart';
 import 'chat_conversation_pane.dart';
 import 'chat_room_screen.dart';
@@ -922,11 +923,49 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     tooltip: 'Tùy chọn bạn bè',
                     onSelected: (act) async {
                       if (act == 'unfriend') {
-                        final r = await prov.unfriendOrCancel(f.userId);
-                        _showSnack(r.message, isError: !r.ok);
+                        ({bool ok, String message})? res;
+                        final confirmed = await showSmartStayDeleteDialog(
+                          context,
+                          title: 'Hủy kết bạn?',
+                          message:
+                              'Bạn sẽ hủy kết bạn với ${f.fullName}. Hai bên cần gửi lại lời mời nếu muốn kết bạn lại.',
+                          confirmText: 'Hủy kết bạn',
+                          cancelText: 'Hủy',
+                          onConfirm: () async {
+                            res = await prov.unfriendOrCancel(f.userId);
+                            if (res?.ok != true) {
+                              throw Exception(
+                                res?.message ?? 'Không thể hủy kết bạn.',
+                              );
+                            }
+                            return true;
+                          },
+                        );
+                        if (confirmed && mounted && res != null) {
+                          _showSnack(res!.message, isError: !res!.ok);
+                        }
                       } else if (act == 'block') {
-                        final r = await prov.blockUser(f.userId);
-                        _showSnack(r.message, isError: !r.ok);
+                        ({bool ok, String message})? res;
+                        final confirmed = await showSmartStayDeleteDialog(
+                          context,
+                          title: 'Chặn ${f.fullName}?',
+                          message:
+                              'Người này sẽ không thể nhắn tin hoặc gọi điện cho bạn nữa.',
+                          confirmText: 'Chặn',
+                          cancelText: 'Hủy',
+                          onConfirm: () async {
+                            res = await prov.blockUser(f.userId);
+                            if (res?.ok != true) {
+                              throw Exception(
+                                res?.message ?? 'Không thể chặn người dùng này.',
+                              );
+                            }
+                            return true;
+                          },
+                        );
+                        if (confirmed && mounted && res != null) {
+                          _showSnack(res!.message, isError: !res!.ok);
+                        }
                       }
                     },
                     itemBuilder: (_) => [
@@ -1099,8 +1138,27 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
           const SizedBox(width: 6),
           OutlinedButton(
             onPressed: () async {
-              final r = await prov.unfriendOrCancel(req.userId);
-              _showSnack(r.message, isError: !r.ok);
+              ({bool ok, String message})? res;
+              final confirmed = await showSmartStayDeleteDialog(
+                context,
+                title: 'Hủy lời mời kết bạn?',
+                message:
+                    'Thu hồi lời mời kết bạn đã gửi tới ${req.fullName}?',
+                confirmText: 'Hủy lời mời',
+                cancelText: 'Giữ lại',
+                onConfirm: () async {
+                  res = await prov.unfriendOrCancel(req.userId);
+                  if (res?.ok != true) {
+                    throw Exception(
+                      res?.message ?? 'Không thể hủy lời mời kết bạn.',
+                    );
+                  }
+                  return true;
+                },
+              );
+              if (confirmed && mounted && res != null) {
+                _showSnack(res!.message, isError: !res!.ok);
+              }
             },
             style: OutlinedButton.styleFrom(
               foregroundColor: SmartStayColors.dangerOf(context),
@@ -1262,10 +1320,29 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 case 'pending_sent':
                   action = OutlinedButton(
                     onPressed: () async {
-                      final r = await prov.unfriendOrCancel(peer.userId);
-                      _showSnack(r.message, isError: !r.ok);
-                      if (mounted && _searchCtrl.text.trim().isNotEmpty) {
-                        unawaited(prov.searchResidents(_searchCtrl.text));
+                      ({bool ok, String message})? res;
+                      final confirmed = await showSmartStayDeleteDialog(
+                        context,
+                        title: 'Hủy lời mời kết bạn?',
+                        message:
+                            'Thu hồi lời mời kết bạn đã gửi tới ${peer.fullName}?',
+                        confirmText: 'Hủy lời mời',
+                        cancelText: 'Giữ lại',
+                        onConfirm: () async {
+                          res = await prov.unfriendOrCancel(peer.userId);
+                          if (res?.ok != true) {
+                            throw Exception(
+                              res?.message ?? 'Không thể hủy lời mời kết bạn.',
+                            );
+                          }
+                          return true;
+                        },
+                      );
+                      if (confirmed && mounted && res != null) {
+                        _showSnack(res!.message, isError: !res!.ok);
+                        if (_searchCtrl.text.trim().isNotEmpty) {
+                          unawaited(prov.searchResidents(_searchCtrl.text));
+                        }
                       }
                     },
                     style: OutlinedButton.styleFrom(

@@ -125,6 +125,10 @@ public class NhatKyCuocGoi
     public int ThoiLuongGiay { get; set; }
     public string TrangThai { get; set; } = "Đã kết nối";
     public DateTime ThoiDiem { get; set; } = DateTime.UtcNow;
+    public string ContextType { get; set; } = "incident";
+    public string ContextId { get; set; } = string.Empty;
+    public int? CallerId { get; set; }
+    public string ParticipantIds { get; set; } = "[]";
 
     public virtual NguoiDung? MaNguoiGoiNavigation { get; set; }
     public virtual NguoiDung? MaNguoiNhanNavigation { get; set; }

@@ -868,11 +868,19 @@
         applyCombinedFilters();
     }
 
-    function rejectRoommate() {
-        if (confirm('Bạn có chắc muốn từ chối yêu cầu ghép phòng này để tìm người có phong cách sống phù hợp hơn?')) {
-            document.getElementById('mMatchingBox').remove();
-            showRoomAlert('Đã từ chối đơn ghép phòng. Giường C vẫn đang mở đón bạn mới.');
-        }
+    async function rejectRoommate() {
+        await window.SmartStayConfirm.delete({
+            title: 'Từ chối yêu cầu ghép phòng?',
+            message: 'Bạn có chắc muốn từ chối yêu cầu ghép phòng này để tìm người có phong cách sống phù hợp hơn?',
+            confirmText: 'Từ chối',
+            cancelText: 'Hủy',
+            onConfirm: () => {
+                const box = document.getElementById('mMatchingBox');
+                if (box) box.remove();
+                showRoomAlert('Đã từ chối đơn ghép phòng. Giường C vẫn đang mở đón bạn mới.');
+                return true;
+            }
+        });
     }
 
     function unlockDoorRemote() {
@@ -952,22 +960,31 @@
         }
     }
 
-    function performCheckout() {
-        if (confirm(`Bạn có chắc chắn muốn làm thủ tục Check-out trả phòng cho phòng ${currentSelectedRoom}? Hệ thống sẽ xuất biên bản bàn giao tài sản và chuyển trạng thái phòng sang [Trống].`)) {
-            const modal = bootstrap.Modal.getInstance(document.getElementById('roomModal'));
-            if (modal) modal.hide();
+    async function performCheckout() {
+        await window.SmartStayConfirm.delete({
+            title: `Check-out trả phòng ${currentSelectedRoom}?`,
+            message: `Hệ thống sẽ xuất biên bản bàn giao tài sản và chuyển trạng thái phòng ${currentSelectedRoom} sang [Trống].`,
+            confirmText: 'Xác nhận trả phòng',
+            cancelText: 'Hủy',
+            onConfirm: async () => {
+                const res = await fetch('/api/sync/cap-nhat-phong', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ KyHieuPhong: currentSelectedRoom, TrangThai: 'Trống' })
+                });
+                if (!res.ok) {
+                    throw new Error('Không thể cập nhật trạng thái trả phòng. Vui lòng thử lại.');
+                }
+                const modal = bootstrap.Modal.getInstance(document.getElementById('roomModal'));
+                if (modal) modal.hide();
 
-            applyRoomStatusToDom(currentSelectedRoom, 'Trống');
-            recalculateRoomCounts();
-            applyCombinedFilters();
-
-            fetch('/api/sync/cap-nhat-phong', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ KyHieuPhong: currentSelectedRoom, TrangThai: 'Trống' })
-            }).catch(() => {});
-            showRoomAlert(`Thực hiện Check-out thành công cho phòng ${currentSelectedRoom}! Đã đồng bộ Realtime trạng thái [Trống] sang Android & Web App.`);
-        }
+                applyRoomStatusToDom(currentSelectedRoom, 'Trống');
+                recalculateRoomCounts();
+                applyCombinedFilters();
+                showRoomAlert(`Thực hiện Check-out thành công cho phòng ${currentSelectedRoom}! Đã đồng bộ Realtime trạng thái [Trống] sang Android & Web App.`);
+                return true;
+            }
+        });
     }
 
     function handleAddRoom(e) {

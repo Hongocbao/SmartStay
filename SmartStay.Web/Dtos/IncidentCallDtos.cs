@@ -65,6 +65,14 @@ public class InitiateCallRequestDto
     [StringLength(32)]
     public string CallPurpose { get; set; } = "Maintenance";
 
+    /// <summary>Ngữ cảnh tách biệt chuẩn hóa: social_chat | incident | booking</summary>
+    [StringLength(24)]
+    public string? ContextType { get; set; }
+
+    /// <summary>Định danh ngữ cảnh tương ứng: room_id | incident_id | booking_id (VD: DKP-...)</summary>
+    [StringLength(64)]
+    public string? ContextId { get; set; }
+
     /// <summary>Mã phòng quan tâm (tùy chọn cho cuộc gọi tư vấn thuê phòng).</summary>
     public int? RoomId { get; set; }
 
@@ -178,6 +186,10 @@ public class CallSessionDto
     public int? IncidentId { get; set; }
     public string TicketCode { get; set; } = string.Empty;
     public string CallPurpose { get; set; } = "Maintenance";
+    public string ContextType { get; set; } = "incident";
+    public string ContextId { get; set; } = string.Empty;
+    public int CallerId { get; set; }
+    public List<int> ParticipantIds { get; set; } = new();
     public string CallPriority { get; set; } = "PriorityResident";
     public int BuildingId { get; set; }
     public int RoomId { get; set; }
@@ -199,6 +211,24 @@ public class CallSessionDto
     public DateTime? EndedAtUtc { get; set; }
     public int DurationSeconds { get; set; }
     public string? EndReason { get; set; }
+}
+
+public class CallHistoryItemDto
+{
+    public string MaCuocGoi { get; set; } = string.Empty;
+    public string ContextType { get; set; } = "incident";
+    public string ContextId { get; set; } = string.Empty;
+    public int? CallerId { get; set; }
+    public List<int> ParticipantIds { get; set; } = new();
+    public string NguoiGoi { get; set; } = string.Empty;
+    public string VaiTroNguoiGoi { get; set; } = "CuDan";
+    public string NguoiNhan { get; set; } = string.Empty;
+    public string VaiTroNguoiNhan { get; set; } = "QuanLy";
+    public string LoaiCuocGoi { get; set; } = "Video";
+    public string NoiDungTraoDoi { get; set; } = string.Empty;
+    public int ThoiLuongGiay { get; set; }
+    public string TrangThai { get; set; } = "Đã kết nối";
+    public DateTime ThoiDiem { get; set; }
 }
 
 public class ServiceOperationResult<T>

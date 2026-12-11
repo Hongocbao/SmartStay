@@ -249,13 +249,22 @@
     }
 
     async function deleteNotice(id) {
-        if (!confirm('Xóa vĩnh viễn thông báo này khỏi cơ sở dữ liệu?')) return;
-        const res = await fetch(`/api/community/announcements/${id}`, { method: 'DELETE', credentials: 'same-origin' });
-        if (res.ok) {
-            const row = document.getElementById(`notice-row-${id}`);
-            if (row) row.remove();
-            showNotifyAlert('Đã xóa thông báo khỏi Supabase.');
-        }
+        await window.SmartStayConfirm.delete({
+            title: 'Xóa vĩnh viễn thông báo?',
+            message: 'Thông báo này sẽ bị xóa khỏi cơ sở dữ liệu và ẩn với toàn bộ cư dân. Thao tác này không thể hoàn tác.',
+            confirmText: 'Xóa',
+            cancelText: 'Hủy',
+            onConfirm: async () => {
+                const res = await fetch(`/api/community/announcements/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+                if (!res.ok) {
+                    throw new Error('Không thể xóa thông báo lúc này. Vui lòng thử lại.');
+                }
+                const row = document.getElementById(`notice-row-${id}`);
+                if (row) row.remove();
+                showNotifyAlert('Đã xóa thông báo khỏi Supabase.');
+                return true;
+            }
+        });
     }
 
     async function handleCreateEvent(e) {

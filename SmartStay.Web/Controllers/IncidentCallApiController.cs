@@ -243,6 +243,19 @@ public class IncidentCallApiController : ControllerBase
         return ToActionResult(result);
     }
 
+    /// <summary>
+    /// Lịch sử cuộc gọi đã cô lập nghiêm ngặt theo userId từ JWT + đúng context_type & context_id.
+    /// </summary>
+    [HttpGet("api/calls/history")]
+    public async Task<IActionResult> GetCallHistory([FromQuery] string? contextType, [FromQuery] string? contextId, CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null) return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var result = await _service.GetCallHistoryAsync(user, contextType, contextId, ct);
+        return ToActionResult(result);
+    }
+
     [HttpGet("api/calls/my-status")]
     public async Task<IActionResult> GetMyCallStatus(CancellationToken ct)
     {

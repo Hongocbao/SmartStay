@@ -16,8 +16,10 @@ import '../../services/tiered_utility_service.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/call_center_modal.dart';
+import '../../widgets/smartstay_delete_dialog.dart';
 import '../../widgets/smartstay_ui.dart';
 import '../../widgets/smartstay_video_player_dialog.dart';
+import '../../widgets/u443_payment_method_selector.dart';
 import '../../theme/smartstay_theme.dart';
 
 class ResidentServicesScreen extends StatefulWidget {
@@ -147,6 +149,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
 
   final List<_PersonalMeterLog> _personalMeterLogs = [];
   bool _isSavingPersonalMeterLog = false;
+  SmartStayPaymentMethod _splitPaymentMethod = SmartStayPaymentMethod.vietqr;
 
   int _currentUserId() {
     try {
@@ -503,6 +506,24 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   }
 
   Future<void> _deletePersonalMeterLog(_PersonalMeterLog log) async {
+    final confirmed = await showSmartStayDeleteDialog(
+      context,
+      title: 'Xóa bản ghi chỉ số cá nhân?',
+      message:
+          'Bản ghi "${log.dateLabel}" sẽ bị xóa vĩnh viễn khỏi Sổ theo dõi cá nhân của bạn. Thao tác này không thể hoàn tác.',
+      confirmText: 'Xóa',
+      cancelText: 'Hủy',
+      onConfirm: () async {
+        if (log.id > 0) {
+          final ok = await ApiService().deletePersonalMeterLog(log.id);
+          if (!ok) {
+            throw Exception('Không thể xóa bản ghi lúc này. Vui lòng thử lại.');
+          }
+        }
+        return true;
+      },
+    );
+    if (!confirmed || !mounted) return;
     setState(() {
       _personalMeterLogs.removeWhere(
         (item) =>
@@ -514,10 +535,6 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       );
     });
     _savePersonalLogsCache();
-    if (log.id > 0) {
-      await ApiService().deletePersonalMeterLog(log.id);
-    }
-    if (!mounted) return;
     _showMessage('Đã xóa bản ghi khỏi Sổ theo dõi chỉ số cá nhân của bạn.');
   }
 
@@ -1197,6 +1214,46 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+
+      // Chọn Phương thức thanh toán cho Chia Tiền Phòng Ở Ghép (u443)
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: SmartStayColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: SmartStayColors.borderOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Phương thức thanh toán chia phòng',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: SmartStayColors.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _splitPaymentMethod == SmartStayPaymentMethod.cash
+                  ? 'Các thành viên nộp tiền mặt trực tiếp tại Văn phòng Ban Quản lý (08:00 - 20:00) theo số tiền từng người bên dưới.'
+                  : 'Đang chọn: ${_splitPaymentMethod.label}. Quét mã hoặc chuyển đúng nội dung tham chiếu từng thành viên.',
+              style: TextStyle(
+                fontSize: 12,
+                color: SmartStayColors.mutedInkOf(context),
+              ),
+            ),
+            const SizedBox(height: 12),
+            U443PaymentMethodSelector(
+              selected: _splitPaymentMethod,
+              onChanged: (method) =>
+                  setState(() => _splitPaymentMethod = method),
             ),
           ],
         ),

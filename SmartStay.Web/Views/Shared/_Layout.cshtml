@@ -11,6 +11,13 @@
         _ => "Cư Dân"
     };
     var roomCode = User.FindFirst("RoomCode")?.Value;
+    var userEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? User.FindFirst("Email")?.Value ?? "";
+    var avatarUrl = User.FindFirst("AvatarUrl")?.Value ?? "";
+    var isAdminOrManager = role is "Admin" or "QuanLy";
+    var accountSubtext = !string.IsNullOrWhiteSpace(roomCode)
+        ? $"{roleName} · {roomCode}"
+        : (!string.IsNullOrWhiteSpace(userEmail) ? $"{roleName} · {userEmail}" : roleName);
+    var profileUrl = isAdminOrManager ? "/HopDong/Index" : (role == "KyThuat" ? "/SuCo/Kanban" : "/Home/Index");
     var userInitial = string.IsNullOrEmpty(fullName) ? "SS" : (fullName.Length >= 2 ? fullName.Substring(0, 2).ToUpper() : fullName.ToUpper());
 }
 <!DOCTYPE html>
@@ -151,9 +158,9 @@
             color: var(--ss-ink);
         }
 
-        /* Deep Slate Sidebar (điểm tựa thị giác giảm chói ở Light Mode & đồng bộ ở Dark Mode) */
+        /* Deep Slate Collapsible Sidebar (u417: 240px <-> 68px Rail) */
         .sidebar {
-            width: 256px;
+            width: 240px;
             height: 100vh;
             background-color: #0F172A;
             border-right: 1px solid #1E293B;
@@ -163,7 +170,52 @@
             display: flex;
             flex-direction: column;
             z-index: 1000;
-            transition: transform 0.25s ease;
+            overflow: visible;
+            transition: width .6s cubic-bezier(.3, 1.3, .45, 1), transform .25s ease;
+        }
+        body.ss-sidebar-rail .sidebar {
+            width: 68px;
+        }
+
+        .u417-tg {
+            position: absolute;
+            right: -13px;
+            top: 17px;
+            z-index: 1010;
+            display: grid;
+            place-items: center;
+            width: 26px;
+            height: 26px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: var(--ss-surface, #FFFFFF);
+            color: var(--ss-ink-secondary, #475569);
+            box-shadow: 0 0 0 1px var(--ss-border-strong, #CBD5E1), 0 4px 10px -2px rgba(15, 23, 42, .25);
+            cursor: pointer;
+            transition: transform .5s cubic-bezier(.3, 1.6, .5, 1), color .2s, background-color .2s;
+        }
+        body.ss-dark-mode .u417-tg {
+            background: #1E293B;
+            color: #CBD5E1;
+            box-shadow: 0 0 0 1px #334155, 0 4px 12px -2px rgba(0, 0, 0, .55);
+        }
+        .u417-tg:hover {
+            color: var(--ss-accent, #4F46E5);
+            transform: scale(1.12);
+        }
+        .u417-tg svg {
+            width: 12px;
+            height: 12px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: transform .55s cubic-bezier(.3, 1.6, .5, 1);
+        }
+        body.ss-sidebar-rail .u417-tg svg {
+            transform: rotate(180deg);
         }
 
         .sidebar-brand {
@@ -173,11 +225,12 @@
             align-items: center;
             gap: 10px;
             border-bottom: 1px solid #1E293B;
+            overflow: hidden;
         }
 
         .brand-icon {
-            width: 32px;
-            height: 32px;
+            width: 34px;
+            height: 34px;
             background: #4F46E5;
             border-radius: var(--ss-radius-sm);
             display: flex;
@@ -186,6 +239,19 @@
             color: #fff;
             font-size: 16px;
             flex-shrink: 0;
+        }
+
+        .u417-lb {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: opacity .28s cubic-bezier(.2, .8, .2, 1) .10s, transform .42s cubic-bezier(.2, .8, .2, 1) .08s;
+        }
+        body.ss-sidebar-rail .u417-lb {
+            opacity: 0;
+            transform: translateX(-8px);
+            pointer-events: none;
+            transition: opacity .14s, transform .22s;
         }
 
         .brand-text {
@@ -206,74 +272,144 @@
         }
 
         .sidebar-menu {
+            position: relative;
             padding: 14px 10px;
             flex-grow: 1;
             overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .u417-pl {
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 0;
+            height: 40px;
+            border-radius: 11px;
+            background: rgba(99, 102, 241, .18);
+            box-shadow: inset 0 0 0 1px rgba(129, 140, 248, .28);
+            transform: translateY(var(--py, 0px));
+            transition: transform .55s cubic-bezier(.3, 1.45, .5, 1), opacity .2s;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+        }
+        .u417-pl.is-ready {
+            opacity: 1;
         }
 
         .menu-label {
             color: #64748B;
-            font-size: 12px;
-            font-weight: 500;
+            font-size: 11.5px;
+            font-weight: 600;
             padding: 0 12px 6px 12px;
             margin-top: 14px;
+            white-space: nowrap;
+            overflow: hidden;
+            transition: opacity .2s ease, max-height .3s ease, margin .3s ease, padding .3s ease;
+            max-height: 28px;
         }
-        .sidebar-menu > .menu-label:first-child {
+        .sidebar-menu > .menu-label:first-of-type {
             margin-top: 2px;
+        }
+        body.ss-sidebar-rail .menu-label {
+            opacity: 0;
+            max-height: 0;
+            margin-top: 4px;
+            padding-top: 0;
+            padding-bottom: 0;
         }
 
         .nav-link-custom {
             position: relative;
+            z-index: 1;
             display: flex;
             align-items: center;
-            gap: 10px;
-            min-height: 40px;
-            padding: 8px 12px;
+            gap: 12px;
+            height: 40px;
+            padding: 0 12px 0 14px;
             color: #CBD5E1;
             text-decoration: none;
             font-size: 13.5px;
             font-weight: 500;
-            border-radius: var(--ss-radius-sm);
-            transition: background-color 0.15s ease, color 0.15s ease;
+            border-radius: 11px;
+            transition: color .18s ease, background-color .18s ease;
             margin-bottom: 2px;
         }
 
         .nav-link-custom:hover {
             color: #FFFFFF;
-            background: #1E293B;
+            background: rgba(255, 255, 255, .05);
         }
 
         .nav-link-custom.active {
             color: #FFFFFF;
-            background: #1E293B;
+            background: transparent;
             font-weight: 600;
-        }
-        .nav-link-custom.active::before {
-            content: "";
-            position: absolute;
-            left: 0;
-            top: 8px;
-            bottom: 8px;
-            width: 3px;
-            border-radius: 2px;
-            background: #6366F1;
         }
 
         .nav-link-custom i {
             font-size: 17px;
+            width: 19px;
+            text-align: center;
             color: #94A3B8;
             flex-shrink: 0;
+            transition: transform .4s cubic-bezier(.34, 1.45, .64, 1), color .2s;
+        }
+        .nav-link-custom:active i {
+            transform: scale(.86);
         }
         .nav-link-custom.active i {
             color: #A5B4FC;
         }
 
+        .u417-bd {
+            position: absolute;
+            right: 10px;
+            top: 11px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 99px;
+            background: #EF4444;
+            color: #FFFFFF;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 18px;
+            text-align: center;
+            box-shadow: 0 0 0 2px #0F172A;
+            font-variant-numeric: tabular-nums;
+            transition: left .35s ease, right .35s ease, top .35s ease;
+        }
+        body.ss-sidebar-rail .u417-bd {
+            right: auto;
+            left: 27px;
+            top: 4px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            font-size: 9px;
+            line-height: 16px;
+        }
+
         /* Main Content */
         .main-wrapper {
-            margin-left: 256px;
+            margin-left: 240px;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            transition: margin-left .6s cubic-bezier(.3, 1.3, .45, 1);
+        }
+        body.ss-sidebar-rail .main-wrapper {
+            margin-left: 68px;
+        }
+        @@media (max-width: 991.98px) {
+            .u417-tg { display: none !important; }
+            body.ss-sidebar-rail .sidebar { width: 240px; }
+            body.ss-sidebar-rail .main-wrapper { margin-left: 0; }
+            body.ss-sidebar-rail .u417-lb { opacity: 1; transform: none; pointer-events: auto; }
+            body.ss-sidebar-rail .menu-label { opacity: 1; max-height: 28px; padding: 0 12px 6px 12px; margin-top: 14px; }
+            body.ss-sidebar-rail .u417-bd { right: 10px; left: auto; top: 11px; min-width: 18px; height: 18px; font-size: 10px; line-height: 18px; }
         }
 
         /* Flat Crisp Topbar */
@@ -309,6 +445,213 @@
             display: flex;
             align-items: center;
             gap: 10px;
+        }
+
+        /* Avatar Account Menu Dropdown (u408 spring + stagger reveal, đồng bộ SmartStay Light/Dark) */
+        :root {
+            --ux-page: var(--ss-surface);
+            --ux-surface: #FFFFFF;
+            --ux-surface-2: #F1F5F9;
+            --ux-ink: #0F172A;
+            --ux-ink-2: #475569;
+            --ux-ink-3: #64748B;
+            --ux-line: rgba(15, 23, 42, .10);
+            --ux-accent: #4338CA;
+            --ux-mint: #10B981;
+            --ux-danger: #DC2626;
+            --ux-shadow: rgba(15, 23, 42, .12);
+            --ux-shadow-strong: rgba(15, 23, 42, .24);
+            --ux-ease: cubic-bezier(.2, .8, .2, 1);
+            --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+        }
+        body.ss-dark-mode {
+            --ux-page: #0F172A;
+            --ux-surface: #1E293B;
+            --ux-surface-2: #334155;
+            --ux-ink: #F8FAFC;
+            --ux-ink-2: #CBD5E1;
+            --ux-ink-3: #94A3B8;
+            --ux-line: rgba(255, 255, 255, .10);
+            --ux-accent: #818CF8;
+            --ux-mint: #34D399;
+            --ux-danger: #F87171;
+            --ux-shadow: rgba(0, 0, 0, .42);
+            --ux-shadow-strong: rgba(0, 0, 0, .68);
+        }
+        .u408-wrap { position: relative; display: inline-flex; align-items: center; }
+        .u408-av {
+            position: relative;
+            width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%;
+            background: var(--ss-accent-soft); color: var(--ss-accent);
+            font-weight: 700; font-size: 13.5px; letter-spacing: -.01em;
+            display: inline-flex; align-items: center; justify-content: center;
+            overflow: hidden; cursor: pointer;
+            box-shadow: 0 0 0 0 transparent;
+            transition: box-shadow .3s, transform .45s var(--ux-spring);
+        }
+        .u408-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .u408-av:hover { transform: scale(1.06); }
+        .u408-av:active { transform: scale(.94); transition-duration: .3s, .1s; }
+        .u408-av[aria-expanded="true"] {
+            box-shadow: 0 0 0 2.5px var(--ux-page), 0 0 0 4.5px var(--ux-accent);
+        }
+        .u408-av:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 3px; }
+        .u408-dot {
+            position: absolute; right: 0; bottom: 0;
+            width: 11px; height: 11px; border-radius: 50%;
+            background: var(--ux-mint);
+            box-shadow: 0 0 0 2px var(--ux-page);
+            pointer-events: none;
+        }
+        .u408-m {
+            position: absolute; right: 0; top: 52px; width: 248px; padding: 6px;
+            border-radius: 14px; background: var(--ux-surface);
+            box-shadow: inset 0 0 0 1px var(--ux-line), 0 20px 40px -16px var(--ux-shadow-strong), 0 4px 12px -6px var(--ux-shadow);
+            transform-origin: calc(100% - 20px) -10px;
+            transform: scale(.16); opacity: 0; visibility: hidden; z-index: 9999;
+            transition: transform .26s var(--ux-ease), opacity .18s, visibility 0s .26s;
+        }
+        .u408-m::before {
+            content: ""; position: absolute; right: 16px; top: -5px;
+            width: 10px; height: 10px; border-radius: 2px;
+            background: var(--ux-surface);
+            box-shadow: -1px -1px 0 0 var(--ux-line);
+            transform: rotate(45deg);
+        }
+        .u408-wrap.is-open .u408-m {
+            transform: none; opacity: 1; visibility: visible;
+            transition: transform .52s var(--ux-spring), opacity .15s, visibility 0s;
+        }
+        .u408-m > * {
+            position: relative; opacity: 0; transform: translateY(-6px);
+            transition: opacity .15s, transform .34s var(--ux-spring);
+        }
+        .u408-wrap.is-open .u408-m > * {
+            opacity: 1; transform: none;
+            transition-delay: calc(65ms + var(--i) * 35ms);
+        }
+        .u408-hd { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
+        .u408-hd b { font-size: 13.5px; font-weight: 700; color: var(--ux-ink); line-height: 1.25; }
+        .u408-hd span { font-size: 12px; color: var(--ux-ink-3); line-height: 1.3; word-break: break-word; }
+        .u408-it {
+            display: flex; align-items: center; gap: 10px; width: 100%; height: 38px;
+            padding: 0 10px; border: 0; border-radius: 10px; background: none;
+            font-size: 13.5px; font-weight: 500; color: var(--ux-ink); text-align: left;
+            text-decoration: none; cursor: pointer;
+        }
+        .u408-it:hover, .u408-it:focus-visible { background: var(--ux-surface-2); color: var(--ux-ink); outline: none; }
+        .u408-it i { font-size: 16px; color: var(--ux-ink-2); width: 18px; text-align: center; }
+        .u408-it.is-out { color: var(--ux-danger); }
+        .u408-it.is-out i { color: var(--ux-danger); }
+        .u408-it.is-out:hover, .u408-it.is-out:focus-visible {
+            background: rgba(220, 38, 38, .10); color: var(--ux-danger);
+        }
+        .u408-hr { height: 1px; margin: 5px 4px; background: var(--ux-line); }
+        @@media (prefers-reduced-motion: reduce) {
+            .u408-wrap, .u408-wrap * { transition-duration: .001ms !important; }
+        }
+
+        /* Morphing Chat FAB + Back-to-top Progress Ring (u450, đồng bộ SmartStay Light/Dark) */
+        .u450-dock {
+            position: fixed; right: 20px; bottom: 20px; z-index: 9990;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+            pointer-events: none;
+        }
+        .u450-dock > * { pointer-events: auto; }
+        .u450-top {
+            position: relative; width: 44px; height: 44px;
+            display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+            background: var(--ux-surface); color: var(--ux-ink);
+            box-shadow: 0 0 0 1px var(--ux-line), 0 10px 22px -12px var(--ux-shadow-strong);
+            overflow: hidden; cursor: pointer;
+            transition: transform .48s var(--ux-spring), opacity .24s, visibility 0s;
+        }
+        .u450-top:hover { transform: translateY(-2px); }
+        .u450-top:active { transform: scale(.92); }
+        .u450-top > * { grid-area: 1 / 1; }
+        .u450-top svg.rg { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); }
+        .u450-top .rg circle { fill: none; stroke-width: 2.5; }
+        .u450-top .rg .tr { stroke: var(--ux-line); }
+        .u450-top .rg .pr {
+            stroke: var(--ux-accent); stroke-linecap: round;
+            stroke-dasharray: 122.5; stroke-dashoffset: calc(122.5 * (1 - var(--p, 0)));
+            transition: stroke-dashoffset var(--pd, .18s) cubic-bezier(.4, 0, .2, 1);
+        }
+        .u450-top svg.ar {
+            width: 18px; height: 18px; fill: none; stroke: currentColor;
+            stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+        }
+        .u450-top.is-fly svg.ar { animation: u450-fly .65s cubic-bezier(.5, 0, .3, 1); }
+        @@keyframes u450-fly {
+            45% { transform: translateY(-28px); opacity: 0; }
+            46% { transform: translateY(24px); opacity: 0; }
+        }
+        .u450-top.is-hide, .u450-dock.is-open .u450-top {
+            transform: translateY(10px) scale(.6); opacity: 0; visibility: hidden; pointer-events: none;
+            transition: transform .32s var(--ux-ease), opacity .22s, visibility 0s .32s;
+        }
+        .u450-fab {
+            position: relative; width: 56px; height: 56px; border-radius: 28px;
+            background: #4F46E5;
+            box-shadow: 0 14px 28px -12px rgba(79, 70, 229, .55), 0 0 0 0 var(--ux-line);
+            overflow: hidden;
+            transition: width .55s var(--ux-spring), height .55s var(--ux-spring),
+                        border-radius .42s var(--ux-ease), background .2s, box-shadow .32s;
+        }
+        .u450-dock.is-open .u450-fab {
+            width: min(380px, calc(100vw - 24px));
+            height: min(520px, calc(100vh - 96px));
+            border-radius: 18px;
+            background: var(--ux-surface);
+            box-shadow: 0 24px 48px -20px var(--ux-shadow-strong), 0 0 0 1px var(--ux-line);
+        }
+        .u450-open {
+            position: absolute; right: 0; bottom: 0; width: 56px; height: 56px;
+            display: grid; place-items: center; padding: 0; border: 0; border-radius: 28px;
+            background: none; color: #FFFFFF; cursor: pointer;
+            transition: opacity .2s, transform .42s var(--ux-spring), visibility 0s;
+        }
+        .u450-open:hover svg { transform: rotate(-8deg) scale(1.08); }
+        .u450-open:active { transform: scale(.9); }
+        .u450-open svg { width: 26px; height: 26px; transition: transform .38s var(--ux-spring); }
+        .u450-open svg path { fill: currentColor; }
+        .u450-open svg circle { fill: #4F46E5; }
+        .u450-dock.is-open .u450-open {
+            opacity: 0; transform: scale(.4) rotate(-30deg); visibility: hidden; pointer-events: none;
+            transition: opacity .15s, transform .28s var(--ux-ease), visibility 0s .28s;
+        }
+        .u450-p {
+            position: absolute; inset: 0; display: flex; flex-direction: column;
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transition: opacity .15s, visibility 0s .15s;
+        }
+        .u450-dock.is-open .u450-p {
+            opacity: 1; visibility: visible; pointer-events: auto;
+            transition: opacity .24s .12s, visibility 0s;
+        }
+        .u450-p > * {
+            opacity: 0; transform: translateY(8px);
+            transition: opacity .2s, transform .38s var(--ux-spring);
+        }
+        .u450-dock.is-open .u450-p > * {
+            opacity: 1; transform: none;
+            transition-delay: calc(.14s + var(--i) * 45ms);
+        }
+        .u450-p .ss-ai-popup-messages {
+            flex: 1; overflow-y: auto; min-height: 0;
+            background: var(--ux-surface);
+        }
+        .u450-p .ss-ai-chips-bar {
+            background: var(--ux-surface); border-top: 1px solid var(--ux-line);
+        }
+        .u450-p .ss-ai-input-bar {
+            background: var(--ux-surface); border-top: 1px solid var(--ux-line);
+        }
+        @@media (max-width: 575.98px) {
+            .u450-dock { right: 12px; bottom: 12px; }
+        }
+        @@media (prefers-reduced-motion: reduce) {
+            .u450-dock, .u450-dock * { transition-duration: .001ms !important; animation-duration: .001ms !important; }
         }
 
         .user-pill {
@@ -1015,116 +1358,371 @@
             border-color: #334155 !important;
             color: #E2E8F0 !important;
         }
+
+        /* =========================================================
+           SmartStay Global Delete Confirmation Dialog (u436)
+           ========================================================= */
+        .u436-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, .46);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            opacity: 1;
+            visibility: visible;
+            transition: opacity .26s var(--ux-ease), visibility 0s;
+        }
+        .u436-backdrop[hidden] {
+            display: none !important;
+        }
+        .u436-backdrop.is-pre,
+        .u436-backdrop.is-gone {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .u436-d {
+            width: min(336px, calc(100vw - 32px));
+            padding: 22px 22px 20px;
+            border-radius: 20px;
+            background: var(--ux-surface, #FFFFFF);
+            color: var(--ux-ink, #0F172A);
+            box-shadow: 0 0 0 1px var(--ux-line-2, rgba(15, 23, 42, .12)),
+                        0 28px 56px -24px var(--ux-shadow-strong, rgba(15, 23, 42, .35)),
+                        0 4px 12px -4px var(--ux-shadow, rgba(15, 23, 42, .14));
+            outline: none;
+            transition: transform .55s cubic-bezier(.3, 1.45, .5, 1), opacity .3s var(--ux-ease);
+        }
+        body.ss-dark-mode .u436-d {
+            background: #1E293B;
+            color: #F8FAFC;
+            box-shadow: 0 0 0 1px rgba(148, 163, 184, .22),
+                        0 28px 56px -24px rgba(0, 0, 0, .72),
+                        0 4px 12px -4px rgba(0, 0, 0, .45);
+        }
+        .u436-backdrop.is-gone .u436-d {
+            transform: translateY(10px) scale(.92);
+            opacity: 0;
+            transition: transform .32s cubic-bezier(.5, 0, .75, 0), opacity .26s var(--ux-ease);
+        }
+        .u436-backdrop.is-pre .u436-d {
+            transform: translateY(14px) scale(.9);
+            opacity: 0;
+            transition: none;
+        }
+        .u436-ic {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 16px;
+            border-radius: 18px;
+            display: grid;
+            place-items: center;
+            background: rgba(217, 48, 74, .12);
+            color: #D9304A;
+        }
+        body.ss-dark-mode .u436-ic {
+            background: rgba(248, 113, 113, .16);
+            color: #FB7185;
+        }
+        .u436-ic svg {
+            width: 38px;
+            height: 38px;
+            overflow: visible;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .u436-ic .lid {
+            transform-box: view-box;
+            transform-origin: 6px 9.5px;
+        }
+        .u436-ic .bd {
+            transform-box: view-box;
+            transform-origin: 16px 27px;
+        }
+        .u436-ic .doc {
+            opacity: 0;
+        }
+        .u436-ic .doc path {
+            fill: var(--ux-surface, #FFFFFF);
+            stroke: currentColor;
+            stroke-width: 1.5;
+        }
+        body.ss-dark-mode .u436-ic .doc path {
+            fill: #1E293B;
+        }
+        .u436-backdrop.is-del .u436-ic .lid {
+            animation: u436-lid 1.25s cubic-bezier(.3, 1.3, .5, 1);
+        }
+        .u436-backdrop.is-del .u436-ic .doc {
+            animation: u436-doc 1.25s cubic-bezier(.5, 0, .6, 1);
+        }
+        .u436-backdrop.is-del .u436-ic .bd {
+            animation: u436-bd 1.25s ease-out;
+        }
+        .u436-backdrop.is-del .u436-ic {
+            animation: u436-tile 1.25s ease-out;
+        }
+        @@keyframes u436-lid {
+            0% { transform: none; }
+            22%, 58% { transform: rotate(-38deg); }
+            74% { transform: rotate(7deg); }
+            86%, 100% { transform: none; }
+        }
+        @@keyframes u436-doc {
+            0%, 14% { opacity: 0; transform: translateY(-14px) rotate(-8deg); }
+            26% { opacity: 1; transform: translateY(-12px) rotate(-4deg); }
+            52% { opacity: 1; transform: translateY(9px) rotate(0); }
+            60%, 100% { opacity: 1; transform: translateY(14px); }
+        }
+        @@keyframes u436-bd {
+            0%, 72% { transform: none; }
+            80% { transform: scale(1.07, .9); }
+            90% { transform: scale(.97, 1.04); }
+            100% { transform: none; }
+        }
+        @@keyframes u436-tile {
+            0%, 74% { transform: none; }
+            80% { transform: translateY(2px); }
+            90% { transform: translateY(-1px); }
+            100% { transform: none; }
+        }
+        .u436-d h3 {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: -.025em;
+            color: var(--ux-ink, #0F172A);
+        }
+        body.ss-dark-mode .u436-d h3 {
+            color: #F8FAFC !important;
+        }
+        .u436-d p.u436-msg {
+            margin: 8px 0 18px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: var(--ux-ink-2, #475569);
+            white-space: pre-line;
+        }
+        body.ss-dark-mode .u436-d p.u436-msg {
+            color: #CBD5E1;
+        }
+        .u436-err {
+            margin: -10px 0 14px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            line-height: 1.45;
+            background: rgba(217, 48, 74, .10);
+            color: #B91C1C;
+            border: 1px solid rgba(217, 48, 74, .22);
+        }
+        body.ss-dark-mode .u436-err {
+            background: rgba(248, 113, 113, .14);
+            color: #FCA5A5;
+            border-color: rgba(248, 113, 113, .30);
+        }
+        .u436-bs {
+            display: flex;
+            gap: 8px;
+        }
+        .u436-bs button {
+            flex: 1;
+            min-height: 44px;
+            padding: 0 12px;
+            border: 0;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transform: scale(var(--k, 1));
+            transition: transform .45s cubic-bezier(.34, 1.7, .5, 1), background-color .15s, opacity .2s;
+        }
+        .u436-bs button:active:not([aria-disabled="true"]) {
+            --k: .94;
+            transition: transform .1s var(--ux-ease);
+        }
+        .u436-no {
+            background: transparent;
+            box-shadow: inset 0 0 0 1px var(--ux-line-2, rgba(15, 23, 42, .16));
+            color: var(--ux-ink, #0F172A);
+        }
+        body.ss-dark-mode .u436-no {
+            box-shadow: inset 0 0 0 1px rgba(148, 163, 184, .32);
+            color: #F8FAFC;
+        }
+        .u436-no:hover:not([aria-disabled="true"]) {
+            background: rgba(15, 23, 42, .06);
+        }
+        body.ss-dark-mode .u436-no:hover:not([aria-disabled="true"]) {
+            background: rgba(248, 250, 252, .08);
+        }
+        .u436-ok {
+            background: #D9304A;
+            color: #FFFFFF;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+        }
+        .u436-ok:hover:not([aria-disabled="true"]) {
+            background: #BE123C;
+        }
+        body.ss-dark-mode .u436-ok {
+            background: #E11D48;
+            color: #FFFFFF;
+        }
+        body.ss-dark-mode .u436-ok:hover:not([aria-disabled="true"]) {
+            background: #F43F5E;
+        }
+        .u436-bs button[aria-disabled="true"] {
+            cursor: default;
+        }
+        .u436-no[aria-disabled="true"] {
+            opacity: .45;
+        }
+        .u436-ok[aria-disabled="true"] {
+            opacity: .88;
+        }
+        .u436-no:focus-visible {
+            outline: 2px solid var(--ux-accent, #4F46E5);
+            outline-offset: 2px;
+        }
+        .u436-ok:focus-visible {
+            outline: 2px solid #D9304A;
+            outline-offset: 2px;
+        }
+        .u436-live {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+        @@media (prefers-reduced-motion: reduce) {
+            .u436-backdrop,
+            .u436-backdrop * {
+                animation-duration: .001ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .001ms !important;
+            }
+        }
     </style>
 </head>
 <body>
-    <!-- Sidebar -->
-    <aside class="sidebar">
+    <!-- Sidebar (u417 collapsible 240px <-> 68px Rail) -->
+    <aside class="sidebar" id="ssSidebar" aria-label="Điều hướng chính SmartStay">
+        <button type="button" class="u417-tg" id="ssSidebarRailToggle" aria-controls="ssSidebar" aria-expanded="true" aria-label="Thu gọn thanh bên" title="Thu gọn / Mở rộng thanh bên">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+        </button>
         <div class="sidebar-brand">
             <div class="brand-icon">
                 <i class="bi bi-building"></i>
             </div>
-            <div>
+            <div class="u417-lb">
                 <p class="brand-text">SmartStay</p>
                 <p class="brand-sub">Quản lý lưu trú</p>
             </div>
             <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Đóng menu"><i class="bi bi-x-lg"></i></button>
         </div>
 
-        <div class="sidebar-menu">
+        <div class="sidebar-menu" id="ssSidebarMenu">
+            <div class="u417-pl" id="ssSidebarActivePill" aria-hidden="true"></div>
             @if (role == "Admin" || role == "QuanLy")
             {
                 <div class="menu-label">Vận hành</div>
-                <a href="/" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")">
-                    <i class="bi bi-grid"></i> Tổng quan
+                <a href="/" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")" title="Tổng quan">
+                    <i class="bi bi-grid"></i><span class="u417-lb">Tổng quan</span>
                 </a>
-                <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")">
-                    <i class="bi bi-diagram-3"></i> Sơ đồ phòng
+                <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" && ViewContext.RouteData.Values["Action"]?.ToString() == "SoDo" ? "active" : "")" title="Sơ đồ phòng">
+                    <i class="bi bi-diagram-3"></i><span class="u417-lb">Sơ đồ phòng</span>
                 </a>
                 var isRoomPublishPage = ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong"
                     && ViewContext.RouteData.Values["Action"]?.ToString() == "QuanLyDangPhong";
                 var isBookingsTab = isRoomPublishPage && string.Equals(Context.Request.Query["tab"], "bookings", StringComparison.OrdinalIgnoreCase);
-                <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(isRoomPublishPage && !isBookingsTab ? "active" : "")">
-                    <i class="bi bi-camera-video"></i>
-                    <span class="flex-grow-1">Đăng phòng &amp; Video Tour</span>
+                <a href="/Phong/QuanLyDangPhong" class="nav-link-custom @(isRoomPublishPage && !isBookingsTab ? "active" : "")" title="Đăng phòng &amp; Video Tour">
+                    <i class="bi bi-camera-video"></i><span class="u417-lb">Đăng phòng &amp; Video Tour</span>
                 </a>
-                <a href="/Phong/QuanLyDangPhong?tab=bookings" class="nav-link-custom @(isBookingsTab ? "active" : "")">
-                    <i class="bi bi-clipboard2-check"></i>
-                    <span class="flex-grow-1">Duyệt đăng ký phòng</span>
-                    <span id="ssSidebarPendingBookingBadge" class="badge rounded-2 bg-danger-subtle text-danger d-none ss-tabular" style="font-size: 11px;">0</span>
+                <a href="/Phong/QuanLyDangPhong?tab=bookings" class="nav-link-custom @(isBookingsTab ? "active" : "")" title="Duyệt đăng ký phòng">
+                    <i class="bi bi-clipboard2-check"></i><span class="u417-lb">Duyệt đăng ký phòng</span>
+                    <span id="ssSidebarPendingBookingBadge" class="u417-bd d-none">0</span>
                 </a>
-                <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")">
-                    <i class="bi bi-kanban"></i> Sự cố Kanban
+                <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")" title="Sự cố Kanban">
+                    <i class="bi bi-kanban"></i><span class="u417-lb">Sự cố Kanban</span>
+                    <span id="ssSidebarOpenIncidentBadge" class="u417-bd d-none">0</span>
                 </a>
 
                 <div class="menu-label">Tài chính &amp; Hợp đồng</div>
-                <a href="/HoaDon/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HoaDon" ? "active" : "")">
-                    <i class="bi bi-receipt"></i> Hóa đơn &amp; VietQR
+                <a href="/HoaDon/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HoaDon" ? "active" : "")" title="Hóa đơn &amp; VietQR">
+                    <i class="bi bi-receipt"></i><span class="u417-lb">Hóa đơn &amp; VietQR</span>
                 </a>
-                <a href="/HopDong/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HopDong" ? "active" : "")">
-                    <i class="bi bi-file-earmark-text"></i> Hợp đồng &amp; Cư dân
+                <a href="/HopDong/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HopDong" ? "active" : "")" title="Hợp đồng &amp; Cư dân">
+                    <i class="bi bi-file-earmark-text"></i><span class="u417-lb">Hợp đồng &amp; Cư dân</span>
                 </a>
 
                 <div class="menu-label">Truyền thông &amp; Hệ thống</div>
-                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")">
-                    <i class="bi bi-megaphone"></i> Thông báo &amp; Sự kiện
+                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")" title="Thông báo &amp; Sự kiện">
+                    <i class="bi bi-megaphone"></i><span class="u417-lb">Thông báo &amp; Sự kiện</span>
                 </a>
-                <a href="/SpamPenalty/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SpamPenalty" ? "active" : "")">
-                    <i class="bi bi-shield-lock"></i>
-                    <span class="flex-grow-1">Xử phạt &amp; Chống spam</span>
-                    <span id="ssSidebarPenaltyBadge" class="badge rounded-2 bg-danger-subtle text-danger d-none ss-tabular" style="font-size: 11px;">0</span>
+                <a href="/SpamPenalty/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SpamPenalty" ? "active" : "")" title="Xử phạt &amp; Chống spam">
+                    <i class="bi bi-shield-lock"></i><span class="u417-lb">Xử phạt &amp; Chống spam</span>
+                    <span id="ssSidebarPenaltyBadge" class="u417-bd d-none">0</span>
                 </a>
                 @if (role == "Admin")
                 {
-                    <a href="/HeThong/CauHinh" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HeThong" ? "active" : "")">
-                        <i class="bi bi-sliders"></i> Cấu hình &amp; Ngân hàng
+                    <a href="/HeThong/CauHinh" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "HeThong" ? "active" : "")" title="Cấu hình &amp; Ngân hàng">
+                        <i class="bi bi-sliders"></i><span class="u417-lb">Cấu hình &amp; Ngân hàng</span>
                     </a>
                 }
             }
             else if (role == "KyThuat")
             {
                 <div class="menu-label">Nhiệm vụ kỹ thuật</div>
-                <a href="/SuCo/Kanban" class="nav-link-custom active">
-                    <i class="bi bi-kanban"></i> Kanban sự cố
+                <a href="/SuCo/Kanban" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "SuCo" ? "active" : "")" title="Kanban sự cố">
+                    <i class="bi bi-kanban"></i><span class="u417-lb">Kanban sự cố</span>
+                    <span id="ssSidebarOpenIncidentBadge" class="u417-bd d-none">0</span>
                 </a>
-                <a href="/Phong/SoDo" class="nav-link-custom">
-                    <i class="bi bi-diagram-3"></i> Thiết bị theo phòng
+                <a href="/Phong/SoDo" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Phong" ? "active" : "")" title="Thiết bị theo phòng">
+                    <i class="bi bi-diagram-3"></i><span class="u417-lb">Thiết bị theo phòng</span>
                 </a>
                 <div class="menu-label">Thông tin chung</div>
-                <a href="/ThongBao/Index" class="nav-link-custom">
-                    <i class="bi bi-megaphone"></i> Thông báo tòa nhà
+                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")" title="Thông báo tòa nhà">
+                    <i class="bi bi-megaphone"></i><span class="u417-lb">Thông báo tòa nhà</span>
                 </a>
             }
             else
             {
                 var hasResidentRoom = !string.IsNullOrWhiteSpace(roomCode);
                 <div class="menu-label">Cổng cư dân · @(hasResidentRoom ? roomCode : "Chưa có phòng")</div>
-                <a href="/CuDan/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CuDan" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")">
-                    <i class="bi bi-house"></i> Tổng quan
+                <a href="/CuDan/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CuDan" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")" title="Tổng quan">
+                    <i class="bi bi-house"></i><span class="u417-lb">Tổng quan</span>
                 </a>
                 @if (hasResidentRoom)
                 {
-                    <a href="/CuDan/HoaDon" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "HoaDon" ? "active" : "")">
-                        <i class="bi bi-receipt"></i> Hóa đơn &amp; VietQR
+                    <a href="/CuDan/HoaDon" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "HoaDon" ? "active" : "")" title="Hóa đơn &amp; VietQR">
+                        <i class="bi bi-receipt"></i><span class="u417-lb">Hóa đơn &amp; VietQR</span>
                     </a>
-                    <a href="/CuDan/ChiaTien" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChiaTien" ? "active" : "")">
-                        <i class="bi bi-pie-chart"></i> Chia tiền phòng
+                    <a href="/CuDan/ChiaTien" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChiaTien" ? "active" : "")" title="Chia tiền phòng">
+                        <i class="bi bi-pie-chart"></i><span class="u417-lb">Chia tiền phòng</span>
                     </a>
-                    <a href="/CuDan/AiOcr" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiOcr" ? "active" : "")">
-                        <i class="bi bi-speedometer2"></i> Ghi chỉ số điện nước
+                    <a href="/CuDan/AiOcr" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiOcr" ? "active" : "")" title="Ghi chỉ số điện nước">
+                        <i class="bi bi-speedometer2"></i><span class="u417-lb">Ghi chỉ số điện nước</span>
                     </a>
                 }
-                <a href="/CuDan/AiConcierge" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiConcierge" ? "active" : "")">
-                    <i class="bi bi-chat-left-text"></i> Trợ lý SmartStay
+                <a href="/CuDan/AiConcierge" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "AiConcierge" ? "active" : "")" title="Trợ lý SmartStay">
+                    <i class="bi bi-chat-left-text"></i><span class="u417-lb">Trợ lý SmartStay</span>
                 </a>
                 @if (hasResidentRoom)
                 {
-                    <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")">
-                        <i class="bi bi-tools"></i> Báo sự cố
+                    <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")" title="Báo sự cố">
+                        <i class="bi bi-tools"></i><span class="u417-lb">Báo sự cố</span>
                     </a>
                 }
-                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")">
-                    <i class="bi bi-megaphone"></i> Thông báo &amp; Nội quy
+                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")" title="Thông báo &amp; Nội quy">
+                    <i class="bi bi-megaphone"></i><span class="u417-lb">Thông báo &amp; Nội quy</span>
                 </a>
             }
         </div>
@@ -1145,19 +1743,47 @@
                     <i id="ssThemeToggleIcon" class="bi bi-moon"></i>
                 </button>
 
-                <div class="user-pill">
-                    <div class="user-avatar">
-                        @userInitial
-                    </div>
-                    <div class="user-info">
-                        <div style="font-size: 13px; font-weight: 600; line-height: 1.2;">@fullName</div>
-                        <div style="font-size: 12px; color: var(--ss-ink-muted); line-height: 1.2;">@roleName</div>
+                <div class="u408-wrap" id="ssAccountAvatarMenu">
+                    <button type="button" class="u408-av" aria-label="Mở menu tài khoản" aria-haspopup="menu" aria-expanded="false">
+                        @if (!string.IsNullOrWhiteSpace(avatarUrl) && avatarUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <img src="@avatarUrl" alt="@fullName" />
+                        }
+                        else
+                        {
+                            @userInitial
+                        }
+                    </button>
+                    <span class="u408-dot" aria-hidden="true"></span>
+                    <div class="u408-m" role="menu" aria-label="Menu tài khoản SmartStay">
+                        <div class="u408-hd" style="--i:0">
+                            <b>@fullName</b>
+                            <span>@accountSubtext</span>
+                        </div>
+                        <a href="@profileUrl" class="u408-it" role="menuitem" tabindex="-1" style="--i:1">
+                            <i class="bi bi-person"></i><span>Hồ sơ cá nhân</span>
+                        </a>
+                        @if (isAdminOrManager)
+                        {
+                            <a href="/CauHinh/Index" class="u408-it" role="menuitem" tabindex="-1" style="--i:2">
+                                <i class="bi bi-gear"></i><span>Cài đặt hệ thống</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:2" data-u408-action="toggle-theme">
+                                <i class="bi bi-circle-half"></i><span>Giao diện Sáng / Tối</span>
+                            </button>
+                        }
+                        <button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:3" data-u408-action="open-help">
+                            <i class="bi bi-question-circle"></i><span>Trợ giúp</span>
+                        </button>
+                        <div class="u408-hr" role="separator" style="--i:4"></div>
+                        <a href="/Account/Logout" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:5">
+                            <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
+                        </a>
                     </div>
                 </div>
-
-                <a href="/Account/Logout" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center" style="min-height: 38px;" title="Đăng xuất khỏi hệ thống">
-                    <i class="bi bi-box-arrow-right"></i><span class="btn-logout-text ms-1">Đăng xuất</span>
-                </a>
             </div>
         </header>
 
@@ -1191,64 +1817,80 @@
         })();
     </script>
 
-    <!-- Bong bóng Chat AI Hỗ trợ Admin / Ban Quản lý / Người dùng -->
-    <div id="ssAiBubbleRoot" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "")">
-        <button type="button" id="ssAiLauncherBtn" class="ss-ai-bubble-launcher" aria-label="Mở Trợ lý SmartStay">
-            <i class="bi bi-chat-left-text"></i>
-            <span class="ss-ai-label">Trợ lý SmartStay</span>
+    <!-- Morphing Chat FAB + Back-to-top Progress Ring (u450) kết nối AI Copilot RBAC -->
+    <div id="ssAiBubbleRoot" class="u450-dock" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "")">
+        <button type="button" id="ssBackToTopBtn" class="u450-top is-hide" aria-label="Cuộn lên đầu trang" title="Lên đầu trang">
+            <svg class="rg" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="tr" cx="22" cy="22" r="19.5" />
+                <circle class="pr" cx="22" cy="22" r="19.5" />
+            </svg>
+            <svg class="ar" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M9 14.5V4M4.5 8 9 3.5 13.5 8" />
+            </svg>
         </button>
 
-        <section id="ssAiChatPopup" class="ss-ai-chat-popup d-none" aria-label="Hộp thoại Trợ lý SmartStay">
-            <div class="ss-ai-popup-header">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="d-flex align-items-center gap-2 min-width-0">
-                        <div class="rounded-2 bg-white bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;">
-                            <i class="bi bi-chat-left-text"></i>
+        <div class="u450-fab">
+            <button type="button" id="ssAiLauncherBtn" class="u450-open" aria-label="Mở Trợ lý SmartStay" aria-expanded="false" aria-controls="ssAiChatPopup" title="Trợ lý SmartStay">
+                <svg viewBox="0 0 26 26" aria-hidden="true">
+                    <path d="M13 3.5c5.8 0 10.5 3.9 10.5 8.8s-4.7 8.8-10.5 8.8c-1.2 0-2.4-.2-3.5-.5L4.6 22.4l1.3-4.3C4 16.5 2.5 14.5 2.5 12.3 2.5 7.4 7.2 3.5 13 3.5z" />
+                    <circle cx="8.6" cy="12.4" r="1.4" />
+                    <circle cx="13" cy="12.4" r="1.4" />
+                    <circle cx="17.4" cy="12.4" r="1.4" />
+                </svg>
+            </button>
+
+            <section id="ssAiChatPopup" class="u450-p" role="dialog" aria-label="Hộp thoại Trợ lý SmartStay">
+                <div class="ss-ai-popup-header" style="--i:0">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2 min-width-0">
+                            <div class="rounded-2 bg-white bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;">
+                                <i class="bi bi-chat-left-text"></i>
+                            </div>
+                            <div class="min-width-0">
+                                <div class="fw-semibold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">Trợ lý SmartStay</div>
+                                <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11.5px; opacity: 0.8;">Hỗ trợ vận hành &amp; tra cứu cư dân</div>
+                            </div>
                         </div>
-                        <div class="min-width-0">
-                            <div class="fw-semibold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">Trợ lý SmartStay</div>
-                            <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11.5px; opacity: 0.8;">Hỗ trợ vận hành &amp; tra cứu cư dân</div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <button type="button" id="ssAiClearBtn" class="btn btn-sm text-white p-1" title="Làm mới hội thoại">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
+                            <button type="button" id="ssAiCloseBtn" class="btn btn-sm text-white p-1" title="Thu gọn">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                        <button type="button" id="ssAiClearBtn" class="btn btn-sm text-white p-1" title="Làm mới hội thoại">
-                            <i class="bi bi-arrow-clockwise"></i>
-                        </button>
-                        <button type="button" id="ssAiCloseBtn" class="btn btn-sm text-white p-1" title="Thu gọn">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
+                    <div class="ss-ai-role-lock-bar">
+                        <span class="ss-ai-role-lock-badge" id="ssAiLockedRoleBadge">
+                            <i class="bi bi-shield-lock-fill"></i>
+                            @(role == "Admin"
+                                ? "AI Quản Trị Hệ Thống (Admin)"
+                                : (role == "QuanLy"
+                                    ? "AI Điều Hành Ban Quản Lý"
+                                    : (role == "KyThuat"
+                                        ? "AI Kỹ Thuật Viên (Chỉ Bảo Trì)"
+                                        : $"AI Hỗ Trợ Cư Dân ({(string.IsNullOrWhiteSpace(roomCode) ? "Chưa có phòng" : roomCode)})")))
+                        </span>
+                        @if (role == "CuDan")
+                        {
+                            <a href="/CuDan/AiConcierge" class="ss-ai-role-lock-badge text-decoration-none" title="Mở AI toàn màn hình">
+                                <i class="bi bi-box-arrow-up-right"></i> Toàn màn hình
+                            </a>
+                        }
                     </div>
                 </div>
-                <div class="ss-ai-role-lock-bar">
-                    <span class="ss-ai-role-lock-badge" id="ssAiLockedRoleBadge">
-                        <i class="bi bi-shield-lock-fill"></i>
-                        @(role == "Admin"
-                            ? "AI Quản Trị Hệ Thống (Admin)"
-                            : (role == "QuanLy"
-                                ? "AI Điều Hành Ban Quản Lý"
-                                : (role == "KyThuat"
-                                    ? "AI Kỹ Thuật Viên (Chỉ Bảo Trì)"
-                                    : $"AI Hỗ Trợ Cư Dân ({(string.IsNullOrWhiteSpace(roomCode) ? "Chưa có phòng" : roomCode)})")))
-                    </span>
-                    @if (role == "CuDan")
-                    {
-                        <a href="/CuDan/AiConcierge" class="ss-ai-role-lock-badge text-decoration-none" title="Mở AI toàn màn hình">
-                            <i class="bi bi-box-arrow-up-right"></i> Toàn màn hình
-                        </a>
-                    }
+
+                <div id="ssAiMessages" class="ss-ai-popup-messages" style="--i:1"></div>
+                <div id="ssAiChipsBar" class="ss-ai-chips-bar" style="--i:2"></div>
+
+                <div class="ss-ai-input-bar" style="--i:3">
+                    <input type="text" id="ssAiInput" class="form-control form-control-sm rounded-3" placeholder="Hỏi AI về vận hành, doanh thu, hóa đơn, sự cố..." />
+                    <button type="button" id="ssAiSendBtn" class="btn btn-primary btn-sm px-3 rounded-3" aria-label="Gửi tin nhắn">
+                        <i class="bi bi-send-fill"></i>
+                    </button>
                 </div>
-            </div>
-
-            <div id="ssAiMessages" class="ss-ai-popup-messages"></div>
-            <div id="ssAiChipsBar" class="ss-ai-chips-bar"></div>
-
-            <div class="ss-ai-input-bar">
-                <input type="text" id="ssAiInput" class="form-control form-control-sm rounded-3" placeholder="Hỏi AI về vận hành, doanh thu, hóa đơn, sự cố..." />
-                <button type="button" id="ssAiSendBtn" class="btn btn-primary btn-sm px-3 rounded-3">
-                    <i class="bi bi-send-fill"></i>
-                </button>
-            </div>
-        </section>
+            </section>
+        </div>
     </div>
 
     <!-- Modal Trung tâm Gọi Thoại & Video Call nội bộ -->
@@ -1320,20 +1962,8 @@
                                 <select id="ssCallIncidentSelect" class="form-select form-select-sm mb-2">
                                     <option value="">Đang tải sự cố trong phạm vi...</option>
                                 </select>
-                                <label class="form-label small fw-bold mb-1">Chọn đối tượng liên hệ nhanh</label>
-                                <div class="d-grid gap-2 mb-2">
-                                    <button type="button" class="btn btn-sm btn-outline-primary text-start ss-call-preset" data-target-role="QuanLy" data-target-name="Ban Quản Lý (Trực ca 24/7)">
-                                        <i class="bi bi-building-gear me-1"></i> Ban Quản Lý (Trực ca 24/7)
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-dark text-start ss-call-preset" data-target-role="Admin" data-target-name="Admin Hệ Thống SmartStay">
-                                        <i class="bi bi-shield-lock me-1"></i> Admin Hệ Thống
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-success text-start ss-call-preset" data-target-role="KyThuat" data-target-name="Nguyễn Văn Bình (Kỹ thuật viên)">
-                                        <i class="bi bi-tools me-1"></i> Kỹ thuật viên (Nguyễn Văn Bình)
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-info text-start ss-call-preset" data-target-role="CuDan" data-target-name="Hồ Ngọc Bảo (Cư dân P.305)">
-                                        <i class="bi bi-person-badge me-1"></i> Cư dân P.305 (Hồ Ngọc Bảo)
-                                    </button>
+                                <div id="ssCallContextBadge" class="mb-2 px-2 py-1 rounded-2 bg-primary-subtle text-primary small fw-semibold">
+                                    <i class="bi bi-shield-check me-1"></i>Phạm vi cuộc gọi nghiệp vụ (cô lập theo phiếu)
                                 </div>
                                 <label class="form-label small fw-bold mb-1">Tên người nhận / Phòng</label>
                                 <input type="text" id="ssCallCustomTarget" class="form-control form-control-sm mb-2" value="Ban Quản Lý (Trực ca 24/7)" />
@@ -1671,16 +2301,68 @@
                 messagesEl.scrollTop = messagesEl.scrollHeight;
             }
 
+            var backToTopBtn = document.getElementById('ssBackToTopBtn');
+            var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (popup) popup.inert = true;
+
+            function openAiMorph() {
+                root.classList.add('is-open');
+                launcherBtn.setAttribute('aria-expanded', 'true');
+                if (popup) popup.inert = false;
+                setTimeout(function () {
+                    if (root.classList.contains('is-open')) {
+                        inputEl.focus({ preventScroll: true });
+                        messagesEl.scrollTop = messagesEl.scrollHeight;
+                    }
+                }, reducedMotion ? 0 : 280);
+            }
+
+            function closeAiMorph() {
+                root.classList.remove('is-open');
+                launcherBtn.setAttribute('aria-expanded', 'false');
+                if (popup) popup.inert = true;
+                launcherBtn.focus({ preventScroll: true });
+            }
+
             launcherBtn.addEventListener('click', function () {
-                popup.classList.toggle('d-none');
-                if (!popup.classList.contains('d-none')) {
-                    inputEl.focus();
+                if (root.classList.contains('is-open')) closeAiMorph();
+                else openAiMorph();
+            });
+
+            closeBtn.addEventListener('click', closeAiMorph);
+            popup.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeAiMorph();
                 }
             });
 
-            closeBtn.addEventListener('click', function () {
-                popup.classList.add('d-none');
-            });
+            // Back-to-top Progress Ring gắn trực tiếp vào sự kiện cuộn thật (window.scrollY)
+            if (backToTopBtn) {
+                function updateScrollRing() {
+                    var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+                    var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+                    var ratio = Math.min(1, Math.max(0, scrollY / maxScroll));
+                    backToTopBtn.style.setProperty('--p', ratio.toFixed(3));
+                    if (scrollY < 140) {
+                        backToTopBtn.classList.add('is-hide');
+                    } else {
+                        backToTopBtn.classList.remove('is-hide');
+                    }
+                }
+                window.addEventListener('scroll', updateScrollRing, { passive: true });
+                window.addEventListener('resize', updateScrollRing, { passive: true });
+                updateScrollRing();
+
+                backToTopBtn.addEventListener('click', function () {
+                    backToTopBtn.classList.remove('is-fly');
+                    void backToTopBtn.offsetWidth;
+                    backToTopBtn.classList.add('is-fly');
+                    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+                    setTimeout(function () { backToTopBtn.classList.remove('is-fly'); }, 700);
+                });
+            }
 
             clearBtn.addEventListener('click', async function () {
                 try { await fetch('/api/tro-ly/history', { method: 'DELETE', credentials: 'same-origin' }); } catch (_) { }
@@ -1914,12 +2596,20 @@
 
             async function refreshCallHistory() {
                 try {
-                    var res = await fetch('/api/sync/snapshot');
+                    var selectedVal = callIncidentSelect ? String(callIncidentSelect.value || '') : '';
+                    var ctxType = callState.contextType || (selectedVal === '__RENTAL_INQUIRY__' ? 'booking' : 'incident');
+                    var ctxId = callState.contextId || (selectedVal && selectedVal !== '__RENTAL_INQUIRY__' ? selectedVal : '');
+                    var qs = '?contextType=' + encodeURIComponent(ctxType) + (ctxId ? '&contextId=' + encodeURIComponent(ctxId) : '');
+                    var res = await fetch('/api/calls/history' + qs, { credentials: 'same-origin' });
                     if (res.ok) {
-                        var snap = await res.json();
-                        renderCallLogs(snap.cuocGois || []);
+                        var payload = await res.json();
+                        renderCallLogs((payload && payload.data) || []);
+                    } else {
+                        renderCallLogs([]);
                     }
-                } catch (_) { }
+                } catch (_) {
+                    renderCallLogs([]);
+                }
             }
 
             async function saveCallRecord(statusLabel, durationSec, customNote) {
@@ -2211,6 +2901,10 @@
                     initRes = await rtcManager.initiateCall({
                         incidentId: isRentalInquiry ? null : incidentId,
                         callPurpose: isRentalInquiry ? 'RentalInquiry' : 'Maintenance',
+                        contextType: isRentalInquiry ? 'booking' : 'incident',
+                        contextId: isRentalInquiry
+                            ? (callState.contextId || (callState.targetRoomId ? ('ROOM-' + callState.targetRoomId) : ''))
+                            : String(incidentId),
                         roomId: callState.targetRoomId || null,
                         targetUserId: callState.targetUserId || null,
                         isVideo: callState.isVideo,
@@ -2342,7 +3036,13 @@
                     var confirmMsg = hasIncident
                         ? 'Đánh dấu sự cố này là Spam và tạm khóa quyền gọi của người báo cáo 30 phút?'
                         : 'Từ chối cuộc gọi tư vấn này và tạm khóa quyền gọi của tài khoản trong 30 phút do quấy rối/spam?';
-                    if (!window.confirm(confirmMsg)) return;
+                    var confirmed = await window.SmartStayConfirm.delete({
+                        title: hasIncident ? 'Đánh dấu Spam & khóa gọi?' : 'Từ chối & tạm khóa gọi?',
+                        message: confirmMsg,
+                        confirmText: 'Khóa 30 phút',
+                        cancelText: 'Hủy'
+                    });
+                    if (!confirmed) return;
                     incomingSpamBtn.disabled = true;
                     try {
                         if (hasIncident) {
@@ -2427,6 +3127,12 @@
                 callState.targetUserId = (extraOpts && extraOpts.targetUserId) ? Number(extraOpts.targetUserId) : null;
                 callState.targetRoomId = (extraOpts && extraOpts.roomId) ? Number(extraOpts.roomId) : null;
                 callState.forcedCallPurpose = (extraOpts && extraOpts.callPurpose) ? String(extraOpts.callPurpose) : '';
+                callState.contextType = (extraOpts && extraOpts.contextType)
+                    ? String(extraOpts.contextType)
+                    : (callState.forcedCallPurpose === 'RentalInquiry' ? 'booking' : 'incident');
+                callState.contextId = (extraOpts && extraOpts.contextId)
+                    ? String(extraOpts.contextId)
+                    : (incidentId ? String(incidentId) : (extraOpts && extraOpts.bookingCode ? String(extraOpts.bookingCode) : ''));
                 pendingCallIncidentId = incidentId || null;
                 if (targetRole) callState.targetRole = targetRole;
                 if (targetName) {
@@ -2437,13 +3143,19 @@
                 if (extraOpts && extraOpts.bookingCode && noteInput) {
                     noteInput.value = 'Xác nhận phiếu đăng ký ' + extraOpts.bookingCode;
                 }
-                refreshCallHistory();
+                var ctxBadge = document.getElementById('ssCallContextBadge');
+                if (ctxBadge) {
+                    ctxBadge.innerHTML = callState.contextType === 'booking'
+                        ? '<i class="bi bi-house-check me-1"></i>Tư vấn / Duyệt thuê phòng' + (callState.contextId ? ' · ' + callState.contextId : '')
+                        : '<i class="bi bi-tools me-1"></i>Xử lý sự cố kỹ thuật' + (callState.contextId ? ' · #' + callState.contextId : '');
+                }
                 var modal = bootstrap.Modal.getOrCreateInstance(callModalEl);
                 modal.show();
                 await loadCallIncidents();
                 if (callState.forcedCallPurpose === 'RentalInquiry' && callIncidentSelect) {
                     callIncidentSelect.value = '__RENTAL_INQUIRY__';
                 }
+                refreshCallHistory();
                 if (autoStartVideo === true) {
                     beginCall(true);
                 } else if (autoStartVideo === false) {
@@ -2475,6 +3187,68 @@
             }
 
             var sidebarBadge = document.getElementById('ssSidebarPendingBookingBadge');
+
+            // Avatar Account Menu Dropdown (u408 spring + keyboard navigation)
+            (function () {
+                var root = document.getElementById('ssAccountAvatarMenu');
+                if (!root) return;
+                var av = root.querySelector('.u408-av');
+                var m = root.querySelector('.u408-m');
+                var its = [].slice.call(root.querySelectorAll('.u408-it'));
+                var uid = 'u408_' + Math.random().toString(36).slice(2, 7);
+                m.id = uid;
+                av.setAttribute('aria-controls', uid);
+
+                function isOpen() { return root.classList.contains('is-open'); }
+                function open(focusAt) {
+                    root.classList.add('is-open');
+                    av.setAttribute('aria-expanded', 'true');
+                    if (focusAt != null && its.length > 0) {
+                        its[(focusAt + its.length) % its.length].focus({ preventScroll: true });
+                    }
+                }
+                function close(back) {
+                    if (!isOpen()) return;
+                    root.classList.remove('is-open');
+                    av.setAttribute('aria-expanded', 'false');
+                    if (back) av.focus({ preventScroll: true });
+                }
+
+                av.addEventListener('click', function () { if (isOpen()) close(); else open(); });
+                av.addEventListener('keydown', function (e) {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        open(e.key === 'ArrowDown' ? 0 : -1);
+                    } else if (e.key === 'Escape' && isOpen()) {
+                        e.stopPropagation();
+                        close();
+                    }
+                });
+                m.addEventListener('keydown', function (e) {
+                    var i = its.indexOf(document.activeElement);
+                    if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+                    else if (e.key === 'Home') { e.preventDefault(); its[0].focus(); }
+                    else if (e.key === 'End') { e.preventDefault(); its[its.length - 1].focus(); }
+                    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+                    else if (e.key === 'Tab') close();
+                });
+                its.forEach(function (it) {
+                    it.addEventListener('click', function () {
+                        var act = it.getAttribute('data-u408-action');
+                        if (act === 'toggle-theme' && themeBtn) {
+                            themeBtn.click();
+                        } else if (act === 'open-help') {
+                            var aiBtn = document.getElementById('ssAiLauncherBtn');
+                            if (aiBtn) aiBtn.click();
+                        }
+                        close(false);
+                    });
+                });
+                document.addEventListener('pointerdown', function (e) {
+                    if (isOpen() && !root.contains(e.target)) close();
+                }, true);
+            })();
             if (sidebarBadge) {
                 window.refreshSmartStayPendingBookingBadge = function () {
                     fetch('/api/phong-cho-thue/dang-ky?trangThai=ChoDuyet')
@@ -2507,12 +3281,283 @@
                 };
                 window.refreshSidebarPenaltyBadge();
             }
+
+            // u417 Collapsible Rail Sidebar + Sliding Active Pill + Real Open Incidents Badge
+            (function () {
+                var railKey = 'smartstay_sidebar_rail';
+                var toggleBtn = document.getElementById('ssSidebarRailToggle');
+                var menuEl = document.getElementById('ssSidebarMenu');
+                var pill = document.getElementById('ssSidebarActivePill');
+                if (!menuEl || !pill) return;
+
+                var links = Array.prototype.slice.call(menuEl.querySelectorAll('a.nav-link-custom'));
+                function findActiveLink() {
+                    var active = menuEl.querySelector('a.nav-link-custom.active');
+                    if (active) return active;
+                    var path = (window.location.pathname || '/').toLowerCase();
+                    var search = (window.location.search || '').toLowerCase();
+                    for (var i = 0; i < links.length; i++) {
+                        var href = (links[i].getAttribute('href') || '').toLowerCase();
+                        if (href && (path + search) === href) return links[i];
+                    }
+                    for (var j = 0; j < links.length; j++) {
+                        var h = (links[j].getAttribute('href') || '').toLowerCase();
+                        if (h && h !== '/' && path.indexOf(h.split('?')[0]) === 0) return links[j];
+                    }
+                    return links[0] || null;
+                }
+
+                function positionPill(instant) {
+                    var act = findActiveLink();
+                    if (!act) return;
+                    links.forEach(function (a) { a.removeAttribute('aria-current'); });
+                    act.setAttribute('aria-current', 'page');
+                    if (instant) pill.style.transition = 'none';
+                    pill.style.setProperty('--py', act.offsetTop + 'px');
+                    pill.classList.add('is-ready');
+                    if (instant) {
+                        void pill.offsetWidth;
+                        pill.style.transition = '';
+                    }
+                }
+
+                function applyRail(isRail, save) {
+                    document.body.classList.toggle('ss-sidebar-rail', isRail);
+                    if (toggleBtn) {
+                        toggleBtn.setAttribute('aria-expanded', String(!isRail));
+                        toggleBtn.setAttribute('aria-label', isRail ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên');
+                    }
+                    if (save) {
+                        try { localStorage.setItem(railKey, isRail ? '1' : '0'); } catch (_) { }
+                    }
+                    // Recalculate pill offset after menu-label collapses/expands
+                    setTimeout(function () { positionPill(false); }, 320);
+                }
+
+                var savedRail = false;
+                try { savedRail = localStorage.getItem(railKey) === '1'; } catch (_) { }
+                applyRail(savedRail, false);
+                positionPill(true);
+
+                if (toggleBtn) {
+                    toggleBtn.addEventListener('click', function () {
+                        var next = !document.body.classList.contains('ss-sidebar-rail');
+                        applyRail(next, true);
+                    });
+                }
+                window.addEventListener('resize', function () { positionPill(true); });
+
+                // Fetch real open incidents count for Sự cố Kanban badge
+                var incBadge = document.getElementById('ssSidebarOpenIncidentBadge');
+                if (incBadge) {
+                    fetch('/api/suco', { credentials: 'same-origin' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (data) {
+                            var list = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
+                            var openCnt = list.filter(function (x) {
+                                var st = String(x.trangThai || x.status || '').toLowerCase();
+                                return st !== 'đã hoàn thành' && st !== 'hoàn thành' && st !== 'đã đóng' && st !== 'completed' && st !== 'closed' && st !== 'spam';
+                            }).length;
+                            incBadge.textContent = String(openCnt);
+                            incBadge.classList.toggle('d-none', openCnt <= 0);
+                        })
+                        .catch(function () { });
+                }
+            })();
         })();
     </script>
     @if (role == "Admin" || role == "QuanLy")
     {
         @await Html.PartialAsync("_SpamPenaltyModal")
     }
+    <!-- SmartStay Global Delete Confirmation Modal (u436) -->
+    <div id="ssDeleteConfirmOverlay" class="ux u436-backdrop is-pre" hidden>
+        <div class="u436-d" role="alertdialog" aria-modal="true" aria-labelledby="ssDelTitle" aria-describedby="ssDelDesc" tabindex="-1">
+            <div class="u436-ic" aria-hidden="true">
+                <svg viewBox="0 0 32 32">
+                    <defs>
+                        <clipPath id="ssU436Clip"><rect x="-10" y="-30" width="52" height="40.5" /></clipPath>
+                    </defs>
+                    <g clip-path="url(#ssU436Clip)">
+                        <g class="doc">
+                            <path d="M12.5 -1.5h5l3 3v8h-8z" />
+                            <path d="M14.5 3.5h3.5M14.5 6h3.5" stroke-width="1.2" />
+                        </g>
+                    </g>
+                    <g class="lid">
+                        <path d="M5.5 9.5h21" />
+                        <path d="M12.5 9V7a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 19.5 7v2" />
+                    </g>
+                    <g class="bd">
+                        <path d="M8 10.5l1.3 14.6a2.4 2.4 0 0 0 2.4 2.2h8.6a2.4 2.4 0 0 0 2.4-2.2L24 10.5" />
+                        <path d="M13.5 15v7.5M18.5 15v7.5" />
+                    </g>
+                </svg>
+            </div>
+            <h3 id="ssDelTitle">Xác nhận xóa?</h3>
+            <p id="ssDelDesc" class="u436-msg">Thao tác này không thể hoàn tác.</p>
+            <div id="ssDelErr" class="u436-err" hidden></div>
+            <div class="u436-bs">
+                <button type="button" class="u436-no" id="ssDelCancelBtn">Hủy</button>
+                <button type="button" class="u436-ok" id="ssDelOkBtn">Xóa</button>
+            </div>
+        </div>
+        <p class="u436-live" id="ssDelLive" role="status"></p>
+    </div>
+    <script>
+        (function () {
+            var root = document.getElementById('ssDeleteConfirmOverlay');
+            if (!root) return;
+            var dialog = root.querySelector('.u436-d');
+            var titleEl = document.getElementById('ssDelTitle');
+            var descEl = document.getElementById('ssDelDesc');
+            var errEl = document.getElementById('ssDelErr');
+            var cancelBtn = document.getElementById('ssDelCancelBtn');
+            var okBtn = document.getElementById('ssDelOkBtn');
+            var liveEl = document.getElementById('ssDelLive');
+            var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            var activeSession = null;
+            var previousFocus = null;
+
+            function setLocked(v) {
+                [okBtn, cancelBtn].forEach(function (b) {
+                    if (v) b.setAttribute('aria-disabled', 'true');
+                    else b.removeAttribute('aria-disabled');
+                });
+            }
+
+            function hideOverlay(result) {
+                if (!activeSession) return;
+                var resolve = activeSession.resolve;
+                activeSession = null;
+                root.classList.remove('is-del');
+                root.classList.add('is-gone');
+                var hideDelay = reducedMotion ? 20 : 280;
+                setTimeout(function () {
+                    root.hidden = true;
+                    root.classList.remove('is-gone');
+                    root.classList.add('is-pre');
+                    setLocked(false);
+                    if (previousFocus && typeof previousFocus.focus === 'function') {
+                        try { previousFocus.focus({ preventScroll: true }); } catch (_) { }
+                    }
+                    previousFocus = null;
+                    resolve(result);
+                }, hideDelay);
+            }
+
+            async function handleConfirm() {
+                if (!activeSession || activeSession.busy) return;
+                activeSession.busy = true;
+                errEl.hidden = true;
+                errEl.textContent = '';
+                setLocked(true);
+
+                // Reset & trigger trash-lid + falling-doc animation
+                root.classList.remove('is-del');
+                void root.offsetWidth;
+                root.classList.add('is-del');
+                liveEl.textContent = 'Đang xử lý...';
+
+                var animMs = reducedMotion ? 120 : 1250;
+                var animPromise = new Promise(function (r) { setTimeout(r, animMs); });
+
+                var onConfirm = activeSession.onConfirm;
+                if (typeof onConfirm !== 'function') {
+                    await animPromise;
+                    liveEl.textContent = 'Đã xác nhận';
+                    hideOverlay(true);
+                    return;
+                }
+
+                try {
+                    var results = await Promise.all([
+                        Promise.resolve().then(function () { return onConfirm(); }),
+                        animPromise
+                    ]);
+                    var outcome = results[0];
+                    if (outcome === false) {
+                        throw new Error('Không thể hoàn tất thao tác xóa. Vui lòng thử lại.');
+                    }
+                    liveEl.textContent = 'Đã xóa thành công';
+                    hideOverlay(true);
+                } catch (err) {
+                    if (!activeSession) return;
+                    activeSession.busy = false;
+                    root.classList.remove('is-del');
+                    setLocked(false);
+                    errEl.textContent = (err && err.message) ? err.message : 'Có lỗi xảy ra khi xóa. Vui lòng thử lại.';
+                    errEl.hidden = false;
+                    liveEl.textContent = errEl.textContent;
+                }
+            }
+
+            cancelBtn.addEventListener('click', function () {
+                if (!activeSession || activeSession.busy) return;
+                hideOverlay(false);
+            });
+            okBtn.addEventListener('click', handleConfirm);
+
+            root.addEventListener('click', function (e) {
+                if (e.target === root && activeSession && !activeSession.busy) {
+                    hideOverlay(false);
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (!activeSession) return;
+                if (e.key === 'Escape' && !activeSession.busy) {
+                    e.preventDefault();
+                    hideOverlay(false);
+                } else if (e.key === 'Tab') {
+                    var focusables = [cancelBtn, okBtn];
+                    var idx = focusables.indexOf(document.activeElement);
+                    if (e.shiftKey) {
+                        e.preventDefault();
+                        focusables[(idx <= 0 ? focusables.length : idx) - 1].focus();
+                    } else {
+                        e.preventDefault();
+                        focusables[(idx + 1) % focusables.length].focus();
+                    }
+                }
+            });
+
+            window.SmartStayConfirm = {
+                delete: function (opts) {
+                    opts = opts || {};
+                    if (activeSession) {
+                        return Promise.resolve(false);
+                    }
+                    return new Promise(function (resolve) {
+                        previousFocus = document.activeElement;
+                        activeSession = {
+                            resolve: resolve,
+                            onConfirm: opts.onConfirm || null,
+                            busy: false
+                        };
+                        titleEl.textContent = opts.title || 'Xác nhận xóa?';
+                        descEl.textContent = opts.message || 'Thao tác này không thể hoàn tác.';
+                        cancelBtn.textContent = opts.cancelText || 'Hủy';
+                        okBtn.textContent = opts.confirmText || 'Xóa';
+                        errEl.hidden = true;
+                        errEl.textContent = '';
+                        liveEl.textContent = '';
+                        setLocked(false);
+                        root.classList.remove('is-del', 'is-gone');
+                        root.classList.add('is-pre');
+                        root.hidden = false;
+                        requestAnimationFrame(function () {
+                            requestAnimationFrame(function () {
+                                root.classList.remove('is-pre');
+                                cancelBtn.focus({ preventScroll: true });
+                            });
+                        });
+                    });
+                }
+            };
+        })();
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -59,6 +59,38 @@ public static class IncidentStatus
         => normalized == Open || normalized == InProgress;
 }
 
+public static class CallContextType
+{
+    public const string SocialChat = "social_chat";
+    public const string Incident = "incident";
+    public const string Booking = "booking";
+
+    public static string Normalize(string? rawContextType, string? rawPurpose = null, int? incidentId = null, long? socialRoomId = null)
+    {
+        var c = (rawContextType ?? string.Empty).Trim().ToLowerInvariant();
+        if (c is "social_chat" or "socialchat" or "social" or "chat") return SocialChat;
+        if (c is "booking" or "rentalinquiry" or "rental" or "inquiry") return Booking;
+        if (c is "incident" or "maintenance" or "suco" or "su_co") return Incident;
+
+        if (socialRoomId.HasValue && socialRoomId.Value > 0) return SocialChat;
+
+        var p = CallPurpose.Normalize(rawPurpose, incidentId);
+        return p switch
+        {
+            CallPurpose.SocialChat => SocialChat,
+            CallPurpose.RentalInquiry => Booking,
+            _ => Incident
+        };
+    }
+
+    public static string ToCallPurpose(string contextType) => contextType switch
+    {
+        SocialChat => CallPurpose.SocialChat,
+        Booking => CallPurpose.RentalInquiry,
+        _ => CallPurpose.Maintenance
+    };
+}
+
 public static class CallPurpose
 {
     public const string Maintenance = "Maintenance";
@@ -159,6 +191,10 @@ public class PhienGoiSuCo
     public int? MaNguoiTiepNhan { get; set; }
     public int? MaNguoiNhan { get; set; }
     public long? MaPhongChat { get; set; }
+    public string ContextType { get; set; } = CallContextType.Incident;
+    public string ContextId { get; set; } = string.Empty;
+    public int? CallerId { get; set; }
+    public string ParticipantIds { get; set; } = "[]";
     public string VaiTroMucTieu { get; set; } = "QuanLy";
     public string LoaiCuocGoi { get; set; } = "Video";
     public string LoaiYeuCau { get; set; } = CallPurpose.Maintenance;

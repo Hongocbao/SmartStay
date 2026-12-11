@@ -823,6 +823,104 @@ public sealed class SocialChatApiController : ControllerBase
         return Ok(new { success = true, message = "Đã thu hồi tin nhắn.", data = new { messageId = msg.Id, roomId = msg.RoomId, messageType = RecalledMessageType } });
     }
 
+    /// <summary>Thả hoặc gỡ cảm xúc (emoji reaction) cho một tin nhắn trong phòng chat (toggle).</summary>
+    [HttpPost("api/chat/messages/{messageId:long}/reactions")]
+    public async Task<IActionResult> ToggleMessageReaction(long messageId, [FromBody] ToggleReactionRequest req, CancellationToken ct)
+    {
+        var uid = GetCurrentUserId();
+        if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var emoji = (req?.Emoji ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(emoji) || emoji.Length > 32)
+            return BadRequest(new { success = false, message = "Biểu tượng cảm xúc không hợp lệ." });
+
+        var msg = await _db.ChatMessages.AsNoTracking().FirstOrDefaultAsync(m => m.Id == messageId, ct);
+        if (msg == null)
+            return NotFound(new { success = false, message = "Không tìm thấy tin nhắn." });
+        if (msg.MessageType == RecalledMessageType || msg.MessageType == "system")
+            return BadRequest(new { success = false, message = "Không thể thả cảm xúc cho tin nhắn này." });
+
+        var isMember = await _db.ChatRoomMembers.AsNoTracking()
+            .AnyAsync(m => m.RoomId == msg.RoomId && m.UserId == uid.Value, ct);
+        if (!isMember)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không thuộc phòng chat này." });
+
+        var existing = await _db.ChatMessageReactions
+            .FirstOrDefaultAsync(r => r.MessageId == messageId && r.UserId == uid.Value && r.Emoji == emoji, ct);
+
+        string action;
+        if (existing != null)
+        {
+            _db.ChatMessageReactions.Remove(existing);
+            action = "removed";
+        }
+        else
+        {
+            _db.ChatMessageReactions.Add(new ChatMessageReaction
+            {
+                MessageId = messageId,
+                UserId = uid.Value,
+                Emoji = emoji,
+                CreatedAt = DateTime.UtcNow
+            });
+            action = "added";
+        }
+        await _db.SaveChangesAsync(ct);
+
+        var updatedRows = await _db.ChatMessageReactions.AsNoTracking()
+            .Where(r => r.MessageId == messageId)
+            .OrderBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+
+        var grouped = BuildGroupedReactions(updatedRows);
+
+        if (_hubContext != null)
+        {
+            try
+            {
+                await _hubContext.Clients.All.SendAsync("ChatMessageReactionUpdated", new
+                {
+                    roomId = msg.RoomId,
+                    messageId = msg.Id,
+                    userId = uid.Value,
+                    emoji,
+                    action,
+                    reactions = grouped
+                }, ct);
+            }
+            catch
+            {
+                // Bỏ qua lỗi broadcast tạm thời
+            }
+        }
+
+        return Ok(new
+        {
+            success = true,
+            data = new
+            {
+                messageId = msg.Id,
+                roomId = msg.RoomId,
+                emoji,
+                action,
+                reactions = grouped
+            }
+        });
+    }
+
+    private static List<object> BuildGroupedReactions(IEnumerable<ChatMessageReaction> rows)
+    {
+        return rows
+            .GroupBy(r => r.Emoji)
+            .Select(g => (object)new
+            {
+                emoji = g.Key,
+                count = g.Count(),
+                userIds = g.Select(x => x.UserId).Distinct().ToList()
+            })
+            .ToList();
+    }
+
     [HttpGet("api/chat/rooms/{roomId:long}/messages")]
     public async Task<IActionResult> GetRoomMessages(long roomId, [FromQuery] int limit = 60, [FromQuery] long? beforeId = null, CancellationToken ct = default)
     {
@@ -851,6 +949,17 @@ public sealed class SocialChatApiController : ControllerBase
         membership.LastReadAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
+        var messageIds = rows.Select(m => m.Id).ToList();
+        var reactionRows = messageIds.Count == 0
+            ? new List<ChatMessageReaction>()
+            : await _db.ChatMessageReactions.AsNoTracking()
+                .Where(r => messageIds.Contains(r.MessageId))
+                .OrderBy(r => r.CreatedAt)
+                .ToListAsync(ct);
+        var reactionsByMsg = reactionRows
+            .GroupBy(r => r.MessageId)
+            .ToDictionary(g => g.Key, g => BuildGroupedReactions(g));
+
         return Ok(new
         {
             success = true,
@@ -865,7 +974,8 @@ public sealed class SocialChatApiController : ControllerBase
                 messageType = m.MessageType,
                 content = m.Content ?? string.Empty,
                 mediaUrl = NormalizeMediaUrl(m.MediaUrl),
-                createdAtUtc = DateTime.SpecifyKind(m.CreatedAt, DateTimeKind.Utc)
+                createdAtUtc = DateTime.SpecifyKind(m.CreatedAt, DateTimeKind.Utc),
+                reactions = reactionsByMsg.TryGetValue(m.Id, out var rList) ? rList : new List<object>()
             }).ToList()
         });
     }
@@ -960,7 +1070,8 @@ public sealed class SocialChatApiController : ControllerBase
             messageType = entity.MessageType,
             content = entity.Content ?? string.Empty,
             mediaUrl = entity.MediaUrl,
-            createdAtUtc = DateTime.SpecifyKind(entity.CreatedAt, DateTimeKind.Utc)
+            createdAtUtc = DateTime.SpecifyKind(entity.CreatedAt, DateTimeKind.Utc),
+            reactions = Array.Empty<object>()
         };
 
         if (_hubContext != null)
@@ -1292,4 +1403,9 @@ public sealed class UploadChatImageRequest
 public sealed class StartRoomCallRequest
 {
     public bool IsVideo { get; set; } = true;
+}
+
+public sealed class ToggleReactionRequest
+{
+    public string? Emoji { get; set; }
 }

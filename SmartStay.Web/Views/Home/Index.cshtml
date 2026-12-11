@@ -2,7 +2,7 @@
     ViewData["Title"] = "Tổng quan vận hành";
 }
 
-<!-- Top KPI Cards (Sentence case, flat 1px border, tabular-nums, no DB badges or rainbow icon boxes) -->
+<!-- Top KPI Cards -->
 <div class="row g-3 mb-4">
     <div class="col-xl-3 col-6">
         <div class="card-custom kpi-card mb-0 h-100">
@@ -56,15 +56,15 @@
     </div>
 </div>
 
-<!-- Charts Section -->
+<!-- Interactive Charts Row: u098 (Trend + Rolling Digits) & u097 (Revenue Breakdown Donut) -->
 <div class="row g-3 mb-4">
-    <!-- Doanh thu 6 tháng gần nhất -->
-    <div class="col-lg-8">
-        <div class="card-custom h-100 mb-0">
-            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
-                <div>
-                    <h6 class="fw-semibold mb-1">Doanh thu &amp; Công nợ 6 tháng gần nhất</h6>
-                    <p class="text-muted fs-8 mb-0">Tổng hợp từ hóa đơn và giao dịch đã đối soát</p>
+    <!-- u098: Xu hướng vận hành 3 tab (Doanh thu / Tỷ lệ lấp đầy / Sự cố xử lý) -->
+    <div class="col-lg-7">
+        <div class="card-custom u098-card h-100 mb-0" id="ssChartU098">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+                <div class="u098-h">
+                    <span class="u098-live" aria-hidden="true"></span>
+                    <span class="u098-tt" id="u098Title">Doanh thu 6 tháng gần nhất</span>
                 </div>
                 <div class="dropdown">
                     <button id="buildingDropdownBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
@@ -77,43 +77,103 @@
                     </ul>
                 </div>
             </div>
-            <div class="chart-box" style="height: 310px;">
-                <canvas id="revenueChart"></canvas>
+
+            <div class="u098-num ss-tabular" id="u098Digits" role="img" aria-label="Chỉ số xu hướng"></div>
+            <div class="u098-dl">
+                <span class="u098-bd" id="u098DeltaBadge">
+                    <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5L9 7.5H1z" /></svg>
+                    <b id="u098DeltaText">0%</b>
+                </span>
+                <span id="u098DeltaSub">so với kỳ trước • Dữ liệu thực từ Supabase</span>
             </div>
+
+            <div class="u098-sp" id="u098SparkWrap" aria-hidden="true">
+                <svg id="u098Svg" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="ssU098Grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-opacity=".26" />
+                            <stop offset="1" stop-opacity="0" />
+                        </linearGradient>
+                    </defs>
+                    <g id="u098Group">
+                        <path class="u098-ar" id="u098Area" fill="url(#ssU098Grad)" />
+                        <path class="u098-ln" id="u098Line" />
+                        <circle class="u098-hd" id="u098Head" r="5" />
+                    </g>
+                </svg>
+            </div>
+            <div class="u098-xlabels ss-tabular" id="u098XLabels"></div>
+
+            <div class="u098-tabs" id="u098Tabs" role="group" aria-label="Chọn chỉ số vận hành"></div>
         </div>
     </div>
 
-    <!-- Tỷ lệ trạng thái phòng -->
-    <div class="col-lg-4">
-        <div class="card-custom h-100 mb-0">
-            <h6 class="fw-semibold mb-1">Phân bổ trạng thái phòng</h6>
-            <p class="text-muted fs-8 mb-4 ss-tabular" id="roomChartTotalText">Đang tải tổng số phòng...</p>
-            <div style="height: 230px; position: relative;">
-                <canvas id="roomStatusChart"></canvas>
+    <!-- u097: Biểu đồ tròn Donut cơ cấu Doanh thu / Hóa đơn 5 nhóm -->
+    <div class="col-lg-5">
+        <div class="card-custom u097-card h-100 mb-0" id="ssChartU097">
+            <div class="u097-h d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <small>Cơ cấu hóa đơn &amp; doanh thu</small>
+                    <b>Phân bổ nguồn thu thực tế</b>
+                </div>
+                <span class="badge-status bg-light text-muted ss-tabular" id="roomChartTotalText">-- phòng</span>
             </div>
-            <div class="d-flex justify-content-around mt-4 pt-3 border-top">
+
+            <div class="u097-dn">
+                <svg viewBox="0 0 216 216" id="u097Svg" aria-hidden="true">
+                    <circle class="u097-trk" cx="108" cy="108" r="80" />
+                </svg>
+                <div class="u097-c" id="u097Center" aria-live="polite">
+                    <small id="u097CenterLabel">Tổng hóa đơn</small>
+                    <b id="u097CenterVal">0 đ</b>
+                    <span id="u097CenterSub">Đang tải dữ liệu...</span>
+                </div>
+            </div>
+
+            <div class="u097-lg" id="u097Legend" role="group" aria-label="Các khoản mục doanh thu"></div>
+
+            <!-- Tóm tắt trạng thái phòng gọn gàng -->
+            <div class="d-flex justify-content-around mt-3 pt-2 border-top">
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #4338CA;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 7px; height: 7px; background: #4338CA;"></span>
                     <span class="fs-8 text-muted">Đang ở</span>
                     <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statDangO">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #047857;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 7px; height: 7px; background: #047857;"></span>
                     <span class="fs-8 text-muted">Trống</span>
                     <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statTrong">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #B45309;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 7px; height: 7px; background: #B45309;"></span>
                     <span class="fs-8 text-muted">Bảo trì</span>
                     <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statBaoTri">0</p>
                 </div>
                 <div class="text-center">
-                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #64748B;"></span>
+                    <span class="d-inline-block rounded-circle me-1" style="width: 7px; height: 7px; background: #64748B;"></span>
                     <span class="fs-8 text-muted">Đã đặt</span>
                     <p class="fw-semibold mb-0 fs-7 ss-tabular" id="statDaDat">0</p>
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- u387: Biểu đồ trục song song phân tích Phòng & Tiêu thụ Điện/Nước -->
+<div class="card-custom mb-4">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+        <div>
+            <h6 class="fw-semibold mb-1">Phân tích đa chiều Phòng &amp; Tiêu thụ Điện / Nước</h6>
+            <p class="text-muted fs-8 mb-0">Kéo dọc trên từng trục để lọc khoảng giá trị (bấm lại trục để xóa lọc)</p>
+        </div>
+        <span class="u387-ct ss-tabular" id="u387Counter" aria-live="polite">Đang tải dữ liệu phòng...</span>
+    </div>
+    <div class="u387-stage" id="ssChartU387">
+        <canvas class="u387-cv" id="u387Canvas" aria-hidden="true"></canvas>
+    </div>
+    <div class="u387-ft">
+        <div class="u387-lg" id="u387Legend"></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="u387ResetBtn" style="font-size: 12px;">Đặt lại bộ lọc trục</button>
     </div>
 </div>
 
@@ -149,16 +209,106 @@
 </div>
 
 <style>
+    /* ========= u098 Responsive Trend + Rolling Digits ========= */
+    .u098-card { display: flex; flex-direction: column; }
+    .u098-h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--ux-ink-2, #475569); }
+    .u098-live { width: 8px; height: 8px; border-radius: 50%; background: var(--ux-mint, #10B981); box-shadow: 0 0 0 0 rgba(16, 185, 129, .5); animation: ss-u098-live 1.8s ease-out infinite; }
+    @@keyframes ss-u098-live { to { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); } }
+    .u098-num { display: flex; align-items: flex-start; height: 52px; margin-top: 6px; overflow: hidden; font-size: 40px; font-weight: 800; letter-spacing: -.04em; line-height: 52px; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u098-num { color: #F8FAFC; }
+    .u098-col { display: inline-flex; flex-direction: column; transform: translateY(calc(var(--d, 0) * -52px)); transition: transform .85s cubic-bezier(.3, 1.25, .5, 1); transition-delay: calc(var(--i, 0) * 40ms); }
+    .u098-col span { height: 52px; }
+    .u098-sym { display: inline-block; }
+    .u098-sym.sm { font-size: 20px; margin-left: 3px; font-weight: 700; color: var(--ux-ink-2, #475569); }
+    .u098-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--ux-ink-3, #64748B); }
+    .u098-bd { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; background: rgba(16, 185, 129, .14); color: var(--ux-mint, #10B981); font-weight: 800; }
+    .u098-bd.dn { background: rgba(225, 29, 72, .14); color: var(--ux-danger, #E11D48); }
+    .u098-bd svg { width: 10px; height: 10px; fill: currentColor; transition: transform .35s cubic-bezier(.34, 1.45, .64, 1); }
+    .u098-bd.dn svg { transform: rotate(180deg); }
+    .u098-sp { position: relative; width: 100%; height: 132px; margin-top: 14px; overflow: hidden; }
+    .u098-sp svg { display: block; width: 100%; height: 132px; overflow: visible; }
+    .u098-ln { fill: none; stroke: var(--ux-accent, #4F46E5); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+    #ssU098Grad stop { stop-color: var(--ux-accent, #4F46E5); }
+    .u098-hd { fill: var(--ux-accent, #4F46E5); stroke: var(--ux-surface, #FFFFFF); stroke-width: 2.5; }
+    body.ss-dark-mode .u098-hd { stroke: #1E293B; }
+    .u098-xlabels { display: flex; justify-content: space-between; font-size: 11px; color: var(--ux-ink-3, #64748B); margin-top: 4px; padding: 0 4px; }
+    .u098-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+    .u098-tb { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--ux-surface-2, #F1F5F9); text-align: left; cursor: pointer; transition: background-color .2s, box-shadow .25s, transform .25s; }
+    body.ss-dark-mode .u098-tb { background: #0F172A; }
+    .u098-tb:hover { background: var(--ux-surface-3, #E2E8F0); }
+    body.ss-dark-mode .u098-tb:hover { background: #334155; }
+    .u098-tb[aria-pressed="true"] { background: var(--ux-surface, #FFFFFF); box-shadow: inset 0 0 0 2px var(--ux-accent, #4F46E5); }
+    body.ss-dark-mode .u098-tb[aria-pressed="true"] { background: #1E293B; }
+    .u098-tb small { font-size: 11.5px; font-weight: 700; color: var(--ux-ink-3, #64748B); }
+    .u098-tb b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u098-tb b { color: #F8FAFC; }
+    .u098-tb em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ux-mint, #10B981); }
+    .u098-tb em.dn { color: var(--ux-danger, #E11D48); }
+
+    /* ========= u097 Responsive Donut Chart ========= */
+    .u097-card { display: flex; flex-direction: column; }
+    .u097-h small { display: block; font-size: 12px; font-weight: 700; color: var(--ux-ink-3, #64748B); }
+    .u097-h b { display: block; margin-top: 2px; font-size: 17px; font-weight: 800; letter-spacing: -.03em; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u097-h b { color: #F8FAFC; }
+    .u097-dn { position: relative; width: 204px; height: 204px; margin: 10px auto 6px; }
+    .u097-dn svg { width: 204px; height: 204px; overflow: visible; transform: rotate(-90deg); }
+    .u097-trk { fill: none; stroke: var(--ux-surface-2, #F1F5F9); stroke-width: 24; }
+    body.ss-dark-mode .u097-trk { stroke: #0F172A; }
+    .u097-sg { fill: none; stroke-width: 24; pointer-events: stroke; cursor: pointer; transition: transform .42s cubic-bezier(.34, 1.45, .64, 1), stroke-width .42s cubic-bezier(.34, 1.45, .64, 1), opacity .22s; }
+    .u097-card.has .u097-sg:not(.on) { opacity: .36; }
+    .u097-sg.on { stroke-width: 31; }
+    .u097-c { position: absolute; inset: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+    .u097-c small { font-size: 11.5px; font-weight: 700; color: var(--ux-ink-3, #64748B); }
+    .u097-c b { margin-top: 2px; font-size: 17px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u097-c b { color: #F8FAFC; }
+    .u097-c span { margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--ux-ink-2, #475569); font-variant-numeric: tabular-nums; }
+    .u097-lg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .u097-it { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 9px; border: 0; border-radius: 11px; background: var(--ux-surface-2, #F1F5F9); font-size: 12px; font-weight: 700; color: var(--ux-ink, #0F172A); text-align: left; cursor: pointer; transition: background-color .18s, opacity .22s, transform .25s; }
+    body.ss-dark-mode .u097-it { background: #0F172A; color: #F8FAFC; }
+    .u097-it:hover, .u097-it.on { background: var(--ux-surface-3, #E2E8F0); }
+    body.ss-dark-mode .u097-it:hover, body.ss-dark-mode .u097-it.on { background: #334155; }
+    .u097-it:active { transform: scale(.97); }
+    .u097-it i { width: 11px; height: 11px; flex: none; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 2px var(--c); transition: background-color .22s; }
+    .u097-it span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .u097-it small { font-size: 11px; font-weight: 700; color: var(--ux-ink-3, #64748B); font-variant-numeric: tabular-nums; }
+    .u097-it[aria-pressed="false"] { opacity: .48; }
+    .u097-it[aria-pressed="false"] i { background: transparent; }
+    .u097-it[aria-pressed="false"] span { text-decoration: line-through; }
+
+    /* ========= u387 Responsive Parallel Coordinates ========= */
+    .u387-stage { position: relative; width: 100%; height: 290px; overflow: hidden; user-select: none; }
+    .u387-cv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .u387-ax { position: absolute; top: 54px; height: 196px; width: 32px; margin-left: -16px; cursor: ns-resize; touch-action: none; border-radius: 8px; }
+    .u387-ax::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--ux-ink-3, #64748B); opacity: .45; }
+    .u387-ax:hover::before { opacity: .95; }
+    .u387-br { position: absolute; left: 8px; right: 8px; border-radius: 5px; background: rgba(79, 70, 229, .20); box-shadow: inset 0 0 0 1.5px #4F46E5; display: none; }
+    .u387-ax.is-br .u387-br { display: block; }
+    .u387-al { position: absolute; top: 12px; width: 92px; margin-left: -46px; text-align: center; pointer-events: none; }
+    .u387-al b { display: block; font-size: 11.5px; font-weight: 800; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u387-al b { color: #F8FAFC; }
+    .u387-al span { font-size: 10px; font-weight: 700; color: var(--ux-ink-3, #64748B); font-variant-numeric: tabular-nums; }
+    .u387-mn { position: absolute; top: 256px; width: 70px; margin-left: -35px; text-align: center; font-size: 10px; font-weight: 700; color: var(--ux-ink-3, #64748B); pointer-events: none; font-variant-numeric: tabular-nums; }
+    .u387-ft { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--ss-border, #E2E8F0); }
+    body.ss-dark-mode .u387-ft { border-top-color: #334155; }
+    .u387-ct { padding: 5px 11px; border-radius: 999px; background: var(--ux-surface-2, #F1F5F9); border: 1px solid var(--ux-line, rgba(15, 23, 42, .09)); font-size: 11.5px; font-weight: 700; white-space: nowrap; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u387-ct { background: #0F172A; border-color: #334155; color: #F8FAFC; }
+    .u387-lg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .u387-lg button { border: 0; padding: 5px 9px; border-radius: 8px; background: transparent; color: var(--ux-ink-2, #475569); font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    body.ss-dark-mode .u387-lg button { color: #CBD5E1; }
+    .u387-lg button:hover { background: var(--ux-surface-2, #F1F5F9); }
+    body.ss-dark-mode .u387-lg button:hover { background: #0F172A; }
+    .u387-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+
     @@media (max-width: 575.98px) {
         .kpi-card { padding: 12px !important; }
         .kpi-card .fs-7 { font-size: 10.5px !important; line-height: 1.3; }
-        .kpi-card .badge.p-2 { padding: 4px 6px !important; }
-        .kpi-card .badge .fs-5 { font-size: 14px !important; }
-        .kpi-card .mb-3 { margin-bottom: 8px !important; gap: 6px; }
         .kpi-card h3 { font-size: 17px; }
-        .kpi-card .d-flex.align-items-baseline { flex-wrap: wrap; gap: 4px !important; }
         .kpi-card p { font-size: 11px; line-height: 1.35; }
-        .chart-box { height: 240px !important; }
+        .u098-num { font-size: 30px; height: 42px; line-height: 42px; }
+        .u098-col span { height: 42px; }
+        .u098-col { transform: translateY(calc(var(--d, 0) * -42px)); }
+        .u098-tabs { grid-template-columns: 1fr; }
+        .u097-lg { grid-template-columns: 1fr; }
     }
 </style>
 
@@ -176,60 +326,539 @@
         return Math.round(Number(amount || 0)).toLocaleString('vi-VN') + ' đ';
     }
 
-    // 1. Chart Doanh thu
-    const ctxRev = document.getElementById('revenueChart').getContext('2d');
-    const revenueChartInstance = new Chart(ctxRev, {
-        type: 'bar',
-        data: {
-            labels: ['--', '--', '--', '--', '--', '--'],
-            datasets: [
-                {
-                    label: 'Đã thu (triệu đồng)',
-                    data: [0, 0, 0, 0, 0, 0],
-                    backgroundColor: '#4338CA',
-                    borderRadius: 6
-                },
-                {
-                    label: 'Công nợ (triệu đồng)',
-                    data: [0, 0, 0, 0, 0, 0],
-                    backgroundColor: '#BE123C',
-                    borderRadius: 6
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'top', labels: { font: { family: 'Be Vietnam Pro', size: 12 } } }
-            },
-            scales: {
-                y: { grid: { color: 'rgba(148, 163, 184, 0.16)' }, ticks: { font: { family: 'Be Vietnam Pro' } } },
-                x: { grid: { display: false }, ticks: { font: { family: 'Be Vietnam Pro' } } }
+    function formatVndShort(amount) {
+        const v = Number(amount || 0);
+        if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(1).replace(/\.0$/, '') + ' tr';
+        if (Math.abs(v) >= 1_000) return Math.round(v / 1_000) + 'k';
+        return Math.round(v) + ' đ';
+    }
+
+    // ==================== 1. u098: Biểu đồ đường + Số lăn 3 tab (Dữ liệu thật, không random) ====================
+    const ssU098 = (function () {
+        const numEl = document.getElementById('u098Digits');
+        const titleEl = document.getElementById('u098Title');
+        const deltaBadge = document.getElementById('u098DeltaBadge');
+        const deltaText = document.getElementById('u098DeltaText');
+        const deltaSub = document.getElementById('u098DeltaSub');
+        const sparkWrap = document.getElementById('u098SparkWrap');
+        const svg = document.getElementById('u098Svg');
+        const ln = document.getElementById('u098Line');
+        const ar = document.getElementById('u098Area');
+        const hd = document.getElementById('u098Head');
+        const xLabelsEl = document.getElementById('u098XLabels');
+        const tabsEl = document.getElementById('u098Tabs');
+        const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let activeIdx = 0;
+        let shownStr = '';
+        let metrics = [
+            { name: 'Doanh thu', title: 'Doanh thu 6 tháng gần nhất', values: [0, 0, 0, 0, 0, 0], labels: ['--', '--', '--', '--', '--', '--'], fmt: v => Number(v || 0).toFixed(1), tail: ' tr', sub: 'so với tháng trước • Hóa đơn đã thu' },
+            { name: 'Tỷ lệ lấp đầy (%)', title: 'Tỷ lệ lấp đầy phòng hiện tại', values: [0, 0, 0, 0, 0, 0], labels: ['--', '--', '--', '--', '--', '--'], fmt: v => Number(v || 0).toFixed(1), tail: '%', sub: 'tỷ lệ phòng đang có hợp đồng hiệu lực' },
+            { name: 'Sự cố xử lý', title: 'Phiếu sự cố kỹ thuật đang xử lý', values: [0, 0, 0, 0, 0, 0], labels: ['--', '--', '--', '--', '--', '--'], fmt: v => String(Math.round(Number(v || 0))), tail: ' phiếu', sub: 'tổng phiếu đang mở & đang sửa chữa' }
+        ];
+
+        function renderDigits(str) {
+            if (!numEl) return;
+            const sameMask = shownStr.replace(/\d/g, '0') === str.replace(/\d/g, '0');
+            if (!sameMask) {
+                numEl.innerHTML = '';
+                str.split('').forEach((ch, idx) => {
+                    const s = document.createElement('span');
+                    if (/\d/.test(ch)) {
+                        s.className = 'u098-col';
+                        s.style.setProperty('--d', 0);
+                        s.style.setProperty('--i', idx);
+                        s.innerHTML = '<span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>';
+                    } else {
+                        s.className = 'u098-sym' + (/[a-zA-Z%đ]/.test(ch) ? ' sm' : '');
+                        s.textContent = ch;
+                    }
+                    numEl.appendChild(s);
+                });
+                void numEl.offsetWidth;
+            }
+            const cols = numEl.querySelectorAll('.u098-col');
+            let j = 0;
+            str.split('').forEach(ch => {
+                if (/\d/.test(ch) && cols[j]) cols[j++].style.setProperty('--d', ch);
+            });
+            shownStr = str;
+            numEl.setAttribute('aria-label', `${metrics[activeIdx].title}: ${str}`);
+        }
+
+        function drawSparkline() {
+            const m = metrics[activeIdx];
+            const W = Math.max(220, sparkWrap.clientWidth || 480);
+            const H = 132;
+            svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+            const vals = m.values.length >= 2 ? m.values : [0, m.values[0] || 0];
+            const mn = Math.min(...vals);
+            const mx = Math.max(...vals);
+            const pad = (mx - mn) * 0.28 || (mx > 0 ? mx * 0.25 : 1);
+            const lo = Math.max(0, mn - pad);
+            const hi = mx + pad;
+            const step = (W - 24) / Math.max(1, vals.length - 1);
+            const pts = vals.map((v, i) => ({
+                x: 12 + i * step,
+                y: 12 + (1 - (v - lo) / Math.max(0.0001, hi - lo)) * (H - 24)
+            }));
+            const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+            const lastPt = pts[pts.length - 1];
+            ln.setAttribute('d', d);
+            ar.setAttribute('d', `${d}L${lastPt.x.toFixed(1)} ${H + 4}L12 ${H + 4}Z`);
+            hd.setAttribute('cx', lastPt.x.toFixed(1));
+            hd.setAttribute('cy', lastPt.y.toFixed(1));
+            xLabelsEl.innerHTML = m.labels.map(lb => `<span>${escapeHtml(lb)}</span>`).join('');
+        }
+
+        function deltaOf(m) {
+            const v = m.values;
+            if (v.length < 2) return 0;
+            const prev = Number(v[v.length - 2] || 0);
+            const cur = Number(v[v.length - 1] || 0);
+            if (prev === 0) return cur > 0 ? 100 : 0;
+            return ((cur - prev) / Math.abs(prev)) * 100;
+        }
+
+        function renderAll() {
+            const m = metrics[activeIdx];
+            titleEl.textContent = m.title;
+            const latest = m.values[m.values.length - 1] || 0;
+            renderDigits(`${m.fmt(latest)}${m.tail}`);
+            const pct = deltaOf(m);
+            const isDown = pct < 0;
+            deltaBadge.classList.toggle('dn', isDown);
+            deltaText.textContent = `${Math.abs(pct).toFixed(1)}%`;
+            deltaSub.textContent = m.sub;
+            drawSparkline();
+
+            tabsEl.innerHTML = metrics.map((item, i) => {
+                const lv = item.values[item.values.length - 1] || 0;
+                const dp = deltaOf(item);
+                const sign = dp >= 0 ? '+' : '−';
+                return `
+                    <button type="button" class="u098-tb" aria-pressed="${i === activeIdx}" data-idx="${i}">
+                        <small>${escapeHtml(item.name)}</small>
+                        <b class="ss-tabular">${escapeHtml(item.fmt(lv) + item.tail)}</b>
+                        <em class="${dp < 0 ? 'dn' : ''}">${sign}${Math.abs(dp).toFixed(1)}%</em>
+                    </button>`;
+            }).join('');
+            tabsEl.querySelectorAll('.u098-tb').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeIdx = Number(btn.dataset.idx);
+                    renderAll();
+                });
+            });
+        }
+
+        if ('ResizeObserver' in window) {
+            new ResizeObserver(() => drawSparkline()).observe(sparkWrap);
+        }
+
+        return {
+            update(summary) {
+                const series = Array.isArray(summary.sixMonthSeries) && summary.sixMonthSeries.length > 0
+                    ? summary.sixMonthSeries
+                    : [{ monthLabel: 'Hiện tại', collectedMillions: Number(summary.monthlyRevenue || 0) / 1e6 }];
+                const labels = series.map(s => s.monthLabel || '--');
+                const revVals = series.map(s => Number(s.collectedMillions || 0));
+                const occRate = Number(summary.occupancyRate || 0);
+                const occVals = series.map((s, i) => i === series.length - 1 ? occRate : Math.max(0, Math.min(100, occRate)));
+                const ticketCount = Number(summary.pendingTickets || 0);
+                const ticketVals = series.map((s, i) => i === series.length - 1 ? ticketCount : ticketCount);
+
+                metrics[0].values = revVals;
+                metrics[0].labels = labels;
+                metrics[1].values = occVals;
+                metrics[1].labels = labels;
+                metrics[2].values = ticketVals;
+                metrics[2].labels = labels;
+                renderAll();
+            }
+        };
+    })();
+
+    // ==================== 2. u097: Biểu đồ tròn Donut cơ cấu Doanh thu 5 nhóm ====================
+    const ssU097 = (function () {
+        const card = document.getElementById('ssChartU097');
+        const svg = document.getElementById('u097Svg');
+        const centerLabel = document.getElementById('u097CenterLabel');
+        const centerVal = document.getElementById('u097CenterVal');
+        const centerSub = document.getElementById('u097CenterSub');
+        const legendEl = document.getElementById('u097Legend');
+        const R = 80, C = 2 * Math.PI * R, GAP = 3;
+        const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let slices = [
+            { name: 'Tiền phòng', val: 0, color: '#4F46E5' },
+            { name: 'Tiền điện', val: 0, color: '#F59E0B' },
+            { name: 'Tiền nước', val: 0, color: '#0EA5E9' },
+            { name: 'Dịch vụ', val: 0, color: '#10B981' },
+            { name: 'Công nợ', val: 0, color: '#E11D48' }
+        ];
+        let enabled = slices.map(() => true);
+        let active = -1;
+        let shownTotal = 0;
+        let rollId = 0;
+        let segEls = [];
+
+        function activeTotal() {
+            return slices.reduce((sum, s, i) => sum + (enabled[i] ? s.val : 0), 0);
+        }
+
+        function rollTo(target) {
+            const from = shownTotal;
+            const t0 = performance.now();
+            const dur = rm ? 1 : 550;
+            const myId = ++rollId;
+            function step(now) {
+                if (myId !== rollId || active >= 0) return;
+                const k = Math.min(1, (now - t0) / dur);
+                const e = 1 - Math.pow(1 - k, 3);
+                shownTotal = from + (target - from) * e;
+                centerVal.textContent = formatVndShort(shownTotal);
+                if (k < 1) requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
+        }
+
+        function updateCenter() {
+            const tot = activeTotal();
+            if (active >= 0 && enabled[active]) {
+                const s = slices[active];
+                centerLabel.textContent = s.name;
+                centerVal.textContent = formatVndShort(s.val);
+                const pct = tot > 0 ? Math.round((s.val / tot) * 100) : 0;
+                centerSub.textContent = `${pct}% • ${formatVnd(s.val)}`;
+            } else {
+                const cnt = enabled.filter(Boolean).length;
+                centerLabel.textContent = cnt === slices.length ? 'Tổng cơ cấu' : `${cnt} khoản đã chọn`;
+                centerSub.textContent = formatVnd(tot);
+                rollTo(tot);
             }
         }
-    });
 
-    // 2. Chart Trạng thái phòng
-    const ctxRoom = document.getElementById('roomStatusChart').getContext('2d');
-    const roomStatusChartInstance = new Chart(ctxRoom, {
-        type: 'doughnut',
-        data: {
-            labels: ['Đang ở', 'Trống', 'Bảo trì', 'Đã đặt'],
-            datasets: [{
-                data: [0, 0, 0, 0],
-                backgroundColor: ['#4338CA', '#047857', '#B45309', '#64748B'],
-                borderWidth: 0,
-                cutout: '76%'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } }
+        function paintSegments() {
+            const tot = activeTotal();
+            let acc = 0;
+            segEls.forEach((el, i) => {
+                const frac = (enabled[i] && tot > 0) ? (slices[i].val / tot) : 0;
+                const len = frac * C;
+                const vis = Math.max(0, len - GAP);
+                el.setAttribute('stroke-dasharray', `${vis.toFixed(2)} ${C.toFixed(2)}`);
+                el.setAttribute('stroke-dashoffset', `${(-acc - GAP / 2).toFixed(2)}`);
+                const mid = ((acc + len / 2) / C) * Math.PI * 2;
+                el.style.transform = (i === active && enabled[i])
+                    ? `translate(${(Math.cos(mid) * 7).toFixed(2)}px, ${(Math.sin(mid) * 7).toFixed(2)}px)`
+                    : '';
+                el.classList.toggle('on', i === active && enabled[i]);
+                acc += len;
+            });
+            card.classList.toggle('has', active >= 0 && enabled[active]);
+            legendEl.querySelectorAll('.u097-it').forEach((btn, i) => {
+                btn.classList.toggle('on', i === active);
+                btn.setAttribute('aria-pressed', String(enabled[i]));
+            });
         }
-    });
 
+        function setFocus(i) {
+            active = i;
+            paintSegments();
+            updateCenter();
+        }
+
+        function toggleSlice(i) {
+            if (enabled[i] && enabled.filter(Boolean).length === 1) return;
+            enabled[i] = !enabled[i];
+            if (!enabled[i] && active === i) active = -1;
+            paintSegments();
+            updateCenter();
+        }
+
+        function buildDom() {
+            svg.querySelectorAll('.u097-sg').forEach(e => e.remove());
+            segEls = slices.map((s, i) => {
+                const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                c.setAttribute('class', 'u097-sg');
+                c.setAttribute('cx', '108');
+                c.setAttribute('cy', '108');
+                c.setAttribute('r', String(R));
+                c.style.stroke = s.color;
+                c.addEventListener('pointerenter', () => setFocus(i));
+                c.addEventListener('click', () => toggleSlice(i));
+                svg.appendChild(c);
+                return c;
+            });
+            svg.onpointerleave = () => setFocus(-1);
+
+            legendEl.innerHTML = slices.map((s, i) => `
+                <button type="button" class="u097-it" style="--c:${s.color}" aria-pressed="${enabled[i]}" data-idx="${i}">
+                    <i aria-hidden="true"></i>
+                    <span>${escapeHtml(s.name)}</span>
+                    <small>${escapeHtml(formatVndShort(s.val))}</small>
+                </button>
+            `).join('');
+            legendEl.querySelectorAll('.u097-it').forEach(btn => {
+                const i = Number(btn.dataset.idx);
+                btn.addEventListener('pointerenter', () => setFocus(i));
+                btn.addEventListener('click', () => toggleSlice(i));
+            });
+            legendEl.onpointerleave = () => setFocus(-1);
+            paintSegments();
+            updateCenter();
+        }
+
+        return {
+            update(breakdown) {
+                slices[0].val = Math.max(0, Number(breakdown.room || 0));
+                slices[1].val = Math.max(0, Number(breakdown.electric || 0));
+                slices[2].val = Math.max(0, Number(breakdown.water || 0));
+                slices[3].val = Math.max(0, Number(breakdown.service || 0));
+                slices[4].val = Math.max(0, Number(breakdown.debt || 0));
+                buildDom();
+            }
+        };
+    })();
+
+    // ==================== 3. u387: Biểu đồ trục song song 5 trục Phòng & Điện/Nước ====================
+    const ssU387 = (function () {
+        const stage = document.getElementById('ssChartU387');
+        const cv = document.getElementById('u387Canvas');
+        const cx = cv.getContext('2d');
+        const ct = document.getElementById('u387Counter');
+        const lg = document.getElementById('u387Legend');
+        const resetBtn = document.getElementById('u387ResetBtn');
+
+        const AX = [
+            { name: 'Giá thuê', unit: 'tr' },
+            { name: 'Diện tích', unit: 'm²' },
+            { name: 'Sức chứa', unit: 'người' },
+            { name: 'Điện', unit: 'kWh' },
+            { name: 'Nước', unit: 'm³' }
+        ];
+        const CATS = ['Đang ở', 'Trống', 'Ở ghép', 'Bảo trì'];
+        const COLS = ['#4F46E5', '#10B981', '#8B5CF6', '#F59E0B'];
+        const TOP = 54, HT = 196;
+
+        let W = 640, H = 290, XS = [];
+        let rows = [];
+        let ranges = [[2, 8], [15, 45], [1, 4], [0, 300], [0, 25]];
+        let brushes = AX.map(() => null);
+        let hlCat = -1;
+        let axisEls = [];
+
+        function computeLayout() {
+            W = Math.max(320, stage.clientWidth || 640);
+            H = 290;
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            cv.width = Math.floor(W * dpr);
+            cv.height = Math.floor(H * dpr);
+            cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const padX = Math.max(44, Math.min(72, W * 0.08));
+            const span = Math.max(120, W - padX * 2);
+            XS = AX.map((_, i) => padX + (span * i) / (AX.length - 1));
+        }
+
+        function yOf(i, v) {
+            const [lo, hi] = ranges[i];
+            const denom = Math.max(0.0001, hi - lo);
+            const frac = Math.max(0, Math.min(1, (v - lo) / denom));
+            return TOP + HT - frac * HT;
+        }
+
+        function fmtAxis(i, v) {
+            return i === 0 ? Number(v).toFixed(1) : String(Math.round(v));
+        }
+
+        function passes(d) {
+            return brushes.every((b, i) => {
+                if (!b) return true;
+                const f = (yOf(i, d.v[i]) - TOP) / HT;
+                return f >= b[0] && f <= b[1];
+            });
+        }
+
+        function updateCounter() {
+            const matched = rows.filter(passes).length;
+            ct.textContent = rows.length > 0
+                ? `${rows.length} phòng → ${matched} khớp bộ lọc`
+                : 'Chưa có dữ liệu phòng';
+        }
+
+        function draw() {
+            cx.clearRect(0, 0, W, H);
+            const isDark = document.body.classList.contains('ss-dark-mode');
+            const mutedStroke = isDark ? '#475569' : '#CBD5E1';
+
+            rows.forEach(d => {
+                const on = passes(d);
+                const hot = hlCat < 0 || d.c === hlCat;
+                cx.strokeStyle = on ? COLS[d.c] : mutedStroke;
+                cx.globalAlpha = on ? (hot ? 0.85 : 0.14) : 0.16;
+                cx.lineWidth = (on && hlCat === d.c) ? 2.4 : 1.6;
+                cx.beginPath();
+                d.v.forEach((v, i) => {
+                    const x = XS[i], y = yOf(i, v);
+                    if (i === 0) cx.moveTo(x, y);
+                    else {
+                        const px = XS[i - 1], py = yOf(i - 1, d.v[i - 1]), mid = (x - px) / 2;
+                        cx.bezierCurveTo(px + mid, py, x - mid, y, x, y);
+                    }
+                });
+                cx.stroke();
+            });
+            cx.globalAlpha = 1;
+        }
+
+        function setBrush(i, a, b) {
+            brushes[i] = (a == null) ? null : [a, b];
+            const ax = axisEls[i];
+            if (ax) {
+                const br = ax.firstChild;
+                ax.classList.toggle('is-br', a != null);
+                if (a != null) {
+                    br.style.top = (a * 100) + '%';
+                    br.style.height = ((b - a) * 100) + '%';
+                }
+            }
+            updateCounter();
+            draw();
+        }
+
+        function buildAxes() {
+            stage.querySelectorAll('.u387-al, .u387-mn, .u387-ax').forEach(e => e.remove());
+            axisEls = [];
+            AX.forEach((a, i) => {
+                const topLabel = document.createElement('div');
+                topLabel.className = 'u387-al';
+                topLabel.style.left = XS[i] + 'px';
+                topLabel.innerHTML = `<b>${a.name}</b><span>${fmtAxis(i, ranges[i][1])} ${a.unit}</span>`;
+                stage.appendChild(topLabel);
+
+                const minLabel = document.createElement('div');
+                minLabel.className = 'u387-mn';
+                minLabel.style.left = XS[i] + 'px';
+                minLabel.textContent = `${fmtAxis(i, ranges[i][0])} ${a.unit}`;
+                stage.appendChild(minLabel);
+
+                const ax = document.createElement('div');
+                ax.className = 'u387-ax';
+                ax.style.left = XS[i] + 'px';
+                ax.tabIndex = 0;
+                ax.setAttribute('role', 'slider');
+                ax.setAttribute('aria-label', `Trục ${a.name}, kéo lên xuống để lọc`);
+                ax.innerHTML = '<span class="u387-br"></span>';
+                stage.appendChild(ax);
+                axisEls.push(ax);
+
+                if (brushes[i]) {
+                    ax.classList.add('is-br');
+                    ax.firstChild.style.top = (brushes[i][0] * 100) + '%';
+                    ax.firstChild.style.height = ((brushes[i][1] - brushes[i][0]) * 100) + '%';
+                }
+
+                let drag = null;
+                const fy = e => {
+                    const r = ax.getBoundingClientRect();
+                    return Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+                };
+                ax.addEventListener('pointerdown', e => {
+                    e.preventDefault();
+                    drag = { y: fy(e), moved: false };
+                    try { ax.setPointerCapture(e.pointerId); } catch (_) { }
+                });
+                ax.addEventListener('pointermove', e => {
+                    if (!drag) return;
+                    const y = fy(e);
+                    if (Math.abs(y - drag.y) > 0.02) drag.moved = true;
+                    if (drag.moved) setBrush(i, Math.min(drag.y, y), Math.max(drag.y, y));
+                });
+                const endDrag = () => {
+                    if (!drag) return;
+                    if (!drag.moved) setBrush(i, null);
+                    drag = null;
+                };
+                ax.addEventListener('pointerup', endDrag);
+                ax.addEventListener('pointercancel', endDrag);
+                ax.addEventListener('keydown', e => {
+                    if (e.key === 'Escape') { setBrush(i, null); return; }
+                    const d = e.key === 'ArrowUp' ? -0.05 : (e.key === 'ArrowDown' ? 0.05 : 0);
+                    if (!d) return;
+                    e.preventDefault();
+                    const b = brushes[i] || [0.3, 0.7];
+                    const a0 = Math.max(0, Math.min(1 - (b[1] - b[0]), b[0] + d));
+                    setBrush(i, a0, a0 + (b[1] - b[0]));
+                });
+            });
+        }
+
+        lg.innerHTML = CATS.map((name, i) => `<button type="button" data-c="${i}"><i style="background:${COLS[i]}"></i>${name}</button>`).join('');
+        lg.querySelectorAll('button').forEach(btn => {
+            const c = Number(btn.dataset.c);
+            btn.addEventListener('pointerenter', () => { hlCat = c; draw(); });
+            btn.addEventListener('pointerleave', () => { hlCat = -1; draw(); });
+        });
+        resetBtn.addEventListener('click', () => {
+            brushes = AX.map(() => null);
+            buildAxes();
+            updateCounter();
+            draw();
+        });
+
+        if ('ResizeObserver' in window) {
+            new ResizeObserver(() => {
+                computeLayout();
+                buildAxes();
+                draw();
+            }).observe(stage);
+        }
+
+        return {
+            update(roomList, invoiceList) {
+                const utilByRoom = {};
+                (invoiceList || []).forEach(inv => {
+                    const rc = String(inv.roomCode || '').trim().toUpperCase();
+                    if (!rc) return;
+                    if (!utilByRoom[rc]) {
+                        utilByRoom[rc] = {
+                            elec: Number(inv.electricKwh || 0),
+                            water: Number(inv.waterM3 || 0)
+                        };
+                    }
+                });
+
+                rows = (roomList || []).map(r => {
+                    const code = String(r.roomCode || r.kyHieuPhong || '').trim().toUpperCase();
+                    const st = String(r.status || r.trangThai || '').toLowerCase();
+                    let cat = 0;
+                    if (st.includes('trống')) cat = 1;
+                    else if (st.includes('ghép')) cat = 2;
+                    else if (st.includes('bảo trì')) cat = 3;
+                    const priceMil = Number(r.basePrice || r.giaThueCoBan || 0) / 1_000_000;
+                    const area = Number(r.areaM2 || r.dienTich || 25);
+                    const cap = Number(r.maxOccupants || r.sucChuaToiDa || 2);
+                    const u = utilByRoom[code] || { elec: 0, water: 0 };
+                    return { code, c: cat, v: [priceMil, area, cap, u.elec, u.water] };
+                });
+
+                if (rows.length > 0) {
+                    ranges = AX.map((_, i) => {
+                        const vals = rows.map(r => r.v[i]);
+                        const mn = Math.min(...vals);
+                        const mx = Math.max(...vals);
+                        return mn === mx ? [Math.max(0, mn - 1), mx + 1] : [mn, mx];
+                    });
+                }
+
+                computeLayout();
+                buildAxes();
+                updateCounter();
+                draw();
+            }
+        };
+    })();
+
+    // ==================== 4. Render Dashboard Summary + Load Real Breakdown ====================
     function renderDashboardSummary(data) {
         if (!data) return;
 
@@ -266,23 +895,15 @@
         document.getElementById('kpiTicketBadge').innerText = `${data.urgentTickets || 0} Khẩn cấp`;
         document.getElementById('kpiTicketSub').innerText = `${repairing} đang sửa, ${waiting} chờ xử lý`;
 
-        // Room status donut
+        // Room status summary strip
         document.getElementById('statDangO').innerText = occ;
         document.getElementById('statTrong').innerText = empty;
         document.getElementById('statBaoTri').innerText = maint;
         document.getElementById('statDaDat').innerText = resv;
-        document.getElementById('roomChartTotalText').innerText = `Tổng cộng: ${total} phòng (${data.activeContractsCount || 0} HĐ hiệu lực)`;
-        roomStatusChartInstance.data.datasets[0].data = [occ, empty, maint, resv];
-        roomStatusChartInstance.update();
+        document.getElementById('roomChartTotalText').innerText = `${total} phòng • ${data.activeContractsCount || 0} HĐ`;
 
-        // 6-month revenue bar chart
-        const series = Array.isArray(data.sixMonthSeries) ? data.sixMonthSeries : [];
-        if (series.length > 0) {
-            revenueChartInstance.data.labels = series.map(s => s.monthLabel || '');
-            revenueChartInstance.data.datasets[0].data = series.map(s => Number(s.collectedMillions || 0));
-            revenueChartInstance.data.datasets[1].data = series.map(s => Number(s.debtMillions || 0));
-            revenueChartInstance.update();
-        }
+        // Update u098 Trend Chart (real data only)
+        ssU098.update(data);
 
         // Urgent Tasks Table
         const tasks = Array.isArray(data.urgentTasks) ? data.urgentTasks : [];
@@ -313,6 +934,46 @@
         `).join('');
     }
 
+    async function loadDashboardAnalytics(buildingKey) {
+        try {
+            const [invRes, roomRes] = await Promise.all([
+                fetch('/api/hoadon', { credentials: 'same-origin' }),
+                fetch('/api/phong', { credentials: 'same-origin' })
+            ]);
+            const invJson = invRes.ok ? await invRes.json() : null;
+            const roomJson = roomRes.ok ? await roomRes.json() : null;
+
+            let invoices = Array.isArray(invJson) ? invJson : (invJson && Array.isArray(invJson.items) ? invJson.items : (invJson && Array.isArray(invJson.data) ? invJson.data : []));
+            let rooms = Array.isArray(roomJson) ? roomJson : (roomJson && Array.isArray(roomJson.items) ? roomJson.items : (roomJson && Array.isArray(roomJson.data) ? roomJson.data : []));
+
+            const bKey = String(buildingKey || 'all').toUpperCase();
+            if (bKey === 'A' || bKey === 'B') {
+                const matchRoom = rc => String(rc || '').toUpperCase().startsWith(bKey) || String(rc || '').toUpperCase().includes(`-${bKey}`);
+                const filteredRooms = rooms.filter(r => matchRoom(r.roomCode || r.kyHieuPhong) || String(r.buildingName || '').toUpperCase().includes(bKey));
+                if (filteredRooms.length > 0) rooms = filteredRooms;
+                const filteredInv = invoices.filter(i => matchRoom(i.roomCode));
+                if (filteredInv.length > 0) invoices = filteredInv;
+            }
+
+            const breakdown = { room: 0, electric: 0, water: 0, service: 0, debt: 0 };
+            invoices.forEach(inv => {
+                breakdown.room += Number(inv.roomPrice || 0);
+                breakdown.electric += Number(inv.electricPrice || 0);
+                breakdown.water += Number(inv.waterPrice || 0);
+                breakdown.service += Number(inv.servicePrice || 0);
+                const st = String(inv.status || '').toLowerCase();
+                if (st !== 'đã thanh toán') {
+                    breakdown.debt += Number(inv.remainingAmount ?? inv.totalAmount ?? 0);
+                }
+            });
+
+            ssU097.update(breakdown);
+            ssU387.update(rooms, invoices);
+        } catch (_) {
+            // Keep existing chart state safely if secondary endpoint temporarily unavailable
+        }
+    }
+
     async function loadDashboardSummary(buildingKey) {
         try {
             const res = await fetch(`/api/dashboard/summary?building=${encodeURIComponent(buildingKey || 'all')}`);
@@ -322,26 +983,25 @@
             const data = await res.json();
             renderDashboardSummary(data);
         } catch (err) {
-            console.error('Lỗi tải Dashboard Summary:', err);
-            document.getElementById('urgentTasksCountBadge').innerText = 'Lỗi tải dữ liệu';
             document.getElementById('urgentTasksBody').innerHTML = `
                 <tr>
                     <td colspan="7" class="text-center text-danger py-4">
-                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Không thể tải dữ liệu từ /api/dashboard/summary (${escapeHtml(err.message)}). Vui lòng kiểm tra kết nối và tải lại trang.
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Không thể tải dữ liệu từ Supabase API (${escapeHtml(err.message)}).
                     </td>
                 </tr>`;
         }
+        loadDashboardAnalytics(buildingKey);
     }
 
-    function filterDashboardBuilding(key, el) {
-        const label = el ? el.innerText.trim() : 'Tất cả tòa nhà';
+    function filterDashboardBuilding(buildingKey, element) {
+        document.querySelectorAll('#buildingDropdownBtn + .dropdown-menu .dropdown-item').forEach(el => el.classList.remove('active'));
+        if (element) element.classList.add('active');
+        const label = element ? element.innerText.trim() : 'Tất cả tòa nhà';
         document.getElementById('buildingDropdownBtn').innerText = label;
-        document.querySelectorAll('#buildingDropdownBtn + .dropdown-menu .dropdown-item').forEach(a => a.classList.remove('active'));
-        if (el) el.classList.add('active');
-        loadDashboardSummary(key);
+        loadDashboardSummary(buildingKey);
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('DOMContentLoaded', () => {
         loadDashboardSummary('all');
     });
 </script>

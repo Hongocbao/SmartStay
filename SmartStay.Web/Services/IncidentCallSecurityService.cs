@@ -68,6 +68,7 @@ public interface IIncidentCallSecurityService
     Task<ServiceOperationResult<CallSessionDto>> RejectCallAsync(UserScopeContext user, string sessionId, CallDecisionRequestDto? req, string? ipAddress, CancellationToken ct = default);
     Task<ServiceOperationResult<CallSessionDto>> EndCallAsync(UserScopeContext user, string sessionId, CallDecisionRequestDto? req, string? ipAddress, CancellationToken ct = default);
     Task<ServiceOperationResult<List<CallSessionDto>>> GetActiveCallsAsync(UserScopeContext user, CancellationToken ct = default);
+    Task<ServiceOperationResult<List<CallHistoryItemDto>>> GetCallHistoryAsync(UserScopeContext user, string? contextType, string? contextId, CancellationToken ct = default);
     Task<ServiceOperationResult<object>> GetMyCallStatusAsync(UserScopeContext user, CancellationToken ct = default);
 
     Task<ServiceOperationResult<object>> ManageUserCallRestrictionAsync(UserScopeContext actor, int targetUserId, ManageCallRestrictionRequestDto req, string? ipAddress, CancellationToken ct = default);
@@ -1024,9 +1025,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         try
         {
                 var now = DateTime.UtcNow;
-                var callPurpose = CallPurpose.Normalize(req.CallPurpose, req.IncidentId);
-                var isRentalInquiry = callPurpose == CallPurpose.RentalInquiry;
-                var isSocialChat = callPurpose == CallPurpose.SocialChat;
+                var contextType = CallContextType.Normalize(req.ContextType, req.CallPurpose, req.IncidentId, req.SocialRoomId);
+                var callPurpose = CallContextType.ToCallPurpose(contextType);
+                var isRentalInquiry = contextType == CallContextType.Booking;
+                var isSocialChat = contextType == CallContextType.SocialChat;
 
                 PhieuSuCo? phieu = null;
                 Phong? targetRoom = null;
@@ -1035,12 +1037,16 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 string roomCode;
                 string ticketCode = string.Empty;
                 string callPriority;
+                string resolvedContextId = (req.ContextId ?? string.Empty).Trim();
+                var participantIdSet = new HashSet<int> { user.UserId };
                 int? explicitTargetUserId = req.TargetUserId.HasValue && req.TargetUserId.Value > 0
                     ? req.TargetUserId.Value
                     : null;
                 long? socialRoomId = req.SocialRoomId.HasValue && req.SocialRoomId.Value > 0
                     ? req.SocialRoomId.Value
-                    : null;
+                    : (isSocialChat && long.TryParse(resolvedContextId, out var parsedSocialId) && parsedSocialId > 0
+                        ? parsedSocialId
+                        : null);
                 List<int> socialRingMemberIds = new();
 
                 if (isSocialChat)
@@ -1108,6 +1114,11 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     roomId = targetRoom.MaPhong;
                     roomCode = targetRoom.KyHieuPhong;
                     ticketCode = socialRoomId.HasValue ? $"CHAT-{socialRoomId.Value}" : $"DIRECT-{explicitTargetUserId}";
+                    resolvedContextId = socialRoomId.HasValue
+                        ? socialRoomId.Value.ToString()
+                        : (explicitTargetUserId?.ToString() ?? string.Empty);
+                    foreach (var mUid in socialRingMemberIds) participantIdSet.Add(mUid);
+                    if (explicitTargetUserId.HasValue) participantIdSet.Add(explicitTargetUserId.Value);
                     callPriority = CallPriority.PriorityResident;
                 }
                 else if (!isRentalInquiry)
@@ -1148,6 +1159,13 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                         return ServiceOperationResult<CallSessionDto>.Fail(403, "FORBIDDEN", "Bạn không có quyền khởi tạo cuộc gọi cho sự cố thuộc phòng hoặc tòa nhà khác.");
                     }
 
+                    // 2b. Nếu phiếu đã phân công KTV cụ thể, KTV khác không được gọi vào phiếu này
+                    if (user.Role == "KyThuat" && phieu.NguoiDuocGiao.HasValue && phieu.NguoiDuocGiao.Value != user.UserId)
+                    {
+                        return ServiceOperationResult<CallSessionDto>.Fail(403, "FORBIDDEN",
+                            "Phiếu sự cố này đã được giao cho kỹ thuật viên khác.");
+                    }
+
                     // 3. Kiểm tra trạng thái sự cố (chỉ gọi được khi Open hoặc InProgress)
                     if (!IncidentStatus.CanInitiateCall(profile.TrangThaiChuan))
                     {
@@ -1159,11 +1177,19 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                             $"Sự cố đang ở trạng thái {profile.TrangThaiChuan}, không thể khởi tạo cuộc gọi.");
                     }
 
+                    resolvedContextId = phieu.MaPhieuSuCo.ToString();
+                    if (phieu.MaCuDanNavigation != null) participantIdSet.Add(phieu.MaCuDanNavigation.MaNguoiDung);
+                    if (phieu.NguoiDuocGiao.HasValue && phieu.NguoiDuocGiao.Value > 0) participantIdSet.Add(phieu.NguoiDuocGiao.Value);
                     callPriority = CallPriority.PriorityResident;
                 }
                 else
                 {
-                    // Luồng Tư vấn thuê phòng cho tài khoản mới / khách tiềm năng (không có hợp đồng hiệu lực) hoặc cư dân tìm hiểu phòng khác
+                    if (user.Role == "KyThuat")
+                    {
+                        return ServiceOperationResult<CallSessionDto>.Fail(403, "FORBIDDEN",
+                            "Kỹ thuật viên không thuộc phạm vi tư vấn/duyệt thuê phòng.");
+                    }
+                    // Luồng Tư vấn thuê phòng (booking) cho tài khoản mới / khách tiềm năng hoặc Admin/BQL gọi xác nhận phiếu DKP-...
                     if (req.RoomId.HasValue && req.RoomId.Value > 0)
                     {
                         targetRoom = await _db.Phongs.AsNoTracking()
@@ -1199,7 +1225,14 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     buildingId = targetRoom.MaToaNha;
                     roomId = targetRoom.MaPhong;
                     roomCode = targetRoom.KyHieuPhong;
-                    ticketCode = $"TV-{roomCode}";
+                    if (string.IsNullOrWhiteSpace(resolvedContextId))
+                    {
+                        resolvedContextId = $"ROOM-{roomId}";
+                    }
+                    ticketCode = resolvedContextId.StartsWith("DKP-", StringComparison.OrdinalIgnoreCase)
+                        ? resolvedContextId
+                        : $"TV-{roomCode}";
+                    if (explicitTargetUserId.HasValue) participantIdSet.Add(explicitTargetUserId.Value);
                     callPriority = user.ActiveRoomId.HasValue || user.IsStaff
                         ? CallPriority.PriorityResident
                         : CallPriority.StandardInquiry;
@@ -1488,6 +1521,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     targetRole = "QuanLy";
                 }
 
+                var serializedParticipants = SerializeParticipantIds(participantIdSet);
                 var session = new PhienGoiSuCo
                 {
                     MaPhienGoi = sessionId,
@@ -1497,6 +1531,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     MaNguoiKhoiTao = user.UserId,
                     MaNguoiNhan = explicitTargetUserId,
                     MaPhongChat = socialRoomId,
+                    ContextType = contextType,
+                    ContextId = resolvedContextId,
+                    CallerId = user.UserId,
+                    ParticipantIds = serializedParticipants,
                     VaiTroMucTieu = targetRole,
                     LoaiCuocGoi = normalizedMode,
                     LoaiYeuCau = callPurpose,
@@ -1556,6 +1594,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     IncidentId = phieu?.MaPhieuSuCo,
                     TicketCode = ticketCode,
                     CallPurpose = callPurpose,
+                    ContextType = contextType,
+                    ContextId = resolvedContextId,
+                    CallerId = user.UserId,
+                    ParticipantIds = participantIdSet.OrderBy(x => x).ToList(),
                     CallPriority = callPriority,
                     BuildingId = buildingId,
                     RoomId = roomId,
@@ -1581,6 +1623,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     IncidentId = dto.IncidentId,
                     TicketCode = dto.TicketCode,
                     CallPurpose = dto.CallPurpose,
+                    ContextType = dto.ContextType,
+                    ContextId = dto.ContextId,
+                    CallerId = dto.CallerId,
+                    ParticipantIds = dto.ParticipantIds,
                     CallPriority = dto.CallPriority,
                     BuildingId = dto.BuildingId,
                     RoomId = dto.RoomId,
@@ -1609,7 +1655,7 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 {
                     await _hubContext.Clients.Group($"user_{explicitTargetUserId.Value}").SendAsync("IncomingIncidentCall", ringNotification, ct);
                 }
-                else if (user.IsStaff && targetRole == "CuDan" && phieu != null)
+                else if (user.IsStaff && targetRole == "CuDan" && phieu?.MaCuDanNavigation != null)
                 {
                     var residentUserId = phieu.MaCuDanNavigation.MaNguoiDung;
                     await _hubContext.Clients.Group($"user_{residentUserId}").SendAsync("IncomingIncidentCall", ringNotification, ct);
@@ -1645,16 +1691,17 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             if (session == null)
                 return ServiceOperationResult<CallSessionDto>.Fail(404, "SESSION_NOT_FOUND", "Không tìm thấy phiên gọi.");
 
+            var isSocialCall = string.Equals(session.LoaiYeuCau, CallPurpose.SocialChat, StringComparison.OrdinalIgnoreCase);
             var residentUserId = session.MaPhieuSuCoNavigation?.MaCuDanNavigation?.MaNguoiDung;
             var isDirectTarget = session.MaNguoiNhan.HasValue && session.MaNguoiNhan.Value == user.UserId && session.MaNguoiKhoiTao != user.UserId;
             var isSocialMember = session.MaPhongChat.HasValue && session.MaNguoiKhoiTao != user.UserId
                 && await _db.ChatRoomMembers.AsNoTracking().AnyAsync(m => m.RoomId == session.MaPhongChat.Value && m.UserId == user.UserId, ct);
             var isTargetResident = isDirectTarget || isSocialMember
-                || (!user.IsStaff && session.VaiTroMucTieu == "CuDan" && residentUserId.HasValue && residentUserId.Value == user.UserId);
+                || (!isSocialCall && !user.IsStaff && session.VaiTroMucTieu == "CuDan" && residentUserId.HasValue && residentUserId.Value == user.UserId);
             var roleMatchesTarget = user.Role == "Admin"
                 || string.Equals(user.Role, session.VaiTroMucTieu, StringComparison.OrdinalIgnoreCase)
                 || (user.Role == "QuanLy" && string.Equals(session.VaiTroMucTieu, "KyThuat", StringComparison.OrdinalIgnoreCase));
-            var isAuthorizedStaff = user.IsStaff && roleMatchesTarget
+            var isAuthorizedStaff = !isSocialCall && user.IsStaff && roleMatchesTarget
                 && HasBuildingScopeAccess(user, session.MaToaNha) && session.MaNguoiKhoiTao != user.UserId;
 
             if (!isTargetResident && !isAuthorizedStaff)
@@ -1731,6 +1778,14 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             session.TrangThai = CallSessionStatus.Connected;
             session.MaNguoiTiepNhan = user.UserId;
             session.KetNoiLuc = now;
+            var acceptedParticipants = ParseParticipantIds(session.ParticipantIds);
+            acceptedParticipants.Add(session.MaNguoiKhoiTao);
+            acceptedParticipants.Add(user.UserId);
+            var updatedParticipantsJson = SerializeParticipantIds(acceptedParticipants);
+            session.ParticipantIds = updatedParticipantsJson;
+            await _db.PhienGoiSuCos
+                .Where(c => c.MaPhienGoi == sessionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ParticipantIds, updatedParticipantsJson), ct);
 
             await RecordAuditAsync(user.UserId, IncidentCallAuditActions.CallAccepted, "PhienGoiSuCo",
                 sessionId, new { Status = CallSessionStatus.Ringing },
@@ -1740,13 +1795,16 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             var dto = ToCallDto(session, user.FullName, includeSecret: true);
             await _hubContext.Clients.Group($"user_{session.MaNguoiKhoiTao}").SendAsync("CallSessionAccepted", dto, ct);
             await _hubContext.Clients.Group($"call_ch_{session.ChannelGroupHash}").SendAsync("CallSessionAccepted", dto, ct);
-            await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionClaimed", new
+            if (!isSocialCall)
             {
-                sessionId = session.MaPhienGoi,
-                incidentId = session.MaPhieuSuCo,
-                acceptedByUserId = user.UserId,
-                acceptedByName = user.FullName
-            }, ct);
+                await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionClaimed", new
+                {
+                    sessionId = session.MaPhienGoi,
+                    incidentId = session.MaPhieuSuCo,
+                    acceptedByUserId = user.UserId,
+                    acceptedByName = user.FullName
+                }, ct);
+            }
 
             return ServiceOperationResult<CallSessionDto>.Ok(dto, "Đã tiếp nhận cuộc gọi.");
     }
@@ -1767,13 +1825,14 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             if (session == null)
                 return ServiceOperationResult<CallSessionDto>.Fail(404, "SESSION_NOT_FOUND", "Không tìm thấy phiên gọi.");
 
+            var isSocialCall = string.Equals(session.LoaiYeuCau, CallPurpose.SocialChat, StringComparison.OrdinalIgnoreCase);
             var residentUserId = session.MaPhieuSuCoNavigation?.MaCuDanNavigation?.MaNguoiDung;
             var isDirectTarget = session.MaNguoiNhan.HasValue && session.MaNguoiNhan.Value == user.UserId && session.MaNguoiKhoiTao != user.UserId;
             var isSocialMember = session.MaPhongChat.HasValue && session.MaNguoiKhoiTao != user.UserId
                 && await _db.ChatRoomMembers.AsNoTracking().AnyAsync(m => m.RoomId == session.MaPhongChat.Value && m.UserId == user.UserId, ct);
             var isTargetResident = isDirectTarget || isSocialMember
-                || (!user.IsStaff && session.VaiTroMucTieu == "CuDan" && residentUserId.HasValue && residentUserId.Value == user.UserId);
-            var isAuthorizedStaff = user.IsStaff
+                || (!isSocialCall && !user.IsStaff && session.VaiTroMucTieu == "CuDan" && residentUserId.HasValue && residentUserId.Value == user.UserId);
+            var isAuthorizedStaff = !isSocialCall && user.IsStaff
                 && (user.IsAdmin
                     || user.Role == session.VaiTroMucTieu
                     || (user.Role == "QuanLy" && session.VaiTroMucTieu == "KyThuat"))
@@ -1829,7 +1888,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             if (session.MaNguoiNhan.HasValue)
                 await _hubContext.Clients.Group($"user_{session.MaNguoiNhan.Value}").SendAsync("CallSessionRejected", dto, ct);
             await _hubContext.Clients.Group($"call_ch_{session.ChannelGroupHash}").SendAsync("CallSessionRejected", dto, ct);
-            await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionEnded", dto, ct);
+            if (!isSocialCall)
+            {
+                await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionEnded", dto, ct);
+            }
 
             return ServiceOperationResult<CallSessionDto>.Ok(dto, "Đã từ chối cuộc gọi.");
     }
@@ -1910,6 +1972,8 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 new { Status = session.TrangThai, session.ThoiLuongGiay, session.LyDoKetThuc, EndedAtUtc = now },
                 ipAddress, ct);
 
+            var isSocialCall = string.Equals(session.ContextType, CallContextType.SocialChat, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(session.LoaiYeuCau, CallPurpose.SocialChat, StringComparison.OrdinalIgnoreCase);
             var dto = ToCallDto(session, session.MaNguoiTiepNhanNavigation?.HoTen, includeSecret: false);
             await _hubContext.Clients.Group($"user_{session.MaNguoiKhoiTao}").SendAsync("CallSessionEnded", dto, ct);
             if (session.MaNguoiTiepNhan.HasValue)
@@ -1917,7 +1981,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             if (session.MaNguoiNhan.HasValue)
                 await _hubContext.Clients.Group($"user_{session.MaNguoiNhan.Value}").SendAsync("CallSessionEnded", dto, ct);
             await _hubContext.Clients.Group($"call_ch_{session.ChannelGroupHash}").SendAsync("CallSessionEnded", dto, ct);
-            await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionEnded", dto, ct);
+            if (!isSocialCall)
+            {
+                await NotifyBuildingDutyAsync(session.MaToaNha, "CallSessionEnded", dto, ct);
+            }
 
             return ServiceOperationResult<CallSessionDto>.Ok(dto, "Đã kết thúc phiên gọi.");
     }
@@ -1996,12 +2063,20 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     && c.MaPhieuSuCoNavigation != null
                     && c.MaPhieuSuCoNavigation.MaCuDanNavigation.MaNguoiDung == user.UserId));
         }
-        else if (!user.IsAdmin)
+        else
         {
-            if (!user.ManagedBuildingId.HasValue)
-                return ServiceOperationResult<List<CallSessionDto>>.Ok(new List<CallSessionDto>());
-            var bId = user.ManagedBuildingId.Value;
-            query = query.Where(c => c.MaToaNha == bId);
+            // Cuộc gọi Chat cư dân (SocialChat) chỉ đổ chuông tới đúng thành viên trong phòng chat, tuyệt đối không đổ sang Admin/Ban Quản lý.
+            query = query.Where(c => c.LoaiYeuCau != CallPurpose.SocialChat
+                || c.MaNguoiKhoiTao == user.UserId
+                || c.MaNguoiNhan == user.UserId);
+
+            if (!user.IsAdmin)
+            {
+                if (!user.ManagedBuildingId.HasValue)
+                    return ServiceOperationResult<List<CallSessionDto>>.Ok(new List<CallSessionDto>());
+                var bId = user.ManagedBuildingId.Value;
+                query = query.Where(c => c.MaToaNha == bId);
+            }
         }
 
         if (user.IsStaff && !user.IsAdmin)
@@ -2019,6 +2094,145 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             .ToListAsync(ct);
         var result = list.Select(c => ToCallDto(c, c.MaNguoiTiepNhanNavigation?.HoTen, includeSecret: c.MaNguoiKhoiTao == user.UserId || c.MaNguoiTiepNhan == user.UserId)).ToList();
         return ServiceOperationResult<List<CallSessionDto>>.Ok(result);
+    }
+
+    public async Task<ServiceOperationResult<List<CallHistoryItemDto>>> GetCallHistoryAsync(
+        UserScopeContext user,
+        string? contextType,
+        string? contextId,
+        CancellationToken ct = default)
+    {
+        var normalizedType = string.IsNullOrWhiteSpace(contextType)
+            ? string.Empty
+            : CallContextType.Normalize(contextType);
+        var trimmedId = (contextId ?? string.Empty).Trim();
+
+        if (normalizedType == CallContextType.SocialChat)
+        {
+            if (!long.TryParse(trimmedId, out var chatRoomId) || chatRoomId <= 0)
+            {
+                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(400, "INVALID_CONTEXT_ID",
+                    "Thiếu mã phòng chat hợp lệ.");
+            }
+
+            // Chặn tuyệt đối Admin / Quản lý / người ngoài xem lịch sử cuộc gọi social_chat nếu không phải thành viên phòng chat
+            var isMember = await _db.ChatRoomMembers.AsNoTracking()
+                .AnyAsync(m => m.RoomId == chatRoomId && m.UserId == user.UserId, ct);
+            if (!isMember)
+            {
+                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(403, "FORBIDDEN",
+                    "Bạn không có quyền xem lịch sử cuộc gọi của phòng chat riêng tư này.");
+            }
+
+            var socialSessions = await _db.PhienGoiSuCos.AsNoTracking()
+                .Include(c => c.MaNguoiKhoiTaoNavigation).ThenInclude(u => u.MaVaiTroNavigation)
+                .Include(c => c.MaNguoiTiepNhanNavigation)
+                .Where(c => c.ContextType == CallContextType.SocialChat && c.ContextId == trimmedId)
+                .OrderByDescending(c => c.KhoiTaoLuc)
+                .Take(30)
+                .ToListAsync(ct);
+
+            var socialItems = socialSessions
+                .Where(c => (c.CallerId ?? c.MaNguoiKhoiTao) == user.UserId
+                    || c.MaNguoiTiepNhan == user.UserId
+                    || c.MaNguoiNhan == user.UserId
+                    || ParseParticipantIds(c.ParticipantIds).Contains(user.UserId))
+                .Select(c => new CallHistoryItemDto
+                {
+                    MaCuocGoi = c.MaPhienGoi,
+                    ContextType = CallContextType.SocialChat,
+                    ContextId = c.ContextId,
+                    CallerId = c.CallerId ?? c.MaNguoiKhoiTao,
+                    ParticipantIds = ParseParticipantIds(c.ParticipantIds).OrderBy(x => x).ToList(),
+                    NguoiGoi = c.MaNguoiKhoiTaoNavigation?.HoTen ?? $"User #{c.MaNguoiKhoiTao}",
+                    VaiTroNguoiGoi = CallSignalingEngine.NormalizeRole(c.MaNguoiKhoiTaoNavigation?.MaVaiTroNavigation?.TenVaiTro),
+                    NguoiNhan = c.MaNguoiTiepNhanNavigation?.HoTen ?? "Thành viên nhóm",
+                    VaiTroNguoiNhan = "CuDan",
+                    LoaiCuocGoi = c.LoaiCuocGoi,
+                    NoiDungTraoDoi = c.LyDoKetThuc ?? c.TrangThai,
+                    ThoiLuongGiay = c.ThoiLuongGiay,
+                    TrangThai = c.TrangThai,
+                    ThoiDiem = c.KhoiTaoLuc
+                })
+                .ToList();
+
+            return ServiceOperationResult<List<CallHistoryItemDto>>.Ok(socialItems);
+        }
+
+        if (normalizedType == CallContextType.Booking && user.Role == "KyThuat")
+        {
+            return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(403, "FORBIDDEN",
+                "Kỹ thuật viên không có quyền xem lịch sử cuộc gọi tư vấn thuê phòng.");
+        }
+
+        if (normalizedType == CallContextType.Incident && int.TryParse(trimmedId, out var incId) && incId > 0)
+        {
+            var phieu = await _db.PhieuSuCos.AsNoTracking()
+                .Include(p => p.MaPhongNavigation)
+                .Include(p => p.MaCuDanNavigation)
+                .FirstOrDefaultAsync(p => p.MaPhieuSuCo == incId, ct);
+            if (phieu == null)
+                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(404, "INCIDENT_NOT_FOUND", "Không tìm thấy phiếu sự cố.");
+
+            var canAccess = await CanAccessIncidentAsync(user, phieu, phieu.MaPhongNavigation.MaToaNha);
+            if (!canAccess || (user.Role == "KyThuat" && phieu.NguoiDuocGiao.HasValue && phieu.NguoiDuocGiao.Value != user.UserId))
+            {
+                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(403, "FORBIDDEN",
+                    "Bạn không có quyền xem lịch sử cuộc gọi của phiếu sự cố này.");
+            }
+        }
+
+        var query = _db.NhatKyCuocGois.AsNoTracking()
+            .Where(n => n.ContextType != CallContextType.SocialChat);
+
+        if (!string.IsNullOrEmpty(normalizedType))
+        {
+            query = query.Where(n => n.ContextType == normalizedType);
+        }
+        if (!string.IsNullOrEmpty(trimmedId))
+        {
+            query = query.Where(n => n.ContextId == trimmedId);
+        }
+
+        var candidates = await query
+            .OrderByDescending(n => n.ThoiDiem)
+            .Take(80)
+            .ToListAsync(ct);
+
+        var allowStaffScope = (normalizedType == CallContextType.Incident || normalizedType == CallContextType.Booking)
+            && !string.IsNullOrEmpty(trimmedId)
+            && (user.IsAdmin || user.Role == "QuanLy");
+
+        var filtered = candidates
+            .Where(n =>
+            {
+                var pIds = ParseParticipantIds(n.ParticipantIds);
+                var isDirectParticipant = (n.CallerId ?? n.MaNguoiGoi) == user.UserId
+                    || n.MaNguoiNhan == user.UserId
+                    || pIds.Contains(user.UserId);
+                return isDirectParticipant || allowStaffScope;
+            })
+            .Take(20)
+            .Select(n => new CallHistoryItemDto
+            {
+                MaCuocGoi = n.MaCuocGoi,
+                ContextType = string.IsNullOrWhiteSpace(n.ContextType) ? CallContextType.Incident : n.ContextType,
+                ContextId = n.ContextId ?? string.Empty,
+                CallerId = n.CallerId ?? n.MaNguoiGoi,
+                ParticipantIds = ParseParticipantIds(n.ParticipantIds).OrderBy(x => x).ToList(),
+                NguoiGoi = n.NguoiGoi,
+                VaiTroNguoiGoi = n.VaiTroNguoiGoi,
+                NguoiNhan = n.NguoiNhan,
+                VaiTroNguoiNhan = n.VaiTroNguoiNhan,
+                LoaiCuocGoi = n.LoaiCuocGoi,
+                NoiDungTraoDoi = n.NoiDungTraoDoi,
+                ThoiLuongGiay = n.ThoiLuongGiay,
+                TrangThai = n.TrangThai,
+                ThoiDiem = n.ThoiDiem
+            })
+            .ToList();
+
+        return ServiceOperationResult<List<CallHistoryItemDto>>.Ok(filtered);
     }
 
     public async Task<ServiceOperationResult<object>> GetMyCallStatusAsync(UserScopeContext user, CancellationToken ct = default)
@@ -2462,13 +2676,52 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
         return (false, restriction.SoLanCanhBao, null);
     }
 
-    private async Task PersistCallHistorySummaryAsync(PhienGoiSuCo session, string? receiverName, CancellationToken ct)
+    private static HashSet<int> ParseParticipantIds(string? rawJson)
     {
+        var set = new HashSet<int>();
+        if (string.IsNullOrWhiteSpace(rawJson)) return set;
         try
         {
+            var list = JsonSerializer.Deserialize<List<int>>(rawJson);
+            if (list != null)
+            {
+                foreach (var id in list)
+                    if (id > 0) set.Add(id);
+            }
+        }
+        catch { }
+        return set;
+    }
+
+    private static string SerializeParticipantIds(IEnumerable<int> ids)
+    {
+        var sorted = ids.Where(id => id > 0).Distinct().OrderBy(id => id).ToList();
+        return JsonSerializer.Serialize(sorted);
+    }
+
+    private async Task PersistCallHistorySummaryAsync(PhienGoiSuCo session, string? receiverName, CancellationToken ct)
+    {
+        // Cuộc gọi riêng tư social_chat tuyệt đối KHÔNG ghi vào bảng NhatKyCuocGoi nghiệp vụ (chỉ ghi trong chat_messages của phòng đó)
+        var resolvedContextType = CallContextType.Normalize(session.ContextType, session.LoaiYeuCau, session.MaPhieuSuCo, session.MaPhongChat);
+        if (resolvedContextType == CallContextType.SocialChat)
+        {
+            return;
+        }
+
+        try
+        {
+            var resolvedContextId = !string.IsNullOrWhiteSpace(session.ContextId)
+                ? session.ContextId
+                : (session.MaPhieuSuCo.HasValue ? session.MaPhieuSuCo.Value.ToString() : $"ROOM-{session.MaPhong}");
+            var participants = ParseParticipantIds(session.ParticipantIds);
+            participants.Add(session.MaNguoiKhoiTao);
+            if (session.MaNguoiTiepNhan.HasValue) participants.Add(session.MaNguoiTiepNhan.Value);
+            if (session.MaNguoiNhan.HasValue) participants.Add(session.MaNguoiNhan.Value);
+            var participantsJson = SerializeParticipantIds(participants);
+
             var summaryPrefix = session.MaPhieuSuCo.HasValue
                 ? $"Sự cố #{session.MaPhieuSuCo}"
-                : $"Tư vấn thuê phòng {(session.MaPhongNavigation?.KyHieuPhong ?? $"#{session.MaPhong}")}";
+                : $"Tư vấn thuê phòng {(session.MaPhongNavigation?.KyHieuPhong ?? resolvedContextId)}";
             var existing = await _db.NhatKyCuocGois.FirstOrDefaultAsync(n => n.MaCuocGoi == session.MaPhienGoi, ct);
             if (existing == null)
             {
@@ -2476,8 +2729,12 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                 {
                     MaCuocGoi = session.MaPhienGoi,
                     MaNguoiGoi = session.MaNguoiKhoiTao,
-                    MaNguoiNhan = session.MaNguoiTiepNhan,
+                    MaNguoiNhan = session.MaNguoiTiepNhan ?? session.MaNguoiNhan,
                     MaPhong = session.MaPhong,
+                    ContextType = resolvedContextType,
+                    ContextId = resolvedContextId,
+                    CallerId = session.CallerId ?? session.MaNguoiKhoiTao,
+                    ParticipantIds = participantsJson,
                     NguoiGoi = session.MaNguoiKhoiTaoNavigation?.HoTen ?? $"User #{session.MaNguoiKhoiTao}",
                     VaiTroNguoiGoi = CallSignalingEngine.NormalizeRole(session.MaNguoiKhoiTaoNavigation?.MaVaiTroNavigation?.TenVaiTro),
                     NguoiNhan = receiverName ?? session.VaiTroMucTieu,
@@ -2491,7 +2748,11 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             }
             else
             {
-                existing.MaNguoiNhan = session.MaNguoiTiepNhan ?? existing.MaNguoiNhan;
+                existing.MaNguoiNhan = session.MaNguoiTiepNhan ?? session.MaNguoiNhan ?? existing.MaNguoiNhan;
+                existing.ContextType = resolvedContextType;
+                existing.ContextId = resolvedContextId;
+                existing.CallerId = session.CallerId ?? session.MaNguoiKhoiTao;
+                existing.ParticipantIds = participantsJson;
                 if (!string.IsNullOrWhiteSpace(receiverName)) existing.NguoiNhan = receiverName;
                 existing.ThoiLuongGiay = Math.Max(existing.ThoiLuongGiay, session.ThoiLuongGiay);
                 existing.TrangThai = session.TrangThai;
@@ -2580,6 +2841,10 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             IncidentId = session.MaPhieuSuCo,
             TicketCode = ticketCode,
             CallPurpose = string.IsNullOrWhiteSpace(session.LoaiYeuCau) ? CallPurpose.Maintenance : session.LoaiYeuCau,
+            ContextType = CallContextType.Normalize(session.ContextType, session.LoaiYeuCau, session.MaPhieuSuCo, session.MaPhongChat),
+            ContextId = session.ContextId ?? string.Empty,
+            CallerId = session.CallerId ?? session.MaNguoiKhoiTao,
+            ParticipantIds = ParseParticipantIds(session.ParticipantIds).OrderBy(x => x).ToList(),
             CallPriority = string.IsNullOrWhiteSpace(session.MucDoUuTienGoi) ? CallPriority.PriorityResident : session.MucDoUuTienGoi,
             BuildingId = session.MaToaNha,
             RoomId = session.MaPhong,

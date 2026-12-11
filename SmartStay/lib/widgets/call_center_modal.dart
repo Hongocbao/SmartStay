@@ -13,7 +13,6 @@ import '../utils/provider_scope.dart';
 import '../theme/smartstay_theme.dart';
 
 const _callPrimary = Color(0xFF4F46E5);
-const _callTextPrimary = Color(0xFF0F172A);
 const _callTextSecondary = Color(0xFF64748B);
 
 /// Hiển thị hộp thoại Tổng Đài Gọi Thoại & Video Call trực tiếp giữa Người dùng, Ban Quản lý và Admin.
@@ -28,6 +27,8 @@ Future<void> showSmartStayCallModal(
   int? socialRoomId,
   String? initialTargetRole,
   String? initialTargetName,
+  List<String> participantNames = const [],
+  bool isGroupCall = false,
   bool initialVideo = true,
   bool autoStart = false,
   Map<String, dynamic>? incomingCall,
@@ -87,51 +88,12 @@ Future<void> showSmartStayCallModal(
       roomCode: roomCode,
       targetUserId: targetUserId,
       socialRoomId: socialRoomId,
+      participantNames: participantNames,
+      isGroupCall: isGroupCall,
       incomingCall: incomingCall,
     ),
   );
 }
-
-class _CallTargetPreset {
-  final String role;
-  final String label;
-  final String fullName;
-  final IconData icon;
-
-  const _CallTargetPreset({
-    required this.role,
-    required this.label,
-    required this.fullName,
-    required this.icon,
-  });
-}
-
-const List<_CallTargetPreset> _callPresets = [
-  _CallTargetPreset(
-    role: 'QuanLy',
-    label: 'Ban Quản lý',
-    fullName: 'Ban Quản Lý (Trực ca 24/7)',
-    icon: Icons.support_agent_rounded,
-  ),
-  _CallTargetPreset(
-    role: 'Admin',
-    label: 'Admin',
-    fullName: 'Admin Hệ Thống SmartStay',
-    icon: Icons.admin_panel_settings_rounded,
-  ),
-  _CallTargetPreset(
-    role: 'KyThuat',
-    label: 'Kỹ thuật viên',
-    fullName: 'Nguyễn Văn Bình (Kỹ thuật viên)',
-    icon: Icons.handyman_rounded,
-  ),
-  _CallTargetPreset(
-    role: 'CuDan',
-    label: 'Cư dân P.305',
-    fullName: 'Hồ Ngọc Bảo (Cư dân P.305)',
-    icon: Icons.person_pin_circle_rounded,
-  ),
-];
 
 class _SmartStayCallDialog extends StatefulWidget {
   final int? incidentId;
@@ -142,6 +104,8 @@ class _SmartStayCallDialog extends StatefulWidget {
   final int? socialRoomId;
   final String? initialTargetRole;
   final String? initialTargetName;
+  final List<String> participantNames;
+  final bool isGroupCall;
   final bool initialVideo;
   final bool autoStart;
   final Map<String, dynamic>? incomingCall;
@@ -155,6 +119,8 @@ class _SmartStayCallDialog extends StatefulWidget {
     this.socialRoomId,
     this.initialTargetRole,
     this.initialTargetName,
+    this.participantNames = const [],
+    this.isGroupCall = false,
     required this.initialVideo,
     this.autoStart = false,
     this.incomingCall,
@@ -196,14 +162,20 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
   String? _statusNote;
   List<Map<String, dynamic>> _callLogs = [];
 
+  bool get _isSocialChatMode =>
+      widget.callPurpose == 'SocialChat' ||
+      (widget.incomingCall?['callPurpose'] ?? '').toString().toLowerCase() ==
+          'socialchat';
+
   @override
   void initState() {
     super.initState();
     _isVideo = widget.initialVideo;
     _camOn = widget.initialVideo;
-    _targetRole = widget.initialTargetRole ?? 'QuanLy';
+    _targetRole = widget.initialTargetRole ?? (_isSocialChatMode ? 'CuDan' : 'QuanLy');
     _targetController = TextEditingController(
-      text: widget.initialTargetName ?? 'Ban Quản Lý (Trực ca 24/7)',
+      text: widget.initialTargetName ??
+          (_isSocialChatMode ? 'Cư dân SmartStay' : 'Ban Quản Lý (Trực ca 24/7)'),
     );
     _pulseController = AnimationController(
       vsync: this,
@@ -213,7 +185,9 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     _rtc.addListener(_onRtcChanged);
     unawaited(_rtc.ensureRenderersInitialized());
 
-    _loadRecentLogs();
+    if (!_isSocialChatMode) {
+      _loadRecentLogs();
+    }
 
     if (widget.incomingCall != null) {
       _incomingPending = true;
@@ -558,15 +532,42 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     }
   }
 
-  Future<void> _loadRecentLogs() async {
-    final snap = await _api.getSyncSnapshot();
-    if (!mounted || snap == null) return;
-    final raw = snap['cuocGois'];
-    if (raw is List) {
-      setState(() {
-        _callLogs = raw.whereType<Map<String, dynamic>>().toList();
-      });
+  String get _contextType {
+    if (_isSocialChatMode) return 'social_chat';
+    if (widget.callPurpose == 'RentalInquiry' ||
+        (widget.incomingCall?['contextType'] ?? '').toString() == 'booking') {
+      return 'booking';
     }
+    return 'incident';
+  }
+
+  String get _contextId {
+    final incomingCtxId = (widget.incomingCall?['contextId'] ?? '').toString().trim();
+    if (incomingCtxId.isNotEmpty) return incomingCtxId;
+    if (_isSocialChatMode) {
+      return widget.socialRoomId?.toString() ?? widget.targetUserId?.toString() ?? '';
+    }
+    if (_contextType == 'booking') {
+      if (widget.roomCode != null && widget.roomCode!.isNotEmpty) {
+        return widget.roomCode!;
+      }
+      return widget.roomId != null ? 'ROOM-${widget.roomId}' : '';
+    }
+    return widget.incidentId?.toString() ?? '';
+  }
+
+  Future<void> _loadRecentLogs() async {
+    if (_isSocialChatMode) return;
+    final ctxId = _contextId;
+    if (ctxId.isEmpty) return;
+    final list = await _api.getCallHistory(
+      contextType: _contextType,
+      contextId: ctxId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _callLogs = list;
+    });
   }
 
   String _formatDuration(int totalSeconds) {
@@ -600,6 +601,8 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
     final response = await _api.initiateIncidentCall(
       incidentId: (isRentalInquiry || isSocialChat) ? null : widget.incidentId,
       callPurpose: widget.callPurpose,
+      contextType: _contextType,
+      contextId: _contextId,
       roomId: widget.roomId,
       targetUserId: widget.targetUserId,
       socialRoomId: widget.socialRoomId,
@@ -747,13 +750,27 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
 
   @override
   Widget build(BuildContext context) {
+    final isSocialMode = _isSocialChatMode;
     final size = MediaQuery.of(context).size;
     final width = size.width;
     final height = size.height;
     final maxDialogWidth = _isFullscreen
         ? width
-        : (width > 720 ? 680.0 : width - 24);
+        : (isSocialMode
+              ? (width > 560 ? 520.0 : width - 24)
+              : (width > 720 ? 680.0 : width - 24));
     final maxDialogHeight = _isFullscreen ? height : 680.0;
+
+    final headerTitle = isSocialMode
+        ? (_targetController.text.trim().isNotEmpty
+              ? _targetController.text.trim()
+              : 'Cuộc gọi cư dân')
+        : 'Tổng Đài Thoại & Video Call SmartStay';
+    final headerSubtitle = isSocialMode
+        ? (widget.isGroupCall
+              ? 'Cuộc gọi nhóm · ${widget.participantNames.isNotEmpty ? widget.participantNames.length : 2} thành viên'
+              : (_isVideo ? 'Cuộc gọi Video riêng tư' : 'Cuộc gọi Thoại riêng tư'))
+        : 'Kết nối Người dùng • Ban Quản lý • Admin • Kỹ thuật viên';
 
     return Dialog(
       insetPadding: _isFullscreen
@@ -773,34 +790,36 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
-                ),
-              ),
+              color: const Color(0xFF0F172A),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.video_call_rounded,
-                    color: Colors.lightBlueAccent,
-                    size: 24,
+                  Icon(
+                    _isVideo
+                        ? Icons.videocam_outlined
+                        : Icons.call_outlined,
+                    color: const Color(0xFF93C5FD),
+                    size: 22,
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Tổng Đài Thoại & Video Call SmartStay',
-                          style: TextStyle(
+                          headerTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
                           ),
                         ),
                         Text(
-                          'Kết nối Người dùng • Ban Quản lý • Admin • Kỹ thuật viên',
-                          style: TextStyle(
+                          headerSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 11.5,
                           ),
@@ -824,10 +843,8 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                     icon: const Icon(Icons.close, color: Colors.white),
                     tooltip: 'Đóng',
                     onPressed: () {
-                      if (_inCall) {
-                        _endAndSaveCall().then((_) {
-                          if (context.mounted) Navigator.of(context).pop();
-                        });
+                      if (_inCall || _ringingOutgoing) {
+                        _endAndSaveCall();
                       } else {
                         Navigator.of(context).pop();
                       }
@@ -843,90 +860,92 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildVideoStage(),
-                    const SizedBox(height: 12),
-                    _buildCallControls(),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Chọn nhanh vai trò liên hệ:',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
-                        color: _callTextPrimary,
+                    if (isSocialMode && widget.participantNames.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        widget.isGroupCall
+                            ? 'Thành viên trong nhóm (${widget.participantNames.length})'
+                            : 'Người tham gia',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: SmartStayColors.mutedInkOf(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children:
-                          (widget.callPurpose == 'RentalInquiry'
-                                  ? _callPresets
-                                        .where(
-                                          (p) =>
-                                              p.role == 'QuanLy' ||
-                                              p.role == 'Admin',
-                                        )
-                                        .toList()
-                                  : _callPresets)
-                              .map((preset) {
-                        final selected =
-                            _targetRole == preset.role &&
-                            _targetController.text == preset.fullName;
-                        return InkWell(
-                          onTap: _inCall
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _targetRole = preset.role;
-                                    _targetController.text = preset.fullName;
-                                  });
-                                },
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? _callPrimary.withValues(alpha: 0.12)
-                                  : Colors.grey.shade100,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: selected
-                                    ? _callPrimary
-                                    : Colors.grey.shade300,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  preset.icon,
-                                  size: 16,
-                                  color: selected
-                                      ? _callPrimary
-                                      : _callTextSecondary,
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: widget.participantNames
+                            .map(
+                              (name) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  preset.label,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: selected
-                                        ? _callPrimary
-                                        : _callTextPrimary,
+                                decoration: BoxDecoration(
+                                  color: SmartStayColors.surfaceSubtleOf(context),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: SmartStayColors.borderOf(context),
                                   ),
                                 ),
-                              ],
-                            ),
+                                child: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: SmartStayColors.inkOf(context),
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    _buildCallControls(),
+                    if (!isSocialMode) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: SmartStayColors.accentSoftOf(context),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: SmartStayColors.accentOf(context)
+                                .withValues(alpha: 0.25),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _contextType == 'booking'
+                                  ? Icons.home_work_outlined
+                                  : Icons.build_circle_outlined,
+                              size: 18,
+                              color: SmartStayColors.accentOf(context),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _contextType == 'booking'
+                                    ? 'Tư vấn / Duyệt thuê phòng${_contextId.isNotEmpty ? ' · $_contextId' : ''}'
+                                    : 'Sự cố kỹ thuật${_contextId.isNotEmpty ? ' · #$_contextId' : ''}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: SmartStayColors.inkOf(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                     TextField(
                       controller: _targetController,
                       enabled: !_inCall,
@@ -1048,6 +1067,7 @@ class _SmartStayCallDialogState extends State<_SmartStayCallDialog>
                           ),
                         );
                       }),
+                    ],
                   ],
                 ),
               ),

@@ -101,12 +101,16 @@ public class XacNhanThanhToanDto
     public string? DuongDanBienLai { get; set; }
     public string? MaGiaoDich { get; set; }
     public string? GhiChu { get; set; }
+    public string? PhuongThucThanhToan { get; set; }
+    public string? PaymentMethod { get; set; }
 }
 
 public class DuyetThanhToanDto
 {
     public decimal? SoTienThucNhan { get; set; }
     public string? GhiChu { get; set; }
+    public string? PhuongThucThanhToan { get; set; }
+    public string? PaymentMethod { get; set; }
 }
 
 public class TuChoiThanhToanDto

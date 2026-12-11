@@ -117,6 +117,7 @@ class InvoiceProvider extends ChangeNotifier {
     required String receiptImageUrl,
     String? note,
     String? transactionCode,
+    String paymentMethod = 'vietqr',
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -131,6 +132,7 @@ class InvoiceProvider extends ChangeNotifier {
         receiptImageUrl,
         note,
         transactionCode: transactionCode,
+        paymentMethod: paymentMethod,
       );
       if (success) {
         await _dataService.syncFromBackend();

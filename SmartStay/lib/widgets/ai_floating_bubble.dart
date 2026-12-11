@@ -255,25 +255,91 @@ Future<AiToolExecutionResult?> executeSmartStayAiTools({
 
 class AiFloatingBubble extends StatefulWidget {
   final VoidCallback? onOpenFullScreen;
+  final double scrollProgress;
+  final bool showBackToTop;
+  final VoidCallback? onBackToTop;
 
-  const AiFloatingBubble({super.key, this.onOpenFullScreen});
+  const AiFloatingBubble({
+    super.key,
+    this.onOpenFullScreen,
+    this.scrollProgress = 0.0,
+    this.showBackToTop = false,
+    this.onBackToTop,
+  });
 
   @override
   State<AiFloatingBubble> createState() => _AiFloatingBubbleState();
 }
 
-class _AiFloatingBubbleState extends State<AiFloatingBubble> {
+class _AiFloatingBubbleState extends State<AiFloatingBubble>
+    with SingleTickerProviderStateMixin {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
+  late final AnimationController _revealController;
 
   bool _isOpen = false;
   String _lastSyncedSessionKey = '';
 
   @override
+  void initState() {
+    super.initState();
+    _revealController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+      reverseDuration: const Duration(milliseconds: 200),
+    );
+  }
+
+  @override
   void dispose() {
+    _revealController.dispose();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _toggleOpen(String roleMode) {
+    final next = !_isOpen;
+    if (next) {
+      final auth = context.read<AuthProvider>();
+      final aiProv = context.read<AiChatProvider>();
+      aiProv.syncRoleGreeting(
+        isAdmin: roleMode != 'resident',
+        roleMode: roleMode,
+        userName: auth.user?.fullName,
+        roomCode: auth.user?.effectiveRoomCode,
+      );
+      setState(() => _isOpen = true);
+      _revealController.forward(from: 0);
+      _scrollToBottom();
+    } else {
+      setState(() => _isOpen = false);
+      _revealController.reverse();
+    }
+  }
+
+  Widget _staggerSection(int index, Widget child) {
+    final start = (0.14 + index * 0.11).clamp(0.0, 0.7);
+    final end = (start + 0.36).clamp(0.25, 1.0);
+    final anim = CurvedAnimation(
+      parent: _revealController,
+      curve: Interval(start, end, curve: Curves.easeOutBack),
+      reverseCurve: Curves.easeIn,
+    );
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (_, c) {
+        final t = anim.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 8 * (1 - anim.value)),
+            child: c,
+          ),
+        );
+      },
+      child: child,
+    );
   }
 
   void _scrollToBottom() {
@@ -313,69 +379,78 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
     _scrollToBottom();
   }
 
-  Widget _buildLauncherButton(String roleMode, bool isCompactScreen) {
-    final labelText = _isOpen
-        ? 'Thu gọn'
-        : (isCompactScreen ? 'Trợ lý' : 'Trợ lý SmartStay');
-
-    return Material(
-      color: const Color(0xFF4F46E5),
-      elevation: 0,
-      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-      child: InkWell(
-        onTap: () {
-          final auth = context.read<AuthProvider>();
-          final aiProv = context.read<AiChatProvider>();
-          aiProv.syncRoleGreeting(
-            isAdmin: roleMode != 'resident',
-            roleMode: roleMode,
-            userName: auth.user?.fullName,
-            roomCode: auth.user?.effectiveRoomCode,
-          );
-          setState(() => _isOpen = !_isOpen);
-          if (_isOpen) _scrollToBottom();
-        },
-        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.symmetric(
-            horizontal: isCompactScreen ? 12 : 16,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-            border: Border.all(
-              color: const Color(0xFF4338CA),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                _isOpen
-                    ? Icons.close_rounded
-                    : Icons.chat_bubble_outline_rounded,
+  Widget _buildClosedFabContent(String roleMode) {
+    return Tooltip(
+      message: 'Trợ lý SmartStay',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('ai_morph_fab_trigger'),
+          onTap: () => _toggleOpen(roleMode),
+          customBorder: const CircleBorder(),
+          child: const SizedBox(
+            width: 56,
+            height: 56,
+            child: Center(
+              child: Icon(
+                Icons.chat_bubble_outline_rounded,
                 color: Colors.white,
-                size: 18,
+                size: 25,
               ),
-              const SizedBox(width: 8),
-              Text(
-                labelText,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackToTopButton(BuildContext context) {
+    final visible = !_isOpen && widget.showBackToTop && widget.onBackToTop != null;
+    final surface = SmartStayColors.surfaceOf(context);
+    final ink = SmartStayColors.inkOf(context);
+    final accent = SmartStayColors.accentOf(context);
+    final track = SmartStayColors.borderOf(context);
+
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 220),
+        opacity: visible ? 1.0 : 0.0,
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 360),
+          curve: visible ? Curves.easeOutBack : Curves.easeInCubic,
+          scale: visible ? 1.0 : 0.6,
+          child: Tooltip(
+            message: 'Cuộn lên đầu trang',
+            child: Material(
+              key: const Key('back_to_top_progress_btn'),
+              color: surface,
+              shape: const CircleBorder(),
+              elevation: 4,
+              shadowColor: Colors.black.withValues(alpha: 0.22),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onBackToTop,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: CustomPaint(
+                    painter: _ScrollRingPainter(
+                      progress: widget.scrollProgress.clamp(0.0, 1.0),
+                      trackColor: track,
+                      progressColor: accent,
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.arrow_upward_rounded,
+                        size: 19,
+                        color: ink,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -410,9 +485,8 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
         'AI Hỗ trợ Cư dân • ${auth.user?.effectiveRoomCode ?? 'Phòng của bạn'}',
     };
     final size = MediaQuery.of(context).size;
-    final isCompactScreen = size.width < 520;
-    final popupWidth = math.min(395.0, math.max(260.0, size.width - 24));
-    final popupHeight = math.min(520.0, math.max(300.0, size.height - 150));
+    final popupWidth = math.min(388.0, math.max(260.0, size.width - 24));
+    final popupHeight = math.min(520.0, math.max(300.0, size.height - 130));
     final quickPrompts = aiProv.quickChips;
     final headerTitleText = switch (effectiveRoleMode) {
       'admin' => 'AI Copilot Admin Hệ Thống',
@@ -431,43 +505,55 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (_isOpen)
-          Container(
-            width: popupWidth,
-            height: popupHeight,
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: SmartStayColors.surfaceOf(context),
-              borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
-              border: Border.all(color: SmartStayColors.borderStrong),
-              boxShadow: [
-                BoxShadow(
-                  color: SmartStayColors.ink.withValues(alpha: 0.10),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                // Flat Header (explicit deep indigo, never flips white in Dark Mode)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                  color: const Color(0xFF1E1B4B),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.2),
-                            ),
-                            child: const Icon(
+        _buildBackToTopButton(context),
+        const SizedBox(height: 10),
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 460),
+          curve: _isOpen ? Curves.easeOutBack : Curves.easeInOutCubic,
+          width: _isOpen ? popupWidth : 56,
+          height: _isOpen ? popupHeight : 56,
+          decoration: BoxDecoration(
+            color: _isOpen
+                ? SmartStayColors.surfaceOf(context)
+                : const Color(0xFF4F46E5),
+            borderRadius: BorderRadius.circular(_isOpen ? 18 : 28),
+            border: _isOpen
+                ? Border.all(color: SmartStayColors.borderOf(context))
+                : null,
+            boxShadow: [
+              BoxShadow(
+                color: (_isOpen
+                        ? Colors.black
+                        : const Color(0xFF4F46E5))
+                    .withValues(alpha: _isOpen ? 0.22 : 0.42),
+                blurRadius: _isOpen ? 28 : 16,
+                offset: Offset(0, _isOpen ? 12 : 6),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: _isOpen
+              ? Column(
+                  children: [
+                    // Flat Header (explicit deep indigo, never flips white in Dark Mode)
+                    _staggerSection(
+                      0,
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                        color: const Color(0xFF1E1B4B),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                  ),
+                                  child: const Icon(
                               Icons.auto_awesome_rounded,
                               color: Colors.white,
                               size: 17,
@@ -540,7 +626,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                             ),
                           ),
                           IconButton(
-                            onPressed: () => setState(() => _isOpen = false),
+                            onPressed: () => _toggleOpen(effectiveRoleMode),
                             tooltip: 'Thu gọn',
                             constraints: const BoxConstraints(
                               minWidth: 32,
@@ -594,6 +680,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                       ),
                     ],
                   ),
+                ),
                 ),
 
                 // Messages list
@@ -774,10 +861,54 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble> {
                   ),
                 ),
               ],
-            ),
-          ),
-        _buildLauncherButton(effectiveRoleMode, isCompactScreen),
+            )
+              : _buildClosedFabContent(effectiveRoleMode),
+        ),
       ],
     );
   }
+}
+
+class _ScrollRingPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+
+  const _ScrollRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 3) / 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    if (progress > 0) {
+      final progPaint = Paint()
+        ..color = progressColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * progress,
+        false,
+        progPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrollRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.progressColor != progressColor;
 }

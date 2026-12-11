@@ -144,6 +144,81 @@
     </div>
 </div>
 
+<!-- ================= MODAL GHI NHẬN THANH TOÁN (u443) ================= -->
+<style>
+    .u443-ls { position: relative; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+    .u443-ring { position: absolute; left: 0; right: 0; top: 0; height: 54px; border-radius: 15px; box-shadow: 0 0 0 1.75px var(--ux-accent, #4F46E5), 0 0 0 5px var(--ux-accent-soft, rgba(79,70,229,.12)); transform: translateY(var(--y, 0px)); transition: transform .55s cubic-bezier(.3, 1.45, .5, 1); pointer-events: none; z-index: 2; }
+    .u443-c { position: relative; display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 14px 0 12px; border-radius: 15px; background: var(--ux-surface, #FFFFFF); box-shadow: 0 0 0 1px var(--ux-line-2, rgba(15,23,42,.15)), 0 6px 16px -12px rgba(15,23,42,.22); cursor: pointer; transform: scale(var(--k, 1)); transition: transform .45s cubic-bezier(.34, 1.7, .5, 1); margin: 0; }
+    body.ss-dark-mode .u443-c { background: #1E293B; box-shadow: 0 0 0 1px rgba(148,163,184,.22); }
+    .u443-c:active { --k: .97; transition: transform .1s ease; }
+    .u443-c input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+    .u443-mk { flex: none; width: 50px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 800; letter-spacing: -.03em; font-size: 11px; }
+    .u443-mk.is-vietqr { background: #1D4ED8; color: #FFFFFF; font-size: 12.5px; }
+    .u443-mk.is-momo { background: #A50064; color: #FFFFFF; }
+    .u443-mk.is-vnpay { background: #0068FF; color: #FFFFFF; }
+    .u443-mk.is-cash { background: #E2E8F0; color: #334155; font-size: 16px; }
+    body.ss-dark-mode .u443-mk.is-cash { background: #334155; color: #E2E8F0; }
+    .u443-nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--ux-ink, #0F172A); }
+    body.ss-dark-mode .u443-nm { color: #F8FAFC; }
+    .u443-rd { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.75px var(--ux-line-2, rgba(15,23,42,.22)); transition: background-color .2s, box-shadow .2s; }
+    .u443-rd::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #FFFFFF; transform: scale(0); transition: transform .2s ease; }
+    .u443-c.is-sel .u443-rd { background: var(--ux-accent, #4F46E5); box-shadow: inset 0 0 0 1.75px var(--ux-accent, #4F46E5); }
+    .u443-c.is-sel .u443-rd::after { transform: none; transition: transform .55s cubic-bezier(.3, 1.9, .5, 1) .08s; }
+</style>
+<div class="modal fade" id="modalRecordPayment" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom px-4 pt-4 pb-3">
+                <div>
+                    <h5 class="modal-title fw-bold mb-1">Ghi nhận / Duyệt thanh toán</h5>
+                    <div class="small text-muted" id="payModalSubtitle">Hóa đơn SmartStay</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <label class="form-label fw-semibold small mb-2">Chọn phương thức thanh toán</label>
+                <div class="u443-ls" id="ssAdminPaymentMethods" role="radiogroup" aria-label="Phương thức thanh toán">
+                    <i class="u443-ring" aria-hidden="true"></i>
+                    <label class="u443-c is-sel">
+                        <input type="radio" name="ssPayMethod" value="vietqr" checked>
+                        <span class="u443-mk is-vietqr" aria-hidden="true">QR</span>
+                        <span class="u443-nm">Chuyển khoản VietQR (NAPAS 247)</span>
+                        <span class="u443-rd" aria-hidden="true"></span>
+                    </label>
+                    <label class="u443-c">
+                        <input type="radio" name="ssPayMethod" value="momo">
+                        <span class="u443-mk is-momo" aria-hidden="true">MoMo</span>
+                        <span class="u443-nm">Ví điện tử MoMo</span>
+                        <span class="u443-rd" aria-hidden="true"></span>
+                    </label>
+                    <label class="u443-c">
+                        <input type="radio" name="ssPayMethod" value="vnpay">
+                        <span class="u443-mk is-vnpay" aria-hidden="true">VNPay</span>
+                        <span class="u443-nm">VNPay / ZaloPay</span>
+                        <span class="u443-rd" aria-hidden="true"></span>
+                    </label>
+                    <label class="u443-c">
+                        <input type="radio" name="ssPayMethod" value="cash">
+                        <span class="u443-mk is-cash" aria-hidden="true"><i class="bi bi-cash-stack"></i></span>
+                        <span class="u443-nm">Tiền mặt tại Ban Quản lý</span>
+                        <span class="u443-rd" aria-hidden="true"></span>
+                    </label>
+                </div>
+                <div class="mt-3">
+                    <label class="form-label fw-semibold small" for="payModalNote">Ghi chú đối soát (tùy chọn)</label>
+                    <input type="text" id="payModalNote" class="form-control rounded-3" placeholder="VD: Đã nhận đủ tiền qua chuyển khoản / quầy lễ tân">
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary rounded-3 btn-sm px-3" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-primary rounded-3 btn-sm px-4 fw-semibold" id="btnConfirmRecordPayment" onclick="submitRecordedPayment()">
+                    <i class="bi bi-check2-circle me-1"></i> Xác nhận đã thu
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     let loadedInvoices = [];
     let currentFilter = 'all';
@@ -348,21 +423,73 @@
         }).join('');
     }
 
-    async function approveReceipt(invoiceId, invoiceCode, roomCode, amount) {
+    let pendingPaymentTarget = null;
+
+    function syncU443AdminRing() {
+        const box = document.getElementById('ssAdminPaymentMethods');
+        if (!box) return;
+        const ring = box.querySelector('.u443-ring');
+        const cards = box.querySelectorAll('.u443-c');
+        const radios = box.querySelectorAll('.u443-c input[type="radio"]');
+        radios.forEach((r, i) => {
+            cards[i].classList.toggle('is-sel', r.checked);
+            if (r.checked && ring) {
+                ring.style.setProperty('--y', cards[i].offsetTop + 'px');
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const box = document.getElementById('ssAdminPaymentMethods');
+        if (box) {
+            box.querySelectorAll('input[type="radio"]').forEach(r => r.addEventListener('change', syncU443AdminRing));
+        }
+        const modalEl = document.getElementById('modalRecordPayment');
+        if (modalEl) {
+            modalEl.addEventListener('shown.bs.modal', syncU443AdminRing);
+        }
+    });
+
+    function approveReceipt(invoiceId, invoiceCode, roomCode, amount) {
+        pendingPaymentTarget = { invoiceId, invoiceCode, roomCode, amount };
+        const sub = document.getElementById('payModalSubtitle');
+        if (sub) sub.textContent = `${invoiceCode} • Phòng ${roomCode} • ${formatVnd(amount)}`;
+        const noteInp = document.getElementById('payModalNote');
+        if (noteInp) noteInp.value = '';
+        const defaultRadio = document.querySelector('#ssAdminPaymentMethods input[value="vietqr"]');
+        if (defaultRadio) defaultRadio.checked = true;
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRecordPayment'));
+        modal.show();
+        setTimeout(syncU443AdminRing, 60);
+    }
+
+    async function submitRecordedPayment() {
+        if (!pendingPaymentTarget) return;
+        const { invoiceId, invoiceCode, roomCode, amount } = pendingPaymentTarget;
+        const selectedMethod = document.querySelector('#ssAdminPaymentMethods input[name="ssPayMethod"]:checked')?.value || 'vietqr';
+        const noteText = (document.getElementById('payModalNote')?.value || '').trim();
+        const btn = document.getElementById('btnConfirmRecordPayment');
+        if (btn) btn.disabled = true;
         try {
             const res = await fetch(`/api/hoadon/${invoiceId}/duyet-thanh-toan`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ghiChu: `Duyệt trực tiếp trên Web Admin (${invoiceCode})` })
+                body: JSON.stringify({
+                    phuongThucThanhToan: selectedMethod,
+                    ghiChu: noteText || `Duyệt trực tiếp trên Web Admin (${invoiceCode} - ${selectedMethod.toUpperCase()})`
+                })
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
                 throw new Error(data.message || `HTTP ${res.status}`);
             }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRecordPayment')).hide();
             showAlert(data.message || `Đã duyệt thanh toán ${invoiceCode} (${roomCode} - ${formatVnd(amount)})!`, false);
             await loadInvoicesFromApi();
         } catch (err) {
             showAlert(`Không thể duyệt hóa đơn ${invoiceCode}: ${err.message}`, true);
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 

@@ -56,6 +56,18 @@ public class ChatMessage
 
     public virtual ChatRoom? Room { get; set; }
     public virtual NguoiDung? Sender { get; set; }
+    public virtual ICollection<ChatMessageReaction> Reactions { get; set; } = new List<ChatMessageReaction>();
+}
+
+public class ChatMessageReaction
+{
+    public long Id { get; set; }
+    public long MessageId { get; set; }
+    public int UserId { get; set; }
+    public string Emoji { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public virtual ChatMessage? Message { get; set; }
 }
 
 public class UserSpamPenalty

@@ -114,6 +114,7 @@ public partial class SmartStayDbContext : DbContext
     public virtual DbSet<ChatRoom> ChatRooms { get; set; }
     public virtual DbSet<ChatRoomMember> ChatRoomMembers { get; set; }
     public virtual DbSet<ChatMessage> ChatMessages { get; set; }
+    public virtual DbSet<ChatMessageReaction> ChatMessageReactions { get; set; }
     public virtual DbSet<UserSpamPenalty> UserSpamPenalties { get; set; }
 
     public virtual DbSet<PersonalMeterLog> PersonalMeterLogs { get; set; }
@@ -1352,6 +1353,25 @@ public partial class SmartStayDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.SenderId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ChatMessageReaction>(entity =>
+        {
+            entity.ToTable("chat_message_reactions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.MessageId).HasColumnName("message_id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.Emoji).HasColumnName("emoji").HasMaxLength(32);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+
+            entity.HasIndex(e => new { e.MessageId, e.UserId, e.Emoji }).IsUnique();
+            entity.HasIndex(e => e.MessageId);
+
+            entity.HasOne(e => e.Message)
+                .WithMany(m => m.Reactions)
+                .HasForeignKey(e => e.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<UserSpamPenalty>(entity =>

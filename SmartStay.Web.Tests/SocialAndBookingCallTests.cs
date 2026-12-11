@@ -67,6 +67,11 @@ public sealed class SocialAndBookingCallTests : IDisposable
         var activeB = await callSvc.GetActiveCallsAsync(ctxB, default);
         Assert.Contains(activeB.Data!, c => c.SessionId == init1.Data.SessionId && c.Status == CallSessionStatus.Ringing);
 
+        // Admin tuyệt đối KHÔNG nhận tín hiệu đổ chuông của cuộc gọi Chat cư dân (SocialChat)
+        var adminCtx = (await callSvc.ResolveUserContextAsync(MakePrincipal(_env.AdminId, "Admin"), default))!;
+        var activeAdmin = await callSvc.GetActiveCallsAsync(adminCtx, default);
+        Assert.DoesNotContain(activeAdmin.Data!, c => c.SessionId == init1.Data.SessionId);
+
         var rej = await callSvc.RejectCallAsync(ctxB, init1.Data.SessionId, new CallDecisionRequestDto { Reason = "Bận" }, "127.0.0.1", default);
         Assert.True(rej.Success, rej.Message);
 

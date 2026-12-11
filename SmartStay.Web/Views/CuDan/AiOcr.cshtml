@@ -416,18 +416,23 @@
     }
 
     async function deletePersonalLog(id) {
-        if (!confirm('Xóa bản ghi này khỏi Sổ theo dõi cá nhân của bạn?')) return;
-        try {
-            const res = await fetch(`/api/personal-meter-logs/${id}`, { method: 'DELETE', credentials: 'same-origin' });
-            if (res.ok) {
+        await window.SmartStayConfirm.delete({
+            title: 'Xóa bản ghi chỉ số cá nhân?',
+            message: 'Bản ghi này sẽ bị xóa vĩnh viễn khỏi Sổ theo dõi cá nhân của bạn. Thao tác này không thể hoàn tác.',
+            confirmText: 'Xóa',
+            cancelText: 'Hủy',
+            onConfirm: async () => {
+                const res = await fetch(`/api/personal-meter-logs/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+                if (!res.ok) {
+                    throw new Error('Không thể xóa bản ghi lúc này. Vui lòng thử lại.');
+                }
                 personalLogs = personalLogs.filter(x => x.id !== id);
                 saveLogsToLocalStorage();
                 renderPersonalLogs();
                 showOcrAlert('Đã xóa bản ghi khỏi Sổ theo dõi cá nhân của bạn.');
+                return true;
             }
-        } catch (_) {
-            showOcrAlert('⚠️ Không thể xóa bản ghi lúc này. Vui lòng thử lại.');
-        }
+        });
     }
 
     async function pushMeterStateToCloud(saveToLog = false) {

@@ -9,6 +9,7 @@ import '../../../providers/room_discovery_provider.dart';
 import '../../../services/api_transport.dart';
 import '../../../theme/smartstay_theme.dart';
 import '../../../utils/provider_scope.dart';
+import '../../../widgets/smartstay_delete_dialog.dart';
 import '../../../widgets/smartstay_ui.dart';
 import '../../../widgets/smartstay_video_player_dialog.dart';
 
@@ -1004,9 +1005,22 @@ class _AdminRoomMediaEditorDialogState
                                   IconButton(
                                     tooltip: 'Xóa Video Tour',
                                     icon: const Icon(Icons.delete_outline_rounded, color: SmartStayColors.danger),
-                                    onPressed: () {
-                                      _disposePreviewController();
-                                      setState(() => _videoTourUrl = null);
+                                    onPressed: () async {
+                                      await showSmartStayDeleteDialog(
+                                        context,
+                                        title: 'Xóa Video Tour phòng này?',
+                                        message:
+                                            'Video Tour sẽ bị gỡ khỏi tin đăng phòng. Bạn cần lưu thay đổi để cập nhật lên hệ thống.',
+                                        confirmText: 'Xóa Video',
+                                        cancelText: 'Hủy',
+                                        onConfirm: () {
+                                          _disposePreviewController();
+                                          if (mounted) {
+                                            setState(() => _videoTourUrl = null);
+                                          }
+                                          return true;
+                                        },
+                                      );
                                     },
                                   ),
                                 ],

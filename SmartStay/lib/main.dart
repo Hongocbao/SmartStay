@@ -16,6 +16,7 @@ import 'screens/auth/login_screen.dart';
 import 'services/api_service.dart';
 import 'services/local_storage_service.dart';
 import 'widgets/call_center_modal.dart';
+import 'widgets/social_call_modal.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -120,10 +121,15 @@ class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
         if ((call['initiatorUserId'] as num?)?.toInt() == user.userId) {
           return false;
         }
+        final isSocial =
+            (call['callPurpose'] ?? '').toString().toLowerCase() == 'socialchat';
         final targetUid = (call['targetUserId'] as num?)?.toInt();
         final socialRoomId = (call['socialRoomId'] as num?)?.toInt();
+        if (isSocial) {
+          return (targetUid != null && targetUid == user.userId) ||
+              (socialRoomId != null && socialRoomId > 0);
+        }
         if (targetUid != null && targetUid == user.userId) return true;
-        if (socialRoomId != null && socialRoomId > 0) return true;
         return call['targetRole'] == role ||
             role == 'Admin' ||
             (role == 'QuanLy' && call['targetRole'] == 'KyThuat');
@@ -136,7 +142,15 @@ class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
       final navContext = _rootNavigatorKey.currentContext;
       if (navContext == null || !navContext.mounted) return;
       _dialogOpen = true;
-      await showSmartStayCallModal(navContext, incomingCall: call);
+      final isSocialIncoming =
+          (call['contextType'] ?? '').toString().toLowerCase() ==
+              'social_chat' ||
+          (call['callPurpose'] ?? '').toString().toLowerCase() == 'socialchat';
+      if (isSocialIncoming) {
+        await showSocialCallModal(navContext, incomingCall: call);
+      } else {
+        await showSmartStayCallModal(navContext, incomingCall: call);
+      }
       _dialogOpen = false;
     } finally {
       _checking = false;

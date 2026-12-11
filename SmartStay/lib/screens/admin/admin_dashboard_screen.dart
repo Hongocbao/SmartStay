@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../utils/provider_scope.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../widgets/smartstay_ui.dart';
+import '../../widgets/smartstay_charts.dart';
 import '../../providers/admin_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/formatters.dart';
@@ -22,7 +23,6 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String _selectedBuilding = 'Tất cả tòa nhà';
-  int _selectedMonthIndex = 5;
   bool _isRefreshing = false;
 
   String get _buildingFilterKey {
@@ -60,7 +60,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final surfaceColor = SmartStayColors.surfaceOf(context);
     final borderColor = SmartStayColors.borderOf(context);
     final textPrimary = SmartStayColors.inkOf(context);
-    final textSecondary = SmartStayColors.mutedInkOf(context);
     final accentColor = SmartStayColors.accentOf(context);
 
     return Scaffold(
@@ -200,199 +199,180 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
             const SizedBox(height: 24),
 
-            // Biểu đồ Thống kê Doanh thu & Công nợ 6 tháng gần nhất
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
-                border: Border.all(color: borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Thống Kê Doanh Thu & Công Nợ (6 Tháng)',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Đơn vị: Triệu đồng • Chạm cột để xem chi tiết tháng',
-                              style: TextStyle(fontSize: 11, color: textSecondary),
-                            ),
-                          ],
+            // Biểu đồ tương tác u098 (Xu hướng 3 tab) + u097 (Donut cơ cấu doanh thu 5 nhóm)
+            Builder(
+              builder: (_) {
+                final statsList = admin.sixMonthStats.isNotEmpty
+                    ? admin.sixMonthStats
+                    : [
+                        (
+                          month: 'Hiện tại',
+                          collected: summary.monthlyRevenue / 1000000.0,
+                          debt: summary.uncollectedAmount / 1000000.0,
                         ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isDark ? SmartStayColors.bgDark : SmartStayColors.bgLight,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedBuilding,
-                            isDense: true,
-                            dropdownColor: surfaceColor,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textPrimary),
-                            items: const [
-                              DropdownMenuItem(value: 'Tất cả tòa nhà', child: Text('Tất cả tòa nhà')),
-                              DropdownMenuItem(value: 'Tòa nhà A', child: Text('Tòa nhà A')),
-                              DropdownMenuItem(value: 'Tòa nhà B', child: Text('Tòa nhà B')),
-                            ],
-                            onChanged: (v) {
-                              if (v == null) return;
-                              setState(() => _selectedBuilding = v);
-                              context.read<AdminProvider>().syncWithCloudSupabase(
-                                    building: _buildingFilterKey,
-                                  );
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Builder(
-                    builder: (_) {
-                      final statsList = admin.sixMonthStats.isNotEmpty
-                          ? admin.sixMonthStats
-                          : const [
-                              (month: 'T6', collected: 0.0, debt: 0.0),
-                              (month: 'T7', collected: 0.0, debt: 0.0),
-                              (month: 'T8', collected: 0.0, debt: 0.0),
-                              (month: 'T9', collected: 0.0, debt: 0.0),
-                              (month: 'T10', collected: 0.0, debt: 0.0),
-                              (month: 'T11', collected: 0.0, debt: 0.0),
-                            ];
-                      final safeIdx = _selectedMonthIndex.clamp(0, statsList.length - 1);
-                      final sel = statsList[safeIdx];
-                      double maxVal = 1.0;
-                      for (final s in statsList) {
-                        if (s.collected > maxVal) maxVal = s.collected;
-                        if (s.debt > maxVal) maxVal = s.debt;
-                      }
-                      final scaleDenom = maxVal * 1.15;
+                      ];
+                final xLabels = statsList.map((s) => s.month).toList();
+                final revValues = statsList.map((s) => s.collected).toList();
+                final occValues = List<double>.filled(
+                  statsList.length,
+                  summary.occupancyRate,
+                );
+                final ticketValues = List<double>.filled(
+                  statsList.length,
+                  summary.pendingTickets.toDouble(),
+                );
 
-                      return Column(
+                double roomSum = 0;
+                double elecSum = 0;
+                double waterSum = 0;
+                double serviceSum = 0;
+                double debtSum = 0;
+                for (final inv in admin.allInvoices) {
+                  roomSum += inv.roomPrice;
+                  elecSum += inv.electricPrice;
+                  waterSum += inv.waterPrice;
+                  serviceSum += inv.servicePrice;
+                  if (inv.status != 'Đã thanh toán') {
+                    debtSum += inv.remainingAmount;
+                  }
+                }
+                if (roomSum == 0 &&
+                    elecSum == 0 &&
+                    waterSum == 0 &&
+                    serviceSum == 0 &&
+                    debtSum == 0) {
+                  roomSum = summary.monthlyRevenue;
+                  debtSum = summary.uncollectedAmount;
+                }
+
+                final buildingDropdown = Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? SmartStayColors.bgDark : SmartStayColors.bgLight,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedBuilding,
+                      isDense: true,
+                      dropdownColor: surfaceColor,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'Tất cả tòa nhà',
+                          child: Text('Tất cả tòa nhà'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Tòa nhà A',
+                          child: Text('Tòa nhà A'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Tòa nhà B',
+                          child: Text('Tòa nhà B'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() => _selectedBuilding = v);
+                        context.read<AdminProvider>().syncWithCloudSupabase(
+                              building: _buildingFilterKey,
+                            );
+                      },
+                    ),
+                  ),
+                );
+
+                final u098Card = U098TrendSparklineCard(
+                  trailingHeader: buildingDropdown,
+                  metrics: [
+                    U098TrendMetric(
+                      tabLabel: 'Doanh thu',
+                      title: 'Doanh thu 6 tháng gần nhất',
+                      values: revValues,
+                      xLabels: xLabels,
+                      unitSuffix: ' tr',
+                      decimals: 1,
+                      subtitle: 'Hóa đơn thực thu • Dữ liệu từ Supabase',
+                    ),
+                    U098TrendMetric(
+                      tabLabel: 'Tỷ lệ lấp đầy (%)',
+                      title: 'Tỷ lệ lấp đầy phòng hiện tại',
+                      values: occValues,
+                      xLabels: xLabels,
+                      unitSuffix: '%',
+                      decimals: 1,
+                      subtitle:
+                          'Đang ở ${summary.occupiedRooms}/${summary.totalRooms} phòng',
+                    ),
+                    U098TrendMetric(
+                      tabLabel: 'Sự cố xử lý',
+                      title: 'Phiếu sự cố kỹ thuật đang mở',
+                      values: ticketValues,
+                      xLabels: xLabels,
+                      unitSuffix: ' phiếu',
+                      decimals: 0,
+                      subtitle: '${summary.pendingTickets} phiếu sự cố cần theo dõi',
+                    ),
+                  ],
+                );
+
+                final u097Card = U097RevenueDonutCard(
+                  slices: [
+                    U097DonutSlice(
+                      label: 'Tiền phòng',
+                      amount: roomSum,
+                      color: const Color(0xFF4F46E5),
+                    ),
+                    U097DonutSlice(
+                      label: 'Tiền điện',
+                      amount: elecSum,
+                      color: const Color(0xFFF59E0B),
+                    ),
+                    U097DonutSlice(
+                      label: 'Tiền nước',
+                      amount: waterSum,
+                      color: const Color(0xFF0EA5E9),
+                    ),
+                    U097DonutSlice(
+                      label: 'Dịch vụ',
+                      amount: serviceSum,
+                      color: const Color(0xFF10B981),
+                    ),
+                    U097DonutSlice(
+                      label: 'Công nợ',
+                      amount: debtSum,
+                      color: const Color(0xFFE11D48),
+                    ),
+                  ],
+                );
+
+                return LayoutBuilder(
+                  builder: (ctx, c) {
+                    if (c.maxWidth >= 860) {
+                      return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              _buildStatusLegend('Đã thu (triệu đ)', SmartStayColors.primary),
-                              _buildStatusLegend('Công nợ (triệu đ)', const Color(0xFFF87171)),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: SmartStayColors.primary.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  '${sel.month}: Thu ${sel.collected.toStringAsFixed(1)}tr • Nợ ${sel.debt.toStringAsFixed(1)}tr',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: SmartStayColors.primary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            height: 154,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: List.generate(statsList.length, (idx) {
-                                final stat = statsList[idx];
-                                final isSelected = idx == safeIdx;
-                                final colVal = stat.collected;
-                                final debtVal = stat.debt;
-                                final colHeight = (colVal / scaleDenom) * 105.0;
-                                final debtHeight = (debtVal / scaleDenom) * 105.0;
-                                return InkWell(
-                                  onTap: () => setState(() => _selectedMonthIndex = idx),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? SmartStayColors.primary.withValues(alpha: 0.08)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '${colVal.toStringAsFixed(0)}tr',
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: isSelected ? SmartStayColors.primary : textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          crossAxisAlignment: CrossAxisAlignment.end,
-                                          children: [
-                                            AnimatedContainer(
-                                              duration: const Duration(milliseconds: 300),
-                                              width: 14,
-                                              height: colHeight.clamp(8.0, 105.0),
-                                              decoration: BoxDecoration(
-                                                color: isSelected
-                                                    ? SmartStayColors.primary
-                                                    : SmartStayColors.primary.withValues(alpha: 0.72),
-                                                borderRadius: BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            AnimatedContainer(
-                                              duration: const Duration(milliseconds: 300),
-                                              width: 10,
-                                              height: debtHeight.clamp(4.0, 105.0),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFF87171),
-                                                borderRadius: BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          stat.month,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                                            color: isSelected ? SmartStayColors.primary : textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
+                          Expanded(flex: 7, child: u098Card),
+                          const SizedBox(width: 14),
+                          Expanded(flex: 5, child: u097Card),
                         ],
                       );
-                    },
-                  ),
-                ],
-              ),
+                    }
+                    return Column(
+                      children: [
+                        u098Card,
+                        const SizedBox(height: 14),
+                        u097Card,
+                      ],
+                    );
+                  },
+                );
+              },
             ),
 
             const SizedBox(height: 24),

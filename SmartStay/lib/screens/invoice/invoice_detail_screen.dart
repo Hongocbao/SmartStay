@@ -6,6 +6,7 @@ import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import '../../services/system_config.dart';
 import '../../theme/smartstay_theme.dart';
+import '../../widgets/u443_payment_method_selector.dart';
 
 /// Mã VietQR động luôn dùng tài khoản thụ hưởng trong Cấu hình hệ thống.
 String _qrUrl(InvoiceModel invoice) => SystemConfig().vietQrUrl(
@@ -24,6 +25,7 @@ class InvoiceDetailScreen extends StatefulWidget {
 
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   final _receiptNoteController = TextEditingController();
+  SmartStayPaymentMethod _selectedPaymentMethod = SmartStayPaymentMethod.vietqr;
 
   @override
   void dispose() {
@@ -149,7 +151,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       invoiceId: invoice.invoiceId,
                       amount: enteredAmount,
                       receiptImageUrl: invoice.urlVietQr,
-                      note: _receiptNoteController.text.trim(),
+                      note: _receiptNoteController.text.trim().isNotEmpty
+                          ? _receiptNoteController.text.trim()
+                          : 'Thanh toán qua ${_selectedPaymentMethod.label}',
+                      paymentMethod: _selectedPaymentMethod.code,
                     );
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -589,7 +594,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
                         ),
                         child: Text(
-                          '🛡️ Bảo mật Đồ Án: Dùng Tài khoản Định danh Ảo (Masked VA) — Không lộ STK ngân hàng thật',
+                          'Bảo mật Đồ Án: Dùng Tài khoản Định danh Ảo (Masked VA) — Không lộ STK ngân hàng thật',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 10,
@@ -599,145 +604,353 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
-                    // Khung ảnh VietQR thật
-                    InkWell(
-                      onTap: () => _showZoomQrDialog(invoice),
-                      child: Container(
-                        width: 210,
-                        height: 210,
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: SmartStayColors.surfaceOf(context),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.08),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                    // Chọn Phương thức thanh toán (u443)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Chọn phương thức thanh toán',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: SmartStayColors.inkOf(context),
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.network(
-                            _qrUrl(invoice),
-                            fit: BoxFit.contain,
-                            loadingBuilder: (context, child, loadingProgress) {
-                              if (loadingProgress == null) return child;
-                              return const Center(
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2563EB)),
-                              );
-                            },
-                            errorBuilder: (context, error, stackTrace) => Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.qr_code_2_rounded, size: 70, color: SmartStayColors.accentOf(context)),
-                                const SizedBox(height: 6),
-                                Text(
-                                  AppFormatters.currency(invoice.remainingAmount),
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                                Text('Chạm để phóng to', style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context))),
-                              ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    U443PaymentMethodSelector(
+                      selected: _selectedPaymentMethod,
+                      onChanged: (method) =>
+                          setState(() => _selectedPaymentMethod = method),
+                    ),
+                    const SizedBox(height: 16),
+
+                    if (_selectedPaymentMethod == SmartStayPaymentMethod.vietqr) ...[
+                      // Khung ảnh VietQR thật
+                      InkWell(
+                        onTap: () => _showZoomQrDialog(invoice),
+                        child: Container(
+                          width: 210,
+                          height: 210,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: SmartStayColors.surfaceOf(context),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              _qrUrl(invoice),
+                              fit: BoxFit.contain,
+                              loadingBuilder: (context, child, loadingProgress) {
+                                if (loadingProgress == null) return child;
+                                return const Center(
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2563EB)),
+                                );
+                              },
+                              errorBuilder: (context, error, stackTrace) => Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.qr_code_2_rounded, size: 70, color: SmartStayColors.accentOf(context)),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    AppFormatters.currency(invoice.remainingAmount),
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                  Text('Chạm để phóng to', style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context))),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => _showZoomQrDialog(invoice),
-                      icon: Icon(Icons.qr_code_scanner_rounded, size: 16, color: SmartStayColors.accentOf(context)),
-                      label: Text(
-                        '📷 Chạm vào QR hoặc bấm để Quét Thử bằng Máy Quét Nội Khu',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: SmartStayColors.accentOf(context)),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: SmartStayColors.surfaceOf(context),
-                        side: const BorderSide(color: Color(0xFF93C5FD)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Thông tin chuyển khoản chi tiết (Tài khoản Định danh Ảo hóa không lộ STK thật)
-                    _buildBankInfoRow(
-                      'Cổng thanh toán',
-                      SystemConfig().isSandboxMode
-                          ? 'SmartStay FinTech Sandbox (Tokenized VA)'
-                          : SystemConfig().bank.fullName,
-                      SystemConfig().bank.shortName,
-                    ),
-                    _buildBankInfoRow(
-                      'Mã TK Định danh Ảo',
-                      SystemConfig().maskedAccountDisplay,
-                      SystemConfig().accountNumber,
-                      isCopyable: true,
-                    ),
-                    _buildBankInfoRow('Đơn vị thụ hưởng', SystemConfig().accountHolder, ''),
-                    _buildBankInfoRow('Số tiền', AppFormatters.currency(invoice.remainingAmount),
-                        invoice.remainingAmount.round().toString(),
-                        isCopyable: true),
-                    _buildBankInfoRow('Mã tham chiếu', invoice.qrContent, invoice.qrContent, isCopyable: true),
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          final prov = context.read<InvoiceProvider>();
-                          final success = await prov.submitPaymentReceipt(
-                            invoiceId: invoice.invoiceId,
-                            amount: invoice.remainingAmount,
-                            receiptImageUrl: _qrUrl(invoice),
-                            note: 'Thanh toán qua Cổng Sandbox Định danh Ảo (VA-SMARTSTAY-8899)',
-                          );
-                          if (mounted) {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  success
-                                      ? 'Đã ghi nhận thanh toán Sandbox & gửi đối soát xuống Supabase! (Mã VA định danh ảo)'
-                                      : (prov.errorMessage ?? 'Không thể ghi nhận thanh toán lên máy chủ.'),
-                                ),
-                                backgroundColor: success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.bolt_rounded),
-                        label: const Text(
-                          '⚡ Giả Lập Thanh Toán Sandbox 1 Chạm (Không Cần STK Thật)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => _showZoomQrDialog(invoice),
+                        icon: Icon(Icons.qr_code_scanner_rounded, size: 16, color: SmartStayColors.accentOf(context)),
+                        label: Text(
+                          'Chạm vào QR hoặc bấm để Quét Thử bằng Máy Quét Nội Khu',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: SmartStayColors.accentOf(context)),
                         ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF16A34A),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showSubmitReceiptDialog(invoice),
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: const Text('Hoặc tải biên lai đối soát thủ công',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: SmartStayColors.accentOf(context),
-                          side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          backgroundColor: SmartStayColors.surfaceOf(context),
+                          side: const BorderSide(color: Color(0xFF93C5FD)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+
+                      // Thông tin chuyển khoản chi tiết (Tài khoản Định danh Ảo hóa không lộ STK thật)
+                      _buildBankInfoRow(
+                        'Cổng thanh toán',
+                        SystemConfig().isSandboxMode
+                            ? 'SmartStay FinTech Sandbox (Tokenized VA)'
+                            : SystemConfig().bank.fullName,
+                        SystemConfig().bank.shortName,
+                      ),
+                      _buildBankInfoRow(
+                        'Mã TK Định danh Ảo',
+                        SystemConfig().maskedAccountDisplay,
+                        SystemConfig().accountNumber,
+                        isCopyable: true,
+                      ),
+                      _buildBankInfoRow('Đơn vị thụ hưởng', SystemConfig().accountHolder, ''),
+                      _buildBankInfoRow('Số tiền', AppFormatters.currency(invoice.remainingAmount),
+                          invoice.remainingAmount.round().toString(),
+                          isCopyable: true),
+                      _buildBankInfoRow('Mã tham chiếu', invoice.qrContent, invoice.qrContent, isCopyable: true),
+                      const SizedBox(height: 16),
+
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final prov = context.read<InvoiceProvider>();
+                            final success = await prov.submitPaymentReceipt(
+                              invoiceId: invoice.invoiceId,
+                              amount: invoice.remainingAmount,
+                              receiptImageUrl: _qrUrl(invoice),
+                              note: 'Thanh toán qua Chuyển khoản VietQR (NAPAS 247)',
+                              paymentMethod: SmartStayPaymentMethod.vietqr.code,
+                            );
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    success
+                                        ? 'Đã ghi nhận thanh toán VietQR & gửi đối soát xuống Supabase!'
+                                        : (prov.errorMessage ?? 'Không thể ghi nhận thanh toán lên máy chủ.'),
+                                  ),
+                                  backgroundColor: success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: const Text(
+                            'Xác nhận đã chuyển khoản VietQR (Đối soát nhanh)',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF16A34A),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showSubmitReceiptDialog(invoice),
+                          icon: const Icon(Icons.cloud_upload_outlined),
+                          label: const Text('Hoặc tải biên lai đối soát thủ công',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: SmartStayColors.accentOf(context),
+                            side: BorderSide(color: SmartStayColors.accentOf(context).withValues(alpha: 0.65)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ] else if (_selectedPaymentMethod == SmartStayPaymentMethod.momo ||
+                        _selectedPaymentMethod == SmartStayPaymentMethod.vnpay) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: SmartStayColors.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _selectedPaymentMethod.badgeColor.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: _selectedPaymentMethod.badgeColor,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    _selectedPaymentMethod.badgeText,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Thanh toán qua ${_selectedPaymentMethod.label}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                      color: SmartStayColors.inkOf(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            _buildBankInfoRow('Đơn vị thụ hưởng', SystemConfig().accountHolder, ''),
+                            _buildBankInfoRow(
+                              'Số tiền cần thanh toán',
+                              AppFormatters.currency(invoice.remainingAmount),
+                              invoice.remainingAmount.round().toString(),
+                              isCopyable: true,
+                            ),
+                            _buildBankInfoRow('Nội dung / Mã tham chiếu', invoice.qrContent, invoice.qrContent, isCopyable: true),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final prov = context.read<InvoiceProvider>();
+                                  final success = await prov.submitPaymentReceipt(
+                                    invoiceId: invoice.invoiceId,
+                                    amount: invoice.remainingAmount,
+                                    receiptImageUrl: _qrUrl(invoice),
+                                    note: 'Thanh toán qua ${_selectedPaymentMethod.label} (${invoice.qrContent})',
+                                    paymentMethod: _selectedPaymentMethod.code,
+                                  );
+                                  if (mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          success
+                                              ? 'Đã ghi nhận yêu cầu thanh toán qua ${_selectedPaymentMethod.shortLabel} xuống Supabase!'
+                                              : (prov.errorMessage ?? 'Không thể gửi yêu cầu thanh toán.'),
+                                        ),
+                                        backgroundColor: success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                                label: Text(
+                                  'Xác nhận thanh toán qua ${_selectedPaymentMethod.shortLabel}',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _selectedPaymentMethod.badgeColor,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      // Tiền mặt tại Ban Quản lý
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: SmartStayColors.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: SmartStayColors.borderOf(context)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.storefront_outlined, color: SmartStayColors.accentOf(context), size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Hướng dẫn nộp tiền mặt tại Ban Quản lý',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                      color: SmartStayColors.inkOf(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Vui lòng đến quầy lễ tân / Văn phòng Ban Quản lý SmartStay (08:00 - 20:00 hàng ngày) và đọc mã hóa đơn ${invoice.invoiceCode} để nộp tiền mặt và nhận phiếu thu điện tử.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.5,
+                                color: SmartStayColors.secondaryInkOf(context),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _buildBankInfoRow(
+                              'Số tiền cần nộp',
+                              AppFormatters.currency(invoice.remainingAmount),
+                              invoice.remainingAmount.round().toString(),
+                              isCopyable: true,
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final prov = context.read<InvoiceProvider>();
+                                  final success = await prov.submitPaymentReceipt(
+                                    invoiceId: invoice.invoiceId,
+                                    amount: invoice.remainingAmount,
+                                    receiptImageUrl: 'cash-office',
+                                    note: 'Đăng ký thanh toán tiền mặt tại Văn phòng Ban Quản lý (${invoice.invoiceCode})',
+                                    paymentMethod: SmartStayPaymentMethod.cash.code,
+                                  );
+                                  if (mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          success
+                                              ? 'Đã đăng ký nộp tiền mặt tại Ban Quản lý! Vui lòng hoàn tất tại quầy để xác nhận.'
+                                              : (prov.errorMessage ?? 'Không thể đăng ký thanh toán lúc này.'),
+                                        ),
+                                        backgroundColor: success ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.payments_outlined, size: 18),
+                                label: const Text(
+                                  'Đăng ký thanh toán tiền mặt tại Ban Quản lý',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF4F46E5),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

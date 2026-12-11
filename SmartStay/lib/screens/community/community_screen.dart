@@ -6,6 +6,7 @@ import '../../providers/community_provider.dart';
 import '../../utils/formatters.dart';
 import '../../utils/provider_scope.dart';
 import '../../theme/smartstay_theme.dart';
+import '../../widgets/smartstay_delete_dialog.dart';
 
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key});
@@ -166,11 +167,30 @@ class CommunityScreen extends StatelessWidget {
                                   if (isAdmin) ...[
                                     const SizedBox(width: 6),
                                     InkWell(
-                                      onTap: () => commProv.deleteAnnouncement(a.announcementId),
-                                      child: Icon(
-                                        Icons.delete_outline,
-                                        size: 18,
-                                        color: SmartStayColors.dangerOf(context),
+                                      borderRadius: BorderRadius.circular(8),
+                                      onTap: () async {
+                                        await showSmartStayDeleteDialog(
+                                          context,
+                                          title: 'Xóa thông báo?',
+                                          message:
+                                              'Thông báo "${a.title}" sẽ bị xóa vĩnh viễn khỏi bảng tin cư dân.',
+                                          confirmText: 'Xóa',
+                                          cancelText: 'Hủy',
+                                          onConfirm: () {
+                                            commProv.deleteAnnouncement(
+                                              a.announcementId,
+                                            );
+                                            return true;
+                                          },
+                                        );
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(
+                                          Icons.delete_outline,
+                                          size: 18,
+                                          color: SmartStayColors.dangerOf(context),
+                                        ),
                                       ),
                                     ),
                                   ],
