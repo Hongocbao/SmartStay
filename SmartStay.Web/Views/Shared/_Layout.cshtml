@@ -1306,7 +1306,7 @@
                                     <i class="bi bi-camera-video"></i> Cam Bật
                                 </button>
                                 <button type="button" id="ssCallEndBtn" class="btn btn-danger rounded-pill px-3 fw-semibold" disabled>
-                                    <i class="bi bi-telephone-x-fill me-1"></i> Kết thúc &amp; Lưu
+                                    <i class="bi bi-telephone-x-fill me-1"></i> Kết thúc cuộc gọi
                                 </button>
                             </div>
                         </div>
@@ -1372,13 +1372,13 @@
                     <div class="small text-white-50 mb-3" id="ssIncomingCallerRole">Cư dân SmartStay</div>
                     <div class="d-flex flex-wrap justify-content-center gap-3 mt-2">
                         <button type="button" id="ssIncomingRejectBtn" class="btn btn-danger rounded-pill px-3 py-2 fw-semibold">
-                            <i class="bi bi-telephone-x-fill me-1"></i> Từ chối
+                            <i class="bi bi-telephone-x-fill me-1"></i> Từ chối cuộc gọi
                         </button>
                         <button type="button" id="ssIncomingSpamBtn" class="btn btn-outline-warning rounded-pill px-3 py-2 fw-semibold d-none">
                             <i class="bi bi-shield-exclamation me-1"></i> Báo spam
                         </button>
                         <button type="button" id="ssIncomingAcceptBtn" class="btn btn-success rounded-pill px-3 py-2 fw-semibold">
-                            <i class="bi bi-telephone-fill me-1"></i> Chấp nhận (Nghe máy)
+                            <i class="bi bi-telephone-fill me-1"></i> Nghe máy
                         </button>
                     </div>
                 </div>
@@ -2008,9 +2008,13 @@
                         callState.ringingOutgoing = false;
                         callState.connected = false;
                         resetCallUiVisuals();
-                        statusBadge.className = 'badge bg-secondary rounded-pill px-3 py-1 mt-1';
-                        statusBadge.innerText = 'Người nhận đã từ chối';
+                        statusBadge.className = 'badge bg-danger rounded-pill px-3 py-1 mt-1';
+                        statusBadge.innerText = 'Cuộc gọi đã bị từ chối';
                         refreshCallHistory();
+                        setTimeout(function () {
+                            var m = bootstrap.Modal.getInstance(callModalEl);
+                            if (m && !callState.active) m.hide();
+                        }, 900);
                     },
                     onCallSessionEnded: function (session) {
                         if (callState.pendingIncomingPacket && session && session.sessionId === callState.pendingIncomingPacket.sessionId) {
@@ -2027,6 +2031,10 @@
                         statusBadge.className = 'badge bg-secondary rounded-pill px-3 py-1 mt-1';
                         statusBadge.innerText = 'Phiên gọi đã kết thúc';
                         refreshCallHistory();
+                        setTimeout(function () {
+                            var m = bootstrap.Modal.getInstance(callModalEl);
+                            if (m && !callState.active) m.hide();
+                        }, 900);
                     },
                     onCallAccepted: function (pkt) {
                         if (!callState.active) return;
@@ -2036,6 +2044,7 @@
                             callState.targetName = pkt.fromName;
                             partnerLabel.innerText = pkt.fromName;
                         }
+                        endBtn.innerHTML = '<i class="bi bi-telephone-x-fill me-1"></i> Kết thúc cuộc gọi';
                         statusBadge.className = 'badge bg-success rounded-pill px-3 py-1 mt-1';
                         statusBadge.innerText = (callState.isVideo ? 'Đang đàm thoại Video WebRTC' : 'Đang đàm thoại Thoại WebRTC') + ' • 00:00';
                         timerText.innerText = 'Đã nghe máy! Đang thiết lập WebRTC Peer-to-Peer...';
@@ -2165,7 +2174,8 @@
 
             async function beginCall(isVideo) {
                 var selectedVal = callIncidentSelect ? String(callIncidentSelect.value || '') : '';
-                var isRentalInquiry = selectedVal === '__RENTAL_INQUIRY__';
+                var forcedPurpose = callState.forcedCallPurpose || '';
+                var isRentalInquiry = forcedPurpose === 'RentalInquiry' || selectedVal === '__RENTAL_INQUIRY__';
                 var incidentId = (!isRentalInquiry && selectedVal) ? Number(selectedVal) : 0;
                 if (!isRentalInquiry && !incidentId) {
                     timerText.innerText = 'Chọn một sự cố đang mở hoặc chế độ Tư vấn thuê phòng trước khi bắt đầu cuộc gọi.';
@@ -2183,14 +2193,15 @@
 
                 partnerLabel.innerText = callState.targetName;
                 statusBadge.className = 'badge bg-warning text-dark rounded-pill px-3 py-1 mt-1';
-                statusBadge.innerText = 'Đang đổ chuông tới ' + callState.targetRole + '...';
-                timerText.innerText = 'Đang kiểm tra phạm vi và khởi tạo phiên gọi an toàn...';
+                statusBadge.innerText = 'Đang đổ chuông...';
+                timerText.innerText = 'Đang kết nối tới ' + callState.targetName + '...';
                 ringEl.classList.remove('d-none');
                 ringEl.classList.add('calling');
                 micBtn.innerHTML = '<i class="bi bi-mic-fill"></i> Mic Bật';
                 camBtn.innerHTML = callState.isVideo ? '<i class="bi bi-camera-video"></i> Cam Bật' : '<i class="bi bi-camera-video-off"></i> Cam Tắt';
+                endBtn.innerHTML = '<i class="bi bi-telephone-x-fill me-1"></i> Hủy / Kết thúc cuộc gọi';
                 micBtn.disabled = false;
-                camBtn.disabled = !callState.isVideo;
+                camBtn.disabled = false;
                 endBtn.disabled = false;
                 startAudioBtn.disabled = true;
                 startVideoBtn.disabled = true;
@@ -2200,6 +2211,8 @@
                     initRes = await rtcManager.initiateCall({
                         incidentId: isRentalInquiry ? null : incidentId,
                         callPurpose: isRentalInquiry ? 'RentalInquiry' : 'Maintenance',
+                        roomId: callState.targetRoomId || null,
+                        targetUserId: callState.targetUserId || null,
                         isVideo: callState.isVideo,
                         targetClientId: callState.targetClientId,
                         targetRole: callState.targetRole,
@@ -2409,8 +2422,11 @@
                 }
             });
 
-            window.openSmartStayCallModal = async function (targetRole, targetName, autoStartVideo, incidentId) {
+            window.openSmartStayCallModal = async function (targetRole, targetName, autoStartVideo, incidentId, extraOpts) {
                 callState.targetClientId = '';
+                callState.targetUserId = (extraOpts && extraOpts.targetUserId) ? Number(extraOpts.targetUserId) : null;
+                callState.targetRoomId = (extraOpts && extraOpts.roomId) ? Number(extraOpts.roomId) : null;
+                callState.forcedCallPurpose = (extraOpts && extraOpts.callPurpose) ? String(extraOpts.callPurpose) : '';
                 pendingCallIncidentId = incidentId || null;
                 if (targetRole) callState.targetRole = targetRole;
                 if (targetName) {
@@ -2418,10 +2434,16 @@
                     customTargetInput.value = targetName;
                     partnerLabel.innerText = targetName;
                 }
+                if (extraOpts && extraOpts.bookingCode && noteInput) {
+                    noteInput.value = 'Xác nhận phiếu đăng ký ' + extraOpts.bookingCode;
+                }
                 refreshCallHistory();
                 var modal = bootstrap.Modal.getOrCreateInstance(callModalEl);
                 modal.show();
                 await loadCallIncidents();
+                if (callState.forcedCallPurpose === 'RentalInquiry' && callIncidentSelect) {
+                    callIncidentSelect.value = '__RENTAL_INQUIRY__';
+                }
                 if (autoStartVideo === true) {
                     beginCall(true);
                 } else if (autoStartVideo === false) {

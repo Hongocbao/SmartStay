@@ -249,6 +249,8 @@ try
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ALTER COLUMN ""MaPhieuSuCo"" DROP NOT NULL;",
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""LoaiYeuCau"" VARCHAR(32) NOT NULL DEFAULT 'Maintenance';",
             @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MucDoUuTienGoi"" VARCHAR(32) NOT NULL DEFAULT 'PriorityResident';",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MaNguoiNhan"" INTEGER;",
+            @"ALTER TABLE IF EXISTS ""PhienGoiSuCo"" ADD COLUMN IF NOT EXISTS ""MaPhongChat"" BIGINT;",
             @"DROP INDEX IF EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"";",
             @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_PhienGoiSuCo_ActivePerIncident"" ON ""PhienGoiSuCo"" (""MaPhieuSuCo"") WHERE ""MaPhieuSuCo"" IS NOT NULL AND ""TrangThai"" IN ('Ringing', 'Connected');",
             @"CREATE TABLE IF NOT EXISTS personal_meter_logs (id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, room_code VARCHAR(32) NOT NULL DEFAULT 'P.305', mode VARCHAR(20) NOT NULL DEFAULT 'both', electric_old DOUBLE PRECISION NOT NULL DEFAULT 0, electric_new DOUBLE PRECISION NOT NULL DEFAULT 0, water_old DOUBLE PRECISION NOT NULL DEFAULT 0, water_new DOUBLE PRECISION NOT NULL DEFAULT 0, electric_used DOUBLE PRECISION NOT NULL DEFAULT 0, water_used DOUBLE PRECISION NOT NULL DEFAULT 0, estimated_cost DOUBLE PRECISION NOT NULL DEFAULT 0, consumption_summary VARCHAR(300) NOT NULL DEFAULT '', note VARCHAR(300), source VARCHAR(80) NOT NULL DEFAULT 'Web/App', is_log_entry BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());",
@@ -272,7 +274,9 @@ try
         {
             @"IF COL_LENGTH('dbo.NguoiDung', 'AvatarUrl') IS NULL ALTER TABLE dbo.NguoiDung ADD AvatarUrl NVARCHAR(500) NULL;",
             @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'LoaiYeuCau') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD LoaiYeuCau NVARCHAR(32) NOT NULL DEFAULT 'Maintenance';",
-            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';"
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MucDoUuTienGoi') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MucDoUuTienGoi NVARCHAR(32) NOT NULL DEFAULT 'PriorityResident';",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MaNguoiNhan') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MaNguoiNhan INT NULL;",
+            @"IF OBJECT_ID('dbo.PhienGoiSuCo', 'U') IS NOT NULL AND COL_LENGTH('dbo.PhienGoiSuCo', 'MaPhongChat') IS NULL ALTER TABLE dbo.PhienGoiSuCo ADD MaPhongChat BIGINT NULL;"
         };
 
     foreach (var sql in statements)
@@ -427,7 +431,18 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.Context.Request.Path.StartsWithSegments("/uploads", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*";
+            ctx.Context.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=31536000";
+        }
+    }
+});
 
 app.UseRouting();
 

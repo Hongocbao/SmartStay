@@ -10,9 +10,18 @@ import '../../providers/social_chat_provider.dart';
 import '../../services/api_transport.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
+import '../../widgets/call_center_modal.dart';
 
 const Color _kOnlineGreen = Color(0xFF22C55E);
 const Color _kMineBubble = Color(0xFF4F46E5);
+
+String _normalizeChatMediaUrl(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.startsWith('http://smartstay-admin.onrender.com')) {
+    return 'https://${trimmed.substring('http://'.length)}';
+  }
+  return trimmed;
+}
 
 /// Chữ viết tắt từ họ tên (VD: "Hồ Ngọc Bảo" -> "HB").
 String socialInitials(String fullName) {
@@ -270,18 +279,30 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
 
   Future<void> _startCall({required bool isVideo}) async {
     final prov = context.read<SocialChatProvider>();
-    final res = await prov.startRoomCall(_roomId, isVideo: isVideo);
-    if (!mounted) return;
-    if (!res.ok) {
-      _snack(res.error ?? 'Không thể thực hiện cuộc gọi.', isError: true);
+    final callPenalty = prov.activePenaltyFor('call');
+    if (callPenalty != null) {
+      _snack(
+        callPenalty.formattedMessage.isNotEmpty
+            ? callPenalty.formattedMessage
+            : 'Tính năng gọi đang bị tạm khóa.',
+        isError: true,
+      );
       return;
     }
-    _scrollToBottom();
-    _snack(
-      isVideo
-          ? 'Đã gửi lời mời gọi video tới ${widget.room.name}.'
-          : 'Đã gửi lời mời gọi thoại tới ${widget.room.name}.',
+
+    await showSmartStayCallModal(
+      context,
+      callPurpose: 'SocialChat',
+      socialRoomId: _roomId,
+      targetUserId: widget.room.peerUserId,
+      initialTargetRole: 'CuDan',
+      initialTargetName: widget.room.name,
+      initialVideo: isVideo,
+      autoStart: true,
     );
+    if (!mounted) return;
+    await _refreshMessages();
+    _scrollToBottom();
   }
 
   Future<void> _copyMessage(ChatMessageItem m) async {
@@ -816,16 +837,17 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       );
     } else if (m.messageType == 'image' && (m.mediaUrl?.isNotEmpty ?? false)) {
       final imgWidth = maxBubbleWidth < 240 ? maxBubbleWidth - 8 : 240.0;
+      final mediaUrl = _normalizeChatMediaUrl(m.mediaUrl!);
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           GestureDetector(
-            onTap: () => _showImagePreview(m.mediaUrl!),
+            onTap: () => _showImagePreview(mediaUrl),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: Image.network(
-                m.mediaUrl!,
+                mediaUrl,
                 width: imgWidth,
                 height: imgWidth * 0.75,
                 fit: BoxFit.cover,
@@ -1066,7 +1088,7 @@ class _ChatInfoPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final images = messages
         .where((m) => m.messageType == 'image' && (m.mediaUrl?.isNotEmpty ?? false))
-        .map((m) => m.mediaUrl!)
+        .map((m) => _normalizeChatMediaUrl(m.mediaUrl!))
         .toList()
         .reversed
         .toList();

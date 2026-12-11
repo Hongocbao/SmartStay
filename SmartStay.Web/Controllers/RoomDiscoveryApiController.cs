@@ -819,6 +819,46 @@ public class RoomDiscoveryApiController : ControllerBase
 
         IEnumerable<RoomRegistrationDto> query = merged.Values;
 
+        // Bổ sung UserId (MaNguoiDung) cho mỗi phiếu đăng ký để Admin có thể Gọi Video trực tiếp tới đúng tài khoản đăng ký
+        var allDtos = merged.Values.ToList();
+        if (allDtos.Count > 0)
+        {
+            var residentIds = allDtos.Where(x => x.MaCuDan.HasValue).Select(x => x.MaCuDan!.Value).Distinct().ToList();
+            var phones = allDtos
+                .Where(x => !string.IsNullOrWhiteSpace(x.SoDienThoai))
+                .Select(x => x.SoDienThoai.Trim())
+                .Distinct()
+                .ToList();
+
+            var resToUser = residentIds.Count > 0
+                ? await _db.CuDans.AsNoTracking()
+                    .Where(c => residentIds.Contains(c.MaCuDan))
+                    .ToDictionaryAsync(c => c.MaCuDan, c => c.MaNguoiDung)
+                : new Dictionary<int, int>();
+
+            var phoneToUser = phones.Count > 0
+                ? (await _db.NguoiDungs.AsNoTracking()
+                    .Where(u => u.SoDienThoai != null && phones.Contains(u.SoDienThoai))
+                    .Select(u => new { u.SoDienThoai, u.MaNguoiDung })
+                    .ToListAsync())
+                    .GroupBy(x => x.SoDienThoai!.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First().MaNguoiDung, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var dto in allDtos)
+            {
+                if (dto.MaCuDan.HasValue && resToUser.TryGetValue(dto.MaCuDan.Value, out var uidFromRes))
+                {
+                    dto.UserId = uidFromRes;
+                }
+                else if (!string.IsNullOrWhiteSpace(dto.SoDienThoai)
+                    && phoneToUser.TryGetValue(dto.SoDienThoai.Trim(), out var uidFromPhone))
+                {
+                    dto.UserId = uidFromPhone;
+                }
+            }
+        }
+
         // Cư dân chỉ được xem danh sách phiếu đăng ký của chính mình
         if (!IsStaffUser())
         {
@@ -1363,6 +1403,7 @@ public class RoomRegistrationDto
     public string KyHieuPhong { get; set; } = string.Empty;
     public string? PhongHienTai { get; set; }
     public int? MaCuDan { get; set; }
+    public int? UserId { get; set; }
     public string LoaiYeuCau { get; set; } = "ThueMoi";
     public string HoTen { get; set; } = string.Empty;
     public string SoDienThoai { get; set; } = string.Empty;

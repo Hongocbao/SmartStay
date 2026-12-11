@@ -63,11 +63,14 @@ public static class CallPurpose
 {
     public const string Maintenance = "Maintenance";
     public const string RentalInquiry = "RentalInquiry";
+    public const string SocialChat = "SocialChat";
 
     public static string Normalize(string? raw, int? incidentId)
     {
         var v = (raw ?? string.Empty).Trim().ToLowerInvariant();
-        if (v is "rentalinquiry" or "rental" or "inquiry" or "tu_van" or "tuvan" or "prospect")
+        if (v is "socialchat" or "social" or "chat" or "direct")
+            return SocialChat;
+        if (v is "rentalinquiry" or "rental" or "inquiry" or "tu_van" or "tuvan" or "prospect" or "booking")
             return RentalInquiry;
         if (v is "maintenance" or "incident" or "suco" or "su_co")
             return Maintenance;
@@ -154,6 +157,8 @@ public class PhienGoiSuCo
     public int MaPhong { get; set; }
     public int MaNguoiKhoiTao { get; set; }
     public int? MaNguoiTiepNhan { get; set; }
+    public int? MaNguoiNhan { get; set; }
+    public long? MaPhongChat { get; set; }
     public string VaiTroMucTieu { get; set; } = "QuanLy";
     public string LoaiCuocGoi { get; set; } = "Video";
     public string LoaiYeuCau { get; set; } = CallPurpose.Maintenance;

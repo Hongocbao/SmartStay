@@ -699,7 +699,7 @@
 
     SmartStayRtcManager.prototype.initiateCall = async function (opts) {
         var callPurpose = (opts && opts.callPurpose) || (opts && opts.incidentId ? 'Maintenance' : 'RentalInquiry');
-        if (!opts || (callPurpose !== 'RentalInquiry' && !opts.incidentId)) {
+        if (!opts || (callPurpose !== 'RentalInquiry' && callPurpose !== 'SocialChat' && !opts.incidentId)) {
             throw new Error('Cần chọn một sự cố trước khi gọi bảo trì, hoặc chọn chế độ Tư vấn thuê phòng.');
         }
         this.stopMediaAndPeer();
@@ -718,6 +718,8 @@
         if (opts.incidentId) reqPayload.incidentId = Number(opts.incidentId);
         if (opts.roomId) reqPayload.roomId = Number(opts.roomId);
         if (opts.buildingId) reqPayload.buildingId = Number(opts.buildingId);
+        if (opts.targetUserId) reqPayload.targetUserId = Number(opts.targetUserId);
+        if (opts.socialRoomId) reqPayload.socialRoomId = Number(opts.socialRoomId);
         if (opts.note) reqPayload.note = String(opts.note).slice(0, 250);
 
         var response = await fetch(this.signalUrl('/api/calls/initiate'), {

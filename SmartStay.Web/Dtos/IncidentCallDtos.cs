@@ -61,7 +61,7 @@ public class InitiateCallRequestDto
     /// <summary>Bắt buộc khi CallPurpose = Maintenance; để trống khi CallPurpose = RentalInquiry.</summary>
     public int? IncidentId { get; set; }
 
-    /// <summary>Maintenance | RentalInquiry</summary>
+    /// <summary>Maintenance | RentalInquiry | SocialChat</summary>
     [StringLength(32)]
     public string CallPurpose { get; set; } = "Maintenance";
 
@@ -70,6 +70,12 @@ public class InitiateCallRequestDto
 
     /// <summary>Mã tòa nhà quan tâm (tùy chọn cho cuộc gọi tư vấn thuê phòng).</summary>
     public int? BuildingId { get; set; }
+
+    /// <summary>Mã người dùng đích (khi gọi trực tiếp trong Chat cư dân hoặc Admin gọi phiếu đăng ký DKP-...).</summary>
+    public int? TargetUserId { get; set; }
+
+    /// <summary>Mã phòng chat 1-1 / nhóm (khi CallPurpose = SocialChat).</summary>
+    public long? SocialRoomId { get; set; }
 
     /// <summary>Audio | Video</summary>
     [StringLength(20)]
@@ -181,6 +187,8 @@ public class CallSessionDto
     public string InitiatorRole { get; set; } = "CuDan";
     public int? ReceiverUserId { get; set; }
     public string? ReceiverName { get; set; }
+    public int? TargetUserId { get; set; }
+    public long? SocialRoomId { get; set; }
     public string TargetRole { get; set; } = "QuanLy";
     public string CallMode { get; set; } = "Video";
     public string Status { get; set; } = "Ringing";

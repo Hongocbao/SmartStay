@@ -115,14 +115,19 @@ class _IncomingCallWatcherState extends State<_IncomingCallWatcher> {
           .where((id) => id.isNotEmpty)
           .toSet();
       _shownSessions.removeWhere((id) => !activeIds.contains(id));
-      final incoming = calls.where(
-        (call) =>
-            call['status'] == 'Ringing' &&
-            (call['initiatorUserId'] as num?)?.toInt() != user.userId &&
-            (call['targetRole'] == role ||
-                role == 'Admin' ||
-                (role == 'QuanLy' && call['targetRole'] == 'KyThuat')),
-      );
+      final incoming = calls.where((call) {
+        if (call['status'] != 'Ringing') return false;
+        if ((call['initiatorUserId'] as num?)?.toInt() == user.userId) {
+          return false;
+        }
+        final targetUid = (call['targetUserId'] as num?)?.toInt();
+        final socialRoomId = (call['socialRoomId'] as num?)?.toInt();
+        if (targetUid != null && targetUid == user.userId) return true;
+        if (socialRoomId != null && socialRoomId > 0) return true;
+        return call['targetRole'] == role ||
+            role == 'Admin' ||
+            (role == 'QuanLy' && call['targetRole'] == 'KyThuat');
+      });
       if (!mounted || incoming.isEmpty) return;
       final call = incoming.first;
       final sessionId = (call['sessionId'] ?? '').toString();

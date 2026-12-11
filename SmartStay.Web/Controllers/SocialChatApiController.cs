@@ -864,10 +864,19 @@ public sealed class SocialChatApiController : ControllerBase
                 isMine = m.SenderId == uid.Value,
                 messageType = m.MessageType,
                 content = m.Content ?? string.Empty,
-                mediaUrl = m.MediaUrl,
+                mediaUrl = NormalizeMediaUrl(m.MediaUrl),
                 createdAtUtc = DateTime.SpecifyKind(m.CreatedAt, DateTimeKind.Utc)
             }).ToList()
         });
+    }
+
+    private static string? NormalizeMediaUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return url;
+        var trimmed = url.Trim();
+        if (trimmed.StartsWith("http://smartstay-admin.onrender.com", StringComparison.OrdinalIgnoreCase))
+            return "https://" + trimmed["http://".Length..];
+        return trimmed;
     }
 
     [HttpPost("api/chat/rooms/{roomId:long}/messages")]
@@ -1033,46 +1042,112 @@ public sealed class SocialChatApiController : ControllerBase
         var supabaseUrl = (_config["Supabase:Url"]
             ?? Environment.GetEnvironmentVariable("SUPABASE_URL")
             ?? "https://odasdzyuriucofavonjl.supabase.co").TrimEnd('/');
-        var supabaseKey = _config["Supabase:ServiceRoleKey"]
+        var serviceRoleKey = _config["Supabase:ServiceRoleKey"]
             ?? Environment.GetEnvironmentVariable("SUPABASE_SERVICE_ROLE_KEY")
-            ?? _config["Supabase:AnonKey"]
-            ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
             ?? string.Empty;
+        var supabaseKey = !string.IsNullOrWhiteSpace(serviceRoleKey)
+            ? serviceRoleKey
+            : (_config["Supabase:AnonKey"]
+                ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
+                ?? "sb_publishable_GYfWQ4xJCkpgxjI2XBNVmg_6eWoUWP7");
 
         if (!string.IsNullOrWhiteSpace(supabaseKey))
         {
             try
             {
-                var uploadUrl = $"{supabaseUrl}/storage/v1/object/chat-media/{objectPath}";
-                using var msg = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
-                msg.Headers.Add("apikey", supabaseKey);
-                msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", supabaseKey);
-                msg.Headers.Add("x-upsert", "true");
-                var content = new ByteArrayContent(bytes);
-                content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
-                msg.Content = content;
+                async Task<HttpResponseMessage> UploadToSupabaseAsync()
+                {
+                    var uploadUrl = $"{supabaseUrl}/storage/v1/object/chat-media/{objectPath}";
+                    using var msg = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
+                    msg.Headers.Add("apikey", supabaseKey);
+                    msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", supabaseKey);
+                    msg.Headers.Add("x-upsert", "true");
+                    var content = new ByteArrayContent(bytes);
+                    content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                    msg.Content = content;
+                    return await _storageHttp.SendAsync(msg, ct);
+                }
 
-                using var resp = await _storageHttp.SendAsync(msg, ct);
+                using var resp = await UploadToSupabaseAsync();
                 if (resp.IsSuccessStatusCode)
                 {
                     var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
                     return Ok(new { success = true, publicUrl, bucket = "chat-media" });
                 }
-                _logger.LogWarning("chat-media upload failed HTTP {Status}, falling back to local wwwroot.", (int)resp.StatusCode);
+
+                // Nếu dùng ServiceRoleKey và bucket chưa tồn tại -> tự tạo public bucket chat-media rồi upload lại
+                if (!string.IsNullOrWhiteSpace(serviceRoleKey) && ((int)resp.StatusCode == 404 || (int)resp.StatusCode == 400))
+                {
+                    using var createBucket = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/storage/v1/bucket");
+                    createBucket.Headers.Add("apikey", serviceRoleKey);
+                    createBucket.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+                    createBucket.Content = new StringContent(
+                        "{\"id\":\"chat-media\",\"name\":\"chat-media\",\"public\":true}",
+                        System.Text.Encoding.UTF8,
+                        "application/json");
+                    using var _ = await _storageHttp.SendAsync(createBucket, ct);
+                    using var retryResp = await UploadToSupabaseAsync();
+                    if (retryResp.IsSuccessStatusCode)
+                    {
+                        var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
+                        return Ok(new { success = true, publicUrl, bucket = "chat-media" });
+                    }
+                }
+                _logger.LogWarning("chat-media upload failed HTTP {Status}, falling back to CORS-enabled local media.", (int)resp.StatusCode);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "chat-media Supabase Storage upload failed, falling back to local wwwroot.");
+                _logger.LogWarning(ex, "chat-media Supabase Storage upload failed, falling back to CORS-enabled local media.");
             }
         }
 
-        // Fallback lưu cục bộ trong wwwroot/uploads/chat-media nếu chạy local không có key Supabase
-        var localDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "chat-media", $"u-{uid.Value}");
+        // Fallback lưu cục bộ trong wwwroot/uploads/chat-media và trả URL HTTPS có CORS đầy đủ cho Flutter Web
+        var userFolder = $"u-{uid.Value}";
+        var localDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "chat-media", userFolder);
         Directory.CreateDirectory(localDir);
         var fileName = $"{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}{ext}";
         await System.IO.File.WriteAllBytesAsync(Path.Combine(localDir, fileName), bytes, ct);
-        var baseHost = $"{Request.Scheme}://{Request.Host}";
-        return Ok(new { success = true, publicUrl = $"{baseHost}/uploads/chat-media/u-{uid.Value}/{fileName}", bucket = "local-fallback" });
+
+        var forwardedProto = Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
+        var hostStr = Request.Host.Value ?? string.Empty;
+        var scheme = string.Equals(forwardedProto, "https", StringComparison.OrdinalIgnoreCase)
+            || hostStr.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
+            ? "https"
+            : Request.Scheme;
+        var baseHost = $"{scheme}://{Request.Host}";
+        return Ok(new { success = true, publicUrl = $"{baseHost}/api/chat/media/{userFolder}/{fileName}", bucket = "local-cors" });
+    }
+
+    /// <summary>Phục vụ ảnh chat fallback với đầy đủ header CORS/CORP cho Flutter Web CanvasKit.</summary>
+    [AllowAnonymous]
+    [HttpGet("api/chat/media/{userFolder}/{fileName}")]
+    public IActionResult GetLocalChatImage(string userFolder, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(userFolder) || string.IsNullOrWhiteSpace(fileName)
+            || userFolder.Contains("..") || fileName.Contains("..")
+            || userFolder.Contains('/') || userFolder.Contains('\\')
+            || fileName.Contains('/') || fileName.Contains('\\'))
+        {
+            return BadRequest();
+        }
+
+        var fullPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "chat-media", userFolder, fileName);
+        if (!System.IO.File.Exists(fullPath))
+            return NotFound();
+
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            _ => "image/jpeg"
+        };
+
+        Response.Headers["Access-Control-Allow-Origin"] = "*";
+        Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+        Response.Headers["Cache-Control"] = "public, max-age=31536000";
+        return PhysicalFile(fullPath, contentType);
     }
 
     [HttpPost("api/chat/rooms/{roomId:long}/call")]
