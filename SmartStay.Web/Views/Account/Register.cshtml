@@ -1,425 +1,657 @@
 @model SmartStay.Web.Models.CuDanRegisterViewModel
 @{
     Layout = null;
-    ViewData["Title"] = "Đăng Ký Tài Khoản Cư Dân - SmartStay Resident Portal";
+    ViewData["Title"] = "Đăng ký tài khoản Cư dân – SmartStay";
 }
-
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
-
-    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Bootstrap 5 & Icons -->
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-
     <style>
-        :root {
-            --primary: #2563EB;
-            --primary-hover: #1D4ED8;
-            --accent: #38BDF8;
-            --dark-bg: #090E17;
-            --card-bg: #111827;
-            --card-border: rgba(255, 255, 255, 0.08);
-            --text-main: #F8FAFC;
-            --text-muted: #94A3B8;
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100%;
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #07080F;
+            color: #F8FAFC;
+            overflow-x: hidden;
         }
 
-        body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--dark-bg);
-            background-image: 
-                radial-gradient(at 10% 10%, rgba(37, 99, 235, 0.22) 0px, transparent 50%),
-                radial-gradient(at 90% 90%, rgba(14, 165, 233, 0.18) 0px, transparent 50%),
-                radial-gradient(at 50% 50%, rgba(99, 102, 241, 0.08) 0px, transparent 70%);
+        /* ===== u226 Full-Screen Interactive Grid & Beams Background ===== */
+        .u226-bg {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+            background:
+                radial-gradient(62% 52% at 22% 18%, rgba(37, 99, 235, 0.24), transparent 72%),
+                radial-gradient(56% 48% at 82% 82%, rgba(6, 182, 212, 0.18), transparent 70%),
+                #07080F;
+        }
+        .u226-gd, .u226-gl {
+            position: absolute;
+            inset: 0;
+            background-size: 34px 34px;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+            mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 100%);
+            -webkit-mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 100%);
+        }
+        .u226-gl {
+            background-image:
+                linear-gradient(to right, rgba(56, 189, 248, 0.26) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(129, 140, 248, 0.26) 1px, transparent 1px);
+            mask-image: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), #000 0%, transparent 72%);
+            -webkit-mask-image: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), #000 0%, transparent 72%);
+            opacity: 0.85;
+        }
+        #u226Canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* ===== Centered Glassmorphism Registration Card ===== */
+        .reg-stage {
+            position: relative;
+            z-index: 1;
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 40px 16px;
-            color: var(--text-main);
-            margin: 0;
+            padding: 32px 16px;
         }
-
-        .register-wrapper {
+        .reg-card {
             width: 100%;
-            max-width: 620px;
-        }
-
-        .register-card {
-            background: rgba(17, 24, 39, 0.90);
-            border: 1px solid var(--card-border);
-            border-radius: 28px;
-            padding: 40px 36px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 40px -10px rgba(37, 99, 235, 0.3);
+            max-width: 520px;
+            background: rgba(15, 23, 42, 0.62);
             backdrop-filter: blur(20px);
-            position: relative;
-            overflow: hidden;
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 22px;
+            padding: 32px 30px;
+            box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.12);
         }
 
-        .register-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(90deg, #38BDF8, #2563EB, #8B5CF6);
-        }
-
-        .brand-header {
-            text-align: center;
-            margin-bottom: 28px;
-        }
-
-        .badge-register {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            color: #38BDF8;
-            padding: 5px 14px;
-            border-radius: 999px;
-            font-size: 11.5px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            margin-bottom: 12px;
-        }
-
-        .brand-title {
-            font-size: 24px;
-            font-weight: 800;
-            letter-spacing: -0.5px;
-            margin-bottom: 4px;
-        }
-
-        .brand-sub {
-            color: var(--text-muted);
-            font-size: 13px;
-        }
-
-        .section-header {
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            color: #38BDF8;
-            margin: 22px 0 12px 0;
+        .reg-brand {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .reg-logo {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: #2563EB;
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4);
+            flex-shrink: 0;
+        }
+        .reg-brand-name {
+            font-size: 15px;
+            font-weight: 700;
+            color: #F8FAFC;
+            line-height: 1.2;
+        }
+        .reg-brand-sub {
+            font-size: 12px;
+            color: #94A3B8;
         }
 
-        .section-header::after {
-            content: '';
-            flex: 1;
-            height: 1px;
-            background: rgba(255, 255, 255, 0.08);
+        .reg-title {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #F8FAFC;
+            margin: 0 0 6px;
+        }
+        .reg-subtitle {
+            font-size: 13px;
+            color: #94A3B8;
+            margin: 0 0 22px;
+            line-height: 1.5;
         }
 
-        /* Form Controls */
-        .form-label {
+        .reg-alert-err {
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.35);
+            color: #FECACA;
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 12.5px;
+            margin-bottom: 16px;
+        }
+        .reg-alert-err ul { margin: 0; padding-left: 18px; }
+
+        .reg-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+        .reg-field {
+            margin-bottom: 14px;
+        }
+        .reg-grid .reg-field {
+            margin-bottom: 0;
+        }
+        .reg-label {
+            display: block;
             font-size: 12.5px;
             font-weight: 600;
             color: #CBD5E1;
             margin-bottom: 6px;
         }
-
-        .input-group-custom {
+        .reg-req { color: #F87171; }
+        .reg-input-wrap {
             position: relative;
-            margin-bottom: 16px;
         }
-
-        .input-group-custom i.prefix-icon {
+        .reg-icon {
             position: absolute;
-            left: 14px;
+            left: 13px;
             top: 50%;
             transform: translateY(-50%);
             color: #64748B;
-            font-size: 16px;
-            z-index: 5;
-        }
-
-        .form-control-custom {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: #fff !important;
-            border-radius: 12px;
-            padding: 11px 14px 11px 42px;
-            font-size: 13.5px;
-            width: 100%;
-            transition: all 0.2s ease;
-        }
-
-        .form-control-custom:focus {
-            background: rgba(255, 255, 255, 0.08);
-            border-color: #38BDF8;
-            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
-            outline: none;
-        }
-
-        select.form-control-custom {
-            cursor: pointer;
-        }
-
-        select.form-control-custom option {
-            background-color: #111827;
-            color: #fff;
-        }
-
-        .toggle-password {
-            position: absolute;
-            right: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #64748B;
-            cursor: pointer;
-            z-index: 5;
-            background: none;
-            border: none;
-            padding: 0;
-        }
-
-        .btn-register-submit {
-            background: linear-gradient(135deg, #2563EB, #0284C7);
-            border: none;
-            color: #fff;
-            font-weight: 700;
             font-size: 15px;
-            padding: 14px;
-            border-radius: 12px;
+            pointer-events: none;
+        }
+        .reg-input {
             width: 100%;
-            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
-            transition: all 0.2s ease;
-            margin-top: 10px;
+            height: 44px;
+            padding: 0 14px 0 40px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            color: #F8FAFC;
+            font-family: inherit;
+            font-size: 13.5px;
+            outline: none;
+            transition: border-color .2s, box-shadow .2s, background .2s;
+        }
+        .reg-input::placeholder { color: #64748B; }
+        .reg-input:focus {
+            background: rgba(15, 23, 42, 0.85);
+            border-color: #38BDF8;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+        }
+        .reg-input.has-eye { padding-right: 42px; }
+        .reg-eye {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 30px;
+            border: 0;
+            background: transparent;
+            color: #94A3B8;
+            cursor: pointer;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .reg-eye:hover { color: #F8FAFC; background: rgba(255,255,255,0.06); }
+
+        .reg-note {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 11px 13px;
+            border-radius: 12px;
+            background: rgba(56, 189, 248, 0.09);
+            border: 1px solid rgba(56, 189, 248, 0.24);
+            color: #BAE6FD;
+            font-size: 12.2px;
+            line-height: 1.5;
+            margin: 14px 0;
+        }
+        .reg-note i { font-size: 15px; margin-top: 1px; color: #38BDF8; flex-shrink: 0; }
+
+        .reg-check {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            font-size: 12.5px;
+            color: #94A3B8;
+            margin-bottom: 18px;
+            cursor: pointer;
+        }
+        .reg-check input {
+            width: 16px;
+            height: 16px;
+            margin-top: 2px;
+            accent-color: #2563EB;
+            cursor: pointer;
         }
 
-        .btn-register-submit:hover {
-            opacity: 0.95;
+        .reg-submit {
+            width: 100%;
+            height: 46px;
+            border: 0;
+            border-radius: 12px;
+            background: #2563EB;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 10px 26px rgba(37, 99, 235, 0.42);
+            transition: transform .15s, background .2s, box-shadow .2s;
+        }
+        .reg-submit:hover {
+            background: #1D4ED8;
             transform: translateY(-1px);
-            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.55);
-            color: #fff;
+            box-shadow: 0 14px 30px rgba(37, 99, 235, 0.52);
         }
+        .reg-submit:active { transform: scale(0.99); }
 
-        .login-back-box {
-            text-align: center;
-            margin-top: 24px;
-            font-size: 13px;
-            color: var(--text-muted);
+        .reg-footer {
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 12.8px;
+            color: #94A3B8;
         }
-
-        .login-back-box a {
-            color: #38BDF8;
-            font-weight: 700;
+        .reg-footer a {
+            color: #60A5FA;
+            font-weight: 600;
             text-decoration: none;
         }
+        .reg-footer a:hover { color: #93C5FD; text-decoration: underline; }
 
-        .login-back-box a:hover {
-            text-decoration: underline;
+        /* Segmented Role Selector + Resident Sub-type Chips */
+        .role-seg {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            padding: 4px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            margin-bottom: 12px;
+        }
+        .role-seg-btn {
+            border: 0;
+            border-radius: 9px;
+            padding: 9px 6px;
+            background: transparent;
+            color: #94A3B8;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: background .18s, color .18s, box-shadow .18s;
+        }
+        .role-seg-btn:hover { color: #E2E8F0; }
+        .role-seg-btn.is-active {
+            background: #2563EB;
+            color: #FFFFFF;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.42);
+        }
+        .sub-chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .sub-chip {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(15, 23, 42, 0.55);
+            color: #CBD5E1;
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: border-color .18s, background .18s, color .18s;
+        }
+        .sub-chip.is-active {
+            background: rgba(56, 189, 248, 0.16);
+            border-color: rgba(56, 189, 248, 0.55);
+            color: #7DD3FC;
+        }
+        .staff-code-box {
+            margin-bottom: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+        .staff-code-box .reg-label { color: #FDE68A; }
+        .staff-code-hint {
+            margin-top: 6px;
+            font-size: 11.5px;
+            color: #FCD34D;
         }
 
         @@media (max-width: 575.98px) {
-            body {
-                padding: 16px 10px;
-            }
-            .register-card {
-                padding: 24px 18px;
-                border-radius: 20px;
-            }
-            .brand-title {
-                font-size: 20px;
-            }
+            .reg-card { padding: 24px 18px; border-radius: 18px; }
+            .reg-grid { grid-template-columns: 1fr; gap: 12px; }
+            .reg-title { font-size: 19px; }
         }
     </style>
 </head>
 <body>
-    <div class="register-wrapper">
-        <div class="register-card">
-            <!-- Header -->
-            <div class="brand-header">
+    <div class="u226-bg" id="u226Bg">
+        <div class="u226-gd"></div>
+        <div class="u226-gl"></div>
+        <canvas id="u226Canvas"></canvas>
+    </div>
+
+    <main class="reg-stage">
+        <section class="reg-card">
+            <div class="reg-brand">
+                <div class="reg-logo"><i class="bi bi-buildings"></i></div>
                 <div>
-                    <span class="badge-register">
-                        <i class="bi bi-person-plus-fill"></i> CỔNG ĐĂNG KÝ CƯ DÂN SMARTSTAY
-                    </span>
+                    <div class="reg-brand-name">SmartStay Co-Living</div>
+                    <div class="reg-brand-sub">Cổng đăng ký tài khoản Cư dân</div>
                 </div>
-                <h1 class="brand-title">Đăng Ký Tài Khoản Cư Dân</h1>
-                <p class="brand-sub">Kích hoạt tài khoản để tra cứu hóa đơn, nộp biên lai và báo sự cố phòng</p>
             </div>
 
-            <!-- Form -->
-            <form asp-action="Register" method="post" id="registerForm">
+            <h1 class="reg-title">Tạo tài khoản cư dân mới</h1>
+            <p class="reg-subtitle">Đăng ký nhanh để khám phá phòng trống, xem Video Tour HD và gửi phiếu thuê phòng trực tuyến.</p>
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="reg-alert-err">
+                    @Html.ValidationSummary(false, "")
+                </div>
+            }
+
+            <form action="/Account/CuDanRegister" method="post" id="registerForm">
                 @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="SoPhong" value="CHUA_CO_PHONG" />
+                <input type="hidden" asp-for="ToaNha" value="Chưa đăng ký phòng" />
+                <input type="hidden" asp-for="VaiTro" id="regVaiTro" value="@(string.IsNullOrWhiteSpace(Model?.VaiTro) ? "CuDan" : Model.VaiTro)" />
+                <input type="hidden" asp-for="LoaiNguoiDung" id="regLoaiNguoiDung" value="@(string.IsNullOrWhiteSpace(Model?.LoaiNguoiDung) ? "SinhVien" : Model.LoaiNguoiDung)" />
 
-                @if (!ViewData.ModelState.IsValid)
-                {
-                    <div class="alert alert-danger py-2 px-3 mb-3 text-danger border-0 rounded-3" style="background: rgba(239, 68, 68, 0.15); font-size: 13px;">
-                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                        @Html.ValidationSummary(false, "")
-                    </div>
-                }
-
-                <!-- Section 1: Thông tin cá nhân -->
-                <div class="section-header">
-                    <i class="bi bi-person-lines-fill"></i> 1. Thông Tin Định Danh Cư Dân
+                <label class="reg-label">Loại tài khoản / Phân loại người dùng</label>
+                <div class="role-seg" role="tablist" aria-label="Chọn loại tài khoản">
+                    <button type="button" class="role-seg-btn is-active" data-role="CuDan" onclick="selectRegRole('CuDan')">
+                        <i class="bi bi-house-door"></i> Cư dân
+                    </button>
+                    <button type="button" class="role-seg-btn" data-role="QuanLy" onclick="selectRegRole('QuanLy')">
+                        <i class="bi bi-building-gear"></i> Ban Quản lý
+                    </button>
+                    <button type="button" class="role-seg-btn" data-role="KyThuat" onclick="selectRegRole('KyThuat')">
+                        <i class="bi bi-tools"></i> Kỹ thuật viên
+                    </button>
                 </div>
 
-                <div class="row g-2">
-                    <div class="col-md-7">
-                        <label class="form-label" for="HoTen">Họ và tên cư dân <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-person prefix-icon"></i>
-                            <input asp-for="HoTen" class="form-control-custom" placeholder="Ví dụ: Hồ Ngọc Bảo" required />
-                        </div>
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label" for="SoCanCuoc">Số CCCD / CMND <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-card-heading prefix-icon"></i>
-                            <input asp-for="SoCanCuoc" class="form-control-custom" placeholder="07920300xxxx" required />
-                        </div>
-                    </div>
+                <!-- Tùy chọn phụ khi đăng ký Cư dân -->
+                <div class="sub-chip-row" id="residentSubRow">
+                    <button type="button" class="sub-chip is-active" data-sub="SinhVien" onclick="selectResidentSub('SinhVien')">
+                        <i class="bi bi-mortarboard"></i> Sinh viên
+                    </button>
+                    <button type="button" class="sub-chip" data-sub="NguoiDiLam" onclick="selectResidentSub('NguoiDiLam')">
+                        <i class="bi bi-briefcase"></i> Người đi làm
+                    </button>
                 </div>
 
-                <div class="row g-2">
-                    <div class="col-md-6">
-                        <label class="form-label" for="SoDienThoai">Số điện thoại (dùng đăng nhập) <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-telephone prefix-icon"></i>
-                            <input asp-for="SoDienThoai" class="form-control-custom" placeholder="0901234567" required />
-                        </div>
+                <!-- Ô Mã xác thực nội bộ khi chọn Ban Quản lý / Kỹ thuật viên -->
+                <div class="staff-code-box" id="staffCodeBox" style="display:none;">
+                    <label class="reg-label" for="MaXacThucNoiBo">Mã xác thực nội bộ <span class="reg-req">*</span></label>
+                    <div class="reg-input-wrap">
+                        <i class="bi bi-key reg-icon"></i>
+                        <input asp-for="MaXacThucNoiBo" id="MaXacThucNoiBo" class="reg-input" placeholder="Nhập mã nội bộ (VD: SMARTSTAY2026)" autocomplete="off" />
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="ThuDienTu">Email nhận hóa đơn VietQR <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-envelope prefix-icon"></i>
-                            <input asp-for="ThuDienTu" type="email" class="form-control-custom" placeholder="cudan@smartstay.vn" required />
-                        </div>
-                    </div>
+                    <div class="staff-code-hint"><i class="bi bi-shield-lock me-1"></i>Bắt buộc để bảo vệ quyền truy cập Ban Quản lý &amp; Kỹ thuật viên.</div>
                 </div>
 
-                <!-- Section 2: Căn hộ cư trú -->
-                <div class="section-header">
-                    <i class="bi bi-building"></i> 2. Thông Tin Căn Hộ Cư Trú
-                </div>
-
-                <div class="row g-2">
-                    <div class="col-md-6">
-                        <label class="form-label" for="ToaNha">Tòa nhà</label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-buildings prefix-icon"></i>
-                            <select asp-for="ToaNha" class="form-control-custom">
-                                <option value="Tòa A - Sapphire">Tòa A - Sapphire</option>
-                                <option value="Tòa B - Ruby">Tòa B - Ruby</option>
-                                <option value="Tòa C - Diamond">Tòa C - Diamond</option>
-                            </select>
+                <div class="reg-grid" style="margin-bottom: 14px;">
+                    <div class="reg-field">
+                        <label class="reg-label" for="HoTen">Họ và tên <span class="reg-req">*</span></label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-person reg-icon"></i>
+                            <input asp-for="HoTen" class="reg-input" placeholder="Nguyễn Văn An" required autocomplete="name" />
                         </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="SoPhong">Tình trạng căn hộ / Phòng <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-door-open prefix-icon"></i>
-                            <select asp-for="SoPhong" class="form-control-custom" id="selectSoPhong" onchange="onRoomChanged(this.value)">
-                                <option value="CHUA_CO_PHONG" selected>⭐ Chưa có phòng (Nộp hồ sơ tìm/ghép Co-Living)</option>
-                                <option value="P.305">P.305 (Co-Living Nam - Còn 1 Giường C trống)</option>
-                                <option value="P.302">P.302 (Studio Đơn - Trống nguyên căn)</option>
-                                <option value="P.102">P.102 (Standard Đơn - Trống nguyên căn)</option>
-                            </select>
+                    <div class="reg-field">
+                        <label class="reg-label" for="SoDienThoai">Số điện thoại <span class="reg-req">*</span></label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-telephone reg-icon"></i>
+                            <input asp-for="SoDienThoai" class="reg-input" placeholder="0901234567" required autocomplete="tel" />
                         </div>
                     </div>
                 </div>
 
-                <!-- Alert giải thích logic thực tế -->
-                <div id="roomGuideBox" class="alert alert-info py-2 px-3 mb-3 border-0 rounded-3 fs-9" style="background: rgba(56, 189, 248, 0.12); color: #38BDF8; font-size: 12px;">
-                    <i class="bi bi-info-circle-fill me-1"></i>
-                    <span id="roomGuideText">
-                        <strong>Người mới chưa có phòng:</strong> Tài khoản của bạn sẽ được tạo ở trạng thái <em>[Ứng viên tìm phòng]</em>. Bạn có thể tra cứu các phòng còn giường trống và gửi nguyện vọng ghép phòng để Cư dân phòng và BQL xét duyệt.
-                    </span>
+                <div class="reg-grid" style="margin-bottom: 14px;">
+                    <div class="reg-field">
+                        <label class="reg-label" for="ThuDienTu">Email <span class="reg-req">*</span></label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-envelope reg-icon"></i>
+                            <input asp-for="ThuDienTu" type="email" class="reg-input" placeholder="cudan@smartstay.vn" required autocomplete="email" />
+                        </div>
+                    </div>
+                    <div class="reg-field">
+                        <label class="reg-label" for="TenDangNhap">Tên đăng nhập (tùy chọn)</label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-at reg-icon"></i>
+                            <input asp-for="TenDangNhap" class="reg-input" placeholder="Mặc định dùng SĐT" autocomplete="username" />
+                        </div>
+                    </div>
                 </div>
 
-                <!-- Section 3: Mật khẩu -->
-                <div class="section-header">
-                    <i class="bi bi-shield-lock"></i> 3. Thiết Lập Mật Khẩu
+                <div class="reg-field" id="cccdFieldWrap">
+                    <label class="reg-label" for="SoCanCuoc" id="cccdLabel">Mã số sinh viên / CCCD (tùy chọn)</label>
+                    <div class="reg-input-wrap">
+                        <i class="bi bi-card-heading reg-icon"></i>
+                        <input asp-for="SoCanCuoc" id="SoCanCuoc" class="reg-input" placeholder="VD: 2380600133 hoặc 07920300xxxx" />
+                    </div>
                 </div>
 
-                <div class="row g-2">
-                    <div class="col-md-6">
-                        <label class="form-label" for="MatKhau">Mật khẩu (tối thiểu 8 ký tự) <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-lock prefix-icon"></i>
-                            <input asp-for="MatKhau" type="password" class="form-control-custom" id="regPass" placeholder="••••••••" required />
-                            <button type="button" class="toggle-password" onclick="togglePass('regPass', 'eyePass1')">
-                                <i class="bi bi-eye-slash-fill" id="eyePass1"></i>
+                <div class="reg-grid">
+                    <div class="reg-field">
+                        <label class="reg-label" for="MatKhau">Mật khẩu <span class="reg-req">*</span></label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-lock reg-icon"></i>
+                            <input asp-for="MatKhau" type="password" class="reg-input has-eye" id="regPass" placeholder="Tối thiểu 6 ký tự" required autocomplete="new-password" />
+                            <button type="button" class="reg-eye" onclick="toggleRegPass('regPass', this)" aria-label="Hiện mật khẩu">
+                                <i class="bi bi-eye-slash"></i>
                             </button>
                         </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="XacNhanMatKhau">Xác nhận mật khẩu <span class="text-danger">*</span></label>
-                        <div class="input-group-custom">
-                            <i class="bi bi-lock-fill prefix-icon"></i>
-                            <input asp-for="XacNhanMatKhau" type="password" class="form-control-custom" id="regConfirmPass" placeholder="••••••••" required />
-                            <button type="button" class="toggle-password" onclick="togglePass('regConfirmPass', 'eyePass2')">
-                                <i class="bi bi-eye-slash-fill" id="eyePass2"></i>
+                    <div class="reg-field">
+                        <label class="reg-label" for="XacNhanMatKhau">Xác nhận mật khẩu <span class="reg-req">*</span></label>
+                        <div class="reg-input-wrap">
+                            <i class="bi bi-lock-fill reg-icon"></i>
+                            <input asp-for="XacNhanMatKhau" type="password" class="reg-input has-eye" id="regConfirmPass" placeholder="Nhập lại mật khẩu" required autocomplete="new-password" />
+                            <button type="button" class="reg-eye" onclick="toggleRegPass('regConfirmPass', this)" aria-label="Hiện mật khẩu xác nhận">
+                                <i class="bi bi-eye-slash"></i>
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Điều khoản -->
-                <div class="form-check my-3">
-                    <input class="form-check-input" type="checkbox" asp-for="DongYDieuKhoan" id="chkTerms" style="background-color: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2);">
-                    <label class="form-check-label text-muted fs-8" for="chkTerms">
-                        Tôi cam kết thông tin khai báo là chính xác và đồng ý với <a href="javascript:void(0)" class="text-info text-decoration-none">Nội quy lưu trú</a> & <a href="javascript:void(0)" class="text-info text-decoration-none">Điều khoản cư dân SmartStay</a>.
-                    </label>
+                <div class="reg-note">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Tài khoản mới khởi tạo ở trạng thái <strong>Chưa có phòng</strong>. Các tính năng hóa đơn VietQR & sự cố sẽ tự mở khóa sau khi Ban Quản lý duyệt phiếu thuê phòng của bạn.</span>
                 </div>
 
-                <button type="submit" class="btn btn-register-submit">
-                    <i class="bi bi-check2-circle me-1"></i> HOÀN TẤT ĐĂNG KÝ CƯ DÂN
+                <label class="reg-check">
+                    <input type="checkbox" asp-for="DongYDieuKhoan" />
+                    <span>Tôi xác nhận thông tin khai báo là chính xác và đồng ý với Nội quy lưu trú &amp; Điều khoản cư dân SmartStay.</span>
+                </label>
+
+                <button type="submit" class="reg-submit">
+                    <span>Tạo tài khoản cư dân</span>
+                    <i class="bi bi-arrow-right"></i>
                 </button>
             </form>
 
-            <!-- Quay lại đăng nhập -->
-            <div class="login-back-box">
-                Đã có tài khoản cư dân? 
-                <a asp-action="CuDanLogin" asp-controller="Account">
-                    Đăng nhập Cổng Cư Dân ngay <i class="bi bi-arrow-right"></i>
-                </a>
+            <div class="reg-footer">
+                <span>Đã có tài khoản? <a href="/Account/Login">Đăng nhập ngay</a></span>
+                <a href="/Account/CuDanLogin">Cổng Cư dân <i class="bi bi-box-arrow-in-right"></i></a>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
 
     <script>
-        function onRoomChanged(val) {
-            const guideText = document.getElementById('roomGuideText');
-            if (val === 'CHUA_CO_PHONG') {
-                guideText.innerHTML = '<strong>Người mới chưa có phòng:</strong> Tài khoản của bạn sẽ được tạo ở trạng thái <em>[Ứng viên tìm phòng]</em>. Bạn có thể tra cứu các phòng còn giường trống và gửi nguyện vọng ghép phòng để Cư dân phòng và BQL xét duyệt.';
-            } else if (val === 'P.305') {
-                guideText.innerHTML = '<strong>Đăng ký xin ghép vào P.305:</strong> Phòng Co-Living Nam đang còn Giường C trống. Đơn của bạn sẽ được gửi tới Hồ Ngọc Bảo & BQL để biểu quyết chấp thuận trước khi ký hợp đồng.';
+        function toggleRegPass(id, btn) {
+            var input = document.getElementById(id);
+            var icon = btn.querySelector('i');
+            if (!input) return;
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'bi bi-eye';
             } else {
-                guideText.innerHTML = '<strong>Đăng ký thuê phòng ' + val + ':</strong> Phòng trống nguyên căn. Yêu cầu của bạn sẽ được gửi tới BQL để xếp lịch hẹn xem phòng và ký hợp đồng lưu trú.';
+                input.type = 'password';
+                icon.className = 'bi bi-eye-slash';
             }
         }
 
-        function togglePass(inputId, iconId) {
-            const input = document.getElementById(inputId);
-            const icon = document.getElementById(iconId);
-            if (input.type === 'password') {
-                input.type = 'text';
-                icon.classList.remove('bi-eye-slash-fill');
-                icon.classList.add('bi-eye-fill');
-            } else {
-                input.type = 'password';
-                icon.classList.remove('bi-eye-fill');
-                icon.classList.add('bi-eye-slash-fill');
+        function selectRegRole(role) {
+            document.getElementById('regVaiTro').value = role;
+            document.querySelectorAll('.role-seg-btn').forEach(function (b) {
+                b.classList.toggle('is-active', b.getAttribute('data-role') === role);
+            });
+            var isResident = role === 'CuDan';
+            document.getElementById('residentSubRow').style.display = isResident ? 'flex' : 'none';
+            document.getElementById('cccdFieldWrap').style.display = isResident ? 'block' : 'none';
+            var staffBox = document.getElementById('staffCodeBox');
+            var staffInput = document.getElementById('MaXacThucNoiBo');
+            staffBox.style.display = isResident ? 'none' : 'block';
+            if (staffInput) staffInput.required = !isResident;
+        }
+
+        function selectResidentSub(sub) {
+            document.getElementById('regLoaiNguoiDung').value = sub;
+            document.querySelectorAll('.sub-chip').forEach(function (c) {
+                c.classList.toggle('is-active', c.getAttribute('data-sub') === sub);
+            });
+            var lbl = document.getElementById('cccdLabel');
+            var inp = document.getElementById('SoCanCuoc');
+            if (lbl && inp) {
+                if (sub === 'SinhVien') {
+                    lbl.textContent = 'Mã số sinh viên / CCCD (tùy chọn)';
+                    inp.placeholder = 'VD: 2380600133 hoặc 07920300xxxx';
+                } else {
+                    lbl.textContent = 'Số CCCD / CMND (tùy chọn)';
+                    inp.placeholder = '07920300xxxx (có thể bổ sung sau)';
+                }
             }
         }
+
+        // Khôi phục trạng thái role khi form trả về lỗi validation
+        (function () {
+            var initialRole = document.getElementById('regVaiTro')?.value || 'CuDan';
+            var initialSub = document.getElementById('regLoaiNguoiDung')?.value || 'SinhVien';
+            selectRegRole(initialRole);
+            selectResidentSub(initialSub);
+        })();
+
+        // u226 Full-Screen Grid & Beams Animation
+        (function () {
+            var bg = document.getElementById('u226Bg');
+            var canvas = document.getElementById('u226Canvas');
+            if (!bg || !canvas) return;
+            var ctx = canvas.getContext('2d');
+            var w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+            var step = 34;
+            var colors = ['#818CF8', '#2DD4BF', '#A78BFA'];
+            var beams = [];
+
+            function resize() {
+                w = window.innerWidth;
+                h = window.innerHeight;
+                canvas.width = Math.floor(w * dpr);
+                canvas.height = Math.floor(h * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function spawnBeam() {
+                var horizontal = Math.random() > 0.5;
+                var dir = Math.random() > 0.5 ? 1 : -1;
+                var col = colors[Math.floor(Math.random() * colors.length)];
+                if (horizontal) {
+                    var row = Math.floor(Math.random() * Math.max(1, Math.floor(h / step))) * step;
+                    return { horizontal: true, x: dir > 0 ? -120 : w + 120, y: row, dir: dir, speed: 1.6 + Math.random() * 1.8, len: 90 + Math.random() * 80, color: col };
+                } else {
+                    var colX = Math.floor(Math.random() * Math.max(1, Math.floor(w / step))) * step;
+                    return { horizontal: false, x: colX, y: dir > 0 ? -120 : h + 120, dir: dir, speed: 1.6 + Math.random() * 1.8, len: 90 + Math.random() * 80, color: col };
+                }
+            }
+
+            resize();
+            for (var i = 0; i < 8; i++) beams.push(spawnBeam());
+            window.addEventListener('resize', resize);
+            window.addEventListener('pointermove', function (e) {
+                bg.style.setProperty('--mx', e.clientX + 'px');
+                bg.style.setProperty('--my', e.clientY + 'px');
+            });
+
+            function tick() {
+                ctx.clearRect(0, 0, w, h);
+                for (var i = 0; i < beams.length; i++) {
+                    var b = beams[i];
+                    if (b.horizontal) {
+                        b.x += b.dir * b.speed;
+                        var x0 = b.x - b.dir * b.len;
+                        var g = ctx.createLinearGradient(x0, b.y, b.x, b.y);
+                        g.addColorStop(0, 'transparent');
+                        g.addColorStop(1, b.color);
+                        ctx.strokeStyle = g;
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(x0, b.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                        if ((b.dir > 0 && b.x - b.len > w + 40) || (b.dir < 0 && b.x + b.len < -40)) beams[i] = spawnBeam();
+                    } else {
+                        b.y += b.dir * b.speed;
+                        var y0 = b.y - b.dir * b.len;
+                        var gv = ctx.createLinearGradient(b.x, y0, b.x, b.y);
+                        gv.addColorStop(0, 'transparent');
+                        gv.addColorStop(1, b.color);
+                        ctx.strokeStyle = gv;
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(b.x, y0);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                        if ((b.dir > 0 && b.y - b.len > h + 40) || (b.dir < 0 && b.y + b.len < -40)) beams[i] = spawnBeam();
+                    }
+                }
+                requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        })();
     </script>
 </body>
 </html>

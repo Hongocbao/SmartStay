@@ -33,8 +33,12 @@ class _LoginScreenState extends State<LoginScreen>
   final _regFullNameCtrl = TextEditingController();
   final _regPhoneCtrl = TextEditingController();
   final _regEmailCtrl = TextEditingController();
+  final _regIdCardCtrl = TextEditingController();
+  final _regStaffCodeCtrl = TextEditingController();
   final _regPassCtrl = TextEditingController();
   final _regConfirmPassCtrl = TextEditingController();
+  String _regRole = 'CuDan'; // 'CuDan' | 'QuanLy' | 'KyThuat'
+  String _regResidentSubType = 'SinhVien'; // 'SinhVien' | 'NguoiDiLam'
 
   late final AnimationController _shakeCtrl;
   late final AnimationController _eyeCtrl;
@@ -92,6 +96,8 @@ class _LoginScreenState extends State<LoginScreen>
     _regFullNameCtrl.dispose();
     _regPhoneCtrl.dispose();
     _regEmailCtrl.dispose();
+    _regIdCardCtrl.dispose();
+    _regStaffCodeCtrl.dispose();
     _regPassCtrl.dispose();
     _regConfirmPassCtrl.dispose();
     super.dispose();
@@ -229,11 +235,19 @@ class _LoginScreenState extends State<LoginScreen>
     final fullName = _regFullNameCtrl.text.trim();
     final phone = _regPhoneCtrl.text.trim();
     final email = _regEmailCtrl.text.trim();
+    final idCard = _regIdCardCtrl.text.trim();
+    final staffCode = _regStaffCodeCtrl.text.trim();
     final pass = _regPassCtrl.text;
     final confirm = _regConfirmPassCtrl.text;
 
     if (fullName.isEmpty || phone.isEmpty || pass.isEmpty) {
       _triggerFailure('Vui lòng nhập đầy đủ Họ tên, Số điện thoại và Mật khẩu.');
+      return;
+    }
+    if ((_regRole == 'QuanLy' || _regRole == 'KyThuat') && staffCode.isEmpty) {
+      _triggerFailure(
+        'Vui lòng nhập Mã xác thực nội bộ (VD: SMARTSTAY2026) để đăng ký vai trò vận hành.',
+      );
       return;
     }
     if (pass.length < 6) {
@@ -260,9 +274,12 @@ class _LoginScreenState extends State<LoginScreen>
       password: pass,
       fullName: fullName,
       phone: phone,
-      email: email,
-      nationalId: '',
-      roomCode: 'CHUA_CO_PHONG',
+      email: email.isEmpty ? '$phone@smartstay.vn' : email,
+      nationalId: _regRole == 'CuDan' ? idCard : '',
+      roomCode: _regRole == 'CuDan' ? 'CHUA_CO_PHONG' : null,
+      role: _regRole,
+      userType: _regResidentSubType,
+      staffCode: _regRole == 'CuDan' ? null : staffCode,
     );
 
     if (!mounted) return;
@@ -1106,7 +1123,7 @@ class _LoginScreenState extends State<LoginScreen>
   }) {
     return [
       Text(
-        'Tạo tài khoản cư dân',
+        'Tạo tài khoản SmartStay',
         style: TextStyle(
           fontSize: 22,
           fontWeight: FontWeight.w800,
@@ -1116,10 +1133,122 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       const SizedBox(height: 4),
       Text(
-        'Đăng ký nhanh để khám phá phòng trống & nộp hồ sơ thuê trực tuyến',
+        _regRole == 'CuDan'
+            ? 'Đăng ký nhanh để khám phá phòng trống & nộp hồ sơ thuê trực tuyến'
+            : 'Đăng ký tài khoản vận hành (yêu cầu mã xác thực nội bộ)',
         style: TextStyle(fontSize: 12.5, height: 1.45, color: muted),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
+
+      Text(
+        'Loại tài khoản / Phân loại người dùng',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: labelInk,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: inputBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: glassBorder),
+        ),
+        child: Row(
+          children: [
+            _buildRegRoleTab(
+              role: 'CuDan',
+              label: 'Cư dân',
+              icon: Icons.home_outlined,
+              brightBlue: brightBlue,
+              muted: muted,
+            ),
+            _buildRegRoleTab(
+              role: 'QuanLy',
+              label: 'Ban Quản lý',
+              icon: Icons.admin_panel_settings_outlined,
+              brightBlue: brightBlue,
+              muted: muted,
+            ),
+            _buildRegRoleTab(
+              role: 'KyThuat',
+              label: 'Kỹ thuật viên',
+              icon: Icons.build_outlined,
+              brightBlue: brightBlue,
+              muted: muted,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+
+      if (_regRole == 'CuDan') ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _buildRegSubChip(
+              value: 'SinhVien',
+              label: 'Sinh viên',
+              icon: Icons.school_outlined,
+              cyanBlue: cyanBlue,
+              glassBorder: glassBorder,
+              inputBg: inputBg,
+              labelInk: labelInk,
+            ),
+            _buildRegSubChip(
+              value: 'NguoiDiLam',
+              label: 'Người đi làm',
+              icon: Icons.work_outline_rounded,
+              cyanBlue: cyanBlue,
+              glassBorder: glassBorder,
+              inputBg: inputBg,
+              labelInk: labelInk,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+      ] else ...[
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0x1AF59E0B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x59FBBF24)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Mã xác thực nội bộ *',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFFDE68A),
+                ),
+              ),
+              const SizedBox(height: 5),
+              _buildGlassyInput(
+                key: const Key('u062_reg_staff_code'),
+                controller: _regStaffCodeCtrl,
+                hint: 'VD: SMARTSTAY2026',
+                inputBg: inputBg,
+                glassBorder: const Color(0x59FBBF24),
+                cyanBlue: cyanBlue,
+                danger: danger,
+                ink: ink,
+                muted: muted,
+                enabled: _btnState == _LoginBtnState.idle,
+                hasError: false,
+                onChanged: (_) => _clearError(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
 
       Text(
         'Họ và tên',
@@ -1198,6 +1327,36 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       const SizedBox(height: 10),
 
+      if (_regRole == 'CuDan') ...[
+        Text(
+          _regResidentSubType == 'SinhVien'
+              ? 'Mã số sinh viên / CCCD (tùy chọn)'
+              : 'Số CCCD / CMND (tùy chọn)',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: labelInk,
+          ),
+        ),
+        const SizedBox(height: 5),
+        _buildGlassyInput(
+          controller: _regIdCardCtrl,
+          hint: _regResidentSubType == 'SinhVien'
+              ? 'VD: 2380600133 hoặc 07920300xxxx'
+              : '07920300xxxx',
+          inputBg: inputBg,
+          glassBorder: glassBorder,
+          cyanBlue: cyanBlue,
+          danger: danger,
+          ink: ink,
+          muted: muted,
+          enabled: _btnState == _LoginBtnState.idle,
+          hasError: false,
+          onChanged: (_) => _clearError(),
+        ),
+        const SizedBox(height: 10),
+      ],
+
       Row(
         children: [
           Expanded(
@@ -1222,6 +1381,23 @@ class _LoginScreenState extends State<LoginScreen>
                   obscureText: !_showRegPassword,
                   hasError: false,
                   onChanged: (_) => _clearError(),
+                  suffix: IconButton(
+                    tooltip: _showRegPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showRegPassword = !_showRegPassword),
+                    icon: Icon(
+                      _showRegPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 18,
+                      color: muted,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1249,15 +1425,33 @@ class _LoginScreenState extends State<LoginScreen>
                   obscureText: !_showRegPassword,
                   hasError: false,
                   onChanged: (_) => _clearError(),
+                  suffix: IconButton(
+                    tooltip: _showRegPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showRegPassword = !_showRegPassword),
+                    icon: Icon(
+                      _showRegPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 18,
+                      color: muted,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
 
       Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
             width: 22,
@@ -1274,18 +1468,6 @@ class _LoginScreenState extends State<LoginScreen>
             child: Text(
               'Tôi đồng ý với Nội quy & Điều khoản dịch vụ SmartStay',
               style: TextStyle(fontSize: 12, color: labelInk),
-            ),
-          ),
-          IconButton(
-            tooltip: _showRegPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
-            onPressed: () =>
-                setState(() => _showRegPassword = !_showRegPassword),
-            icon: Icon(
-              _showRegPassword
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-              size: 18,
-              color: muted,
             ),
           ),
         ],
@@ -1380,6 +1562,114 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _buildRegRoleTab({
+    required String role,
+    required String label,
+    required IconData icon,
+    required Color brightBlue,
+    required Color muted,
+  }) {
+    final selected = _regRole == role;
+    return Expanded(
+      child: GestureDetector(
+        key: Key('u062_reg_role_$role'),
+        onTap: _btnState == _LoginBtnState.idle
+            ? () => setState(() {
+                _regRole = role;
+                _errorText = null;
+              })
+            : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          decoration: BoxDecoration(
+            color: selected ? brightBlue : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: brightBlue.withValues(alpha: 0.38),
+                      blurRadius: 12,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: selected ? Colors.white : muted,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRegSubChip({
+    required String value,
+    required String label,
+    required IconData icon,
+    required Color cyanBlue,
+    required Color glassBorder,
+    required Color inputBg,
+    required Color labelInk,
+  }) {
+    final selected = _regResidentSubType == value;
+    return GestureDetector(
+      onTap: _btnState == _LoginBtnState.idle
+          ? () => setState(() => _regResidentSubType = value)
+          : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? cyanBlue.withValues(alpha: 0.16) : inputBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? cyanBlue.withValues(alpha: 0.6) : glassBorder,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? const Color(0xFF7DD3FC) : labelInk,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: selected ? const Color(0xFF7DD3FC) : labelInk,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

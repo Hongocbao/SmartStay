@@ -194,47 +194,110 @@ class HomeScreen extends StatelessWidget {
                         child: LayoutBuilder(
                           builder: (context, box) {
                             final isWide = box.maxWidth >= 560;
-                            final infoBlock = Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            final isDark = SmartStayColors.isDark(context);
+                            final isOverdue = unpaidInvoice.dueDate.isBefore(
+                              DateTime.now(),
+                            );
+                            final badgeColor = isOverdue
+                                ? SmartStayColors.dangerOf(context)
+                                : SmartStayColors.warningOf(context);
+                            final badgeBg = isOverdue
+                                ? SmartStayColors.dangerSoftOf(context)
+                                : SmartStayColors.warningSoftOf(context);
+
+                            final infoBlock = Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Hóa đơn tháng ${AppFormatters.monthYear(unpaidInvoice.billingMonth)}',
-                                        style: SmartStayTypography.label(context),
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? SmartStayColors.accent.withValues(
+                                            alpha: 0.2,
+                                          )
+                                        : SmartStayColors.accentSoft,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.receipt_long_rounded,
+                                    color: SmartStayColors.accentOf(context),
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            'Hóa đơn tháng ${AppFormatters.monthYear(unpaidInvoice.billingMonth)}',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: SmartStayColors
+                                                  .secondaryInkOf(context),
+                                            ),
+                                          ),
+                                          _buildStatusPill(
+                                            context,
+                                            label: isOverdue
+                                                ? 'Quá hạn'
+                                                : 'Chờ thanh toán',
+                                            textColor: badgeColor,
+                                            bgColor: badgeBg,
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    _buildStatusPill(
-                                      context,
-                                      label: 'Chờ thanh toán',
-                                      textColor: SmartStayColors.warningOf(context),
-                                      bgColor: SmartStayColors.warningSoftOf(context),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  AppFormatters.currency(
-                                    unpaidInvoice.remainingAmount,
-                                  ),
-                                  style: SmartStayTypography.kpi(
-                                    context,
-                                    compact: !isWide,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Hạn thanh toán: ${AppFormatters.date(unpaidInvoice.dueDate)}',
-                                  style: SmartStayTypography.meta(
-                                    context,
-                                    tabular: true,
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        AppFormatters.currency(
+                                          unpaidInvoice.remainingAmount,
+                                        ),
+                                        style: SmartStayTypography.kpi(
+                                          context,
+                                          compact: !isWide,
+                                          color: SmartStayColors.inkOf(context),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Hạn thanh toán: ${AppFormatters.date(unpaidInvoice.dueDate)}',
+                                        style: SmartStayTypography.meta(
+                                          context,
+                                          tabular: true,
+                                          color: SmartStayColors.mutedInkOf(
+                                            context,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             );
 
                             final primaryAction = ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: SmartStayColors.accent,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 13,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                elevation: 0,
+                              ),
                               onPressed: () {
                                 Navigator.push(
                                   context,
@@ -246,10 +309,18 @@ class HomeScreen extends StatelessWidget {
                                 );
                               },
                               icon: const Icon(
-                                Icons.qr_code_2_outlined,
+                                Icons.qr_code_2_rounded,
                                 size: 18,
+                                color: Colors.white,
                               ),
-                              label: const Text('Thanh toán VietQR'),
+                              label: const Text(
+                                'Thanh toán VietQR',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
                             );
 
                             if (isWide) {
@@ -265,6 +336,7 @@ class HomeScreen extends StatelessWidget {
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 infoBlock,
                                 const SizedBox(height: 16),
@@ -662,21 +734,30 @@ class HomeScreen extends StatelessWidget {
     final borderColor = SmartStayColors.borderOf(context);
     final accentColor = SmartStayColors.accentOf(context);
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
-        border: Border.all(color: borderColor),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Không dùng IntrinsicHeight vì bên trong có thể chứa LayoutBuilder (gây sập layout trên Flutter Web).
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(SmartStaySpacing.radiusMd),
+          border: Border.all(color: borderColor),
+        ),
+        child: Stack(
           children: [
-            Container(width: 3, color: accentColor),
-            Expanded(
-              child: Padding(padding: const EdgeInsets.all(18), child: child),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(21, 18, 18, 18),
+              child: child,
+            ),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: 3.5,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: accentColor),
+              ),
             ),
           ],
         ),

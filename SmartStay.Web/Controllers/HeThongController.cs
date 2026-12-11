@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,15 +9,31 @@ namespace SmartStay.Web.Controllers;
 
 public class SystemConfigViewModel
 {
+    // Tab 1: Thông tin chung
+    public string BuildingName { get; set; } = "SmartStay Co-Living Residence";
+    public string BuildingAddress { get; set; } = "475A Điện Biên Phủ, Phường 25, Quận Bình Thạnh, TP.HCM";
+    public string Hotline { get; set; } = "1900 8899 24";
+    public int MeterClosingDay { get; set; } = 28;
+    public int DueDays { get; set; } = 10;
+
+    // Tab 2: Tài chính & VietQR
     public string BankCode { get; set; } = "970422";
     public string AccountNumber { get; set; } = "VA-SMARTSTAY-••••8899";
     public string AccountHolder { get; set; } = "QUY NOI KHU SMARTSTAY (SANDBOX)";
-    public int DueDays { get; set; } = 10;
     public List<decimal> ElectricPrices { get; set; } = new() { 1800m, 2200m, 2700m, 3200m };
     public List<decimal> WaterPrices { get; set; } = new() { 12000m, 15000m, 18000m };
+    public decimal FixedServiceFee { get; set; } = 200000m;
+
+    // Tab 3: Vận hành & SLA
+    public int SlaUrgentHours { get; set; } = 2;
+    public int SlaHighHours { get; set; } = 8;
+    public int SlaMediumHours { get; set; } = 24;
+    public int SlaLowHours { get; set; } = 72;
+    public bool AllowSelfRegister { get; set; } = true;
+    public int ChatMaxImageMb { get; set; } = 10;
 }
 
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,QuanLy")]
 public class HeThongController : Controller
 {
     private readonly SmartStayDbContext _db;
@@ -28,15 +45,19 @@ public class HeThongController : Controller
         _logger = logger;
     }
 
+    [HttpGet("/HeThong/CauHinh")]
+    [HttpGet("/CauHinh")]
+    [HttpGet("/CauHinh/Index")]
     public async Task<IActionResult> CauHinh()
     {
-        ViewData["Title"] = "Cấu Hình Hệ Thống & Cổng Thanh Toán VietQR";
+        ViewData["Title"] = "Cài đặt hệ thống & Ngân hàng";
         var vm = new SystemConfigViewModel();
         try
         {
             var org = await _db.CauHinhToChucs.AsNoTracking().OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
             if (org != null)
             {
+                if (!string.IsNullOrWhiteSpace(org.TenToChuc)) vm.BuildingName = org.TenToChuc;
                 vm.BankCode = string.IsNullOrWhiteSpace(org.MaNganHang) ? "970422" : org.MaNganHang;
                 vm.AccountNumber = string.IsNullOrWhiteSpace(org.SoTaiKhoanNganHang) ? "VA-SMARTSTAY-••••8899" : org.SoTaiKhoanNganHang;
                 vm.AccountHolder = string.IsNullOrWhiteSpace(org.TenChuTaiKhoan) ? "QUY NOI KHU SMARTSTAY (SANDBOX)" : org.TenChuTaiKhoan;
@@ -50,121 +71,27 @@ public class HeThongController : Controller
             var water = await _db.BacGia.AsNoTracking().Where(b => b.MaDichVu == 2).OrderBy(b => b.ThuTuBac).Select(b => b.DonGia).ToListAsync();
             if (water.Count > 0) vm.WaterPrices = water;
             while (vm.WaterPrices.Count < 3) vm.WaterPrices.Add(18000m);
+
+            var kv = await _db.SystemSettings.AsNoTracking()
+                .ToDictionaryAsync(s => s.SettingKey, s => s.SettingValue, StringComparer.OrdinalIgnoreCase);
+
+            if (kv.TryGetValue("building_name", out var bn) && !string.IsNullOrWhiteSpace(bn)) vm.BuildingName = bn;
+            if (kv.TryGetValue("building_address", out var ba) && !string.IsNullOrWhiteSpace(ba)) vm.BuildingAddress = ba;
+            if (kv.TryGetValue("hotline", out var hl) && !string.IsNullOrWhiteSpace(hl)) vm.Hotline = hl;
+            if (kv.TryGetValue("meter_closing_day", out var mcd) && int.TryParse(mcd, out var mcdVal) && mcdVal is >= 1 and <= 31) vm.MeterClosingDay = mcdVal;
+            if (kv.TryGetValue("fixed_service_fee", out var fsf) && decimal.TryParse(fsf, NumberStyles.Any, CultureInfo.InvariantCulture, out var fsfVal) && fsfVal >= 0) vm.FixedServiceFee = fsfVal;
+            if (kv.TryGetValue("sla_urgent_hours", out var su) && int.TryParse(su, out var suVal) && suVal > 0) vm.SlaUrgentHours = suVal;
+            if (kv.TryGetValue("sla_high_hours", out var sh) && int.TryParse(sh, out var shVal) && shVal > 0) vm.SlaHighHours = shVal;
+            if (kv.TryGetValue("sla_medium_hours", out var sm) && int.TryParse(sm, out var smVal) && smVal > 0) vm.SlaMediumHours = smVal;
+            if (kv.TryGetValue("sla_low_hours", out var sl) && int.TryParse(sl, out var slVal) && slVal > 0) vm.SlaLowHours = slVal;
+            if (kv.TryGetValue("allow_self_register", out var asr) && bool.TryParse(asr, out var asrVal)) vm.AllowSelfRegister = asrVal;
+            if (kv.TryGetValue("chat_max_image_mb", out var cmi) && int.TryParse(cmi, out var cmiVal) && cmiVal is >= 1 and <= 25) vm.ChatMaxImageMb = cmiVal;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Không tải được CauHinhToChuc / BacGia từ CSDL.");
-            TempData["ErrorMessage"] = "Cảnh báo: Không thể đọc cấu hình từ cơ sở dữ liệu Supabase.";
+            _logger.LogError(ex, "Không tải được CauHinhToChuc / BacGia / SystemSettings từ CSDL.");
+            TempData["ErrorMessage"] = "Cảnh báo: Không thể đọc đầy đủ cấu hình từ cơ sở dữ liệu Supabase.";
         }
-        return View(vm);
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> LuuCauHinh(
-        string bankCode,
-        string accountNumber,
-        string accountHolder,
-        decimal giaDienBac1,
-        decimal giaDienBac2,
-        decimal giaDienBac3,
-        decimal giaDienBac4,
-        decimal giaNuocBac1,
-        decimal giaNuocBac2,
-        decimal giaNuocBac3)
-    {
-        try
-        {
-            var normalizedBank = bankCode?.Trim() switch
-            {
-                "MB" => "970422",
-                "ICB" => "970415",
-                "VCB" => "970436",
-                "TCB" => "970407",
-                var raw when !string.IsNullOrWhiteSpace(raw) => raw,
-                _ => "970422"
-            };
-
-            var org = await _db.CauHinhToChucs.OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
-            if (org == null)
-            {
-                org = new CauHinhToChuc
-                {
-                    MaToChuc = 1,
-                    TenToChuc = "Ban Quản Lý SmartStay Co-Living",
-                    SoNgayHanThanhToan = 10
-                };
-                _db.CauHinhToChucs.Add(org);
-            }
-
-            org.MaNganHang = normalizedBank;
-            org.SoTaiKhoanNganHang = string.IsNullOrWhiteSpace(accountNumber) ? org.SoTaiKhoanNganHang : accountNumber.Trim();
-            org.TenChuTaiKhoan = string.IsNullOrWhiteSpace(accountHolder) ? org.TenChuTaiKhoan : accountHolder.Trim().ToUpperInvariant();
-
-            if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) && uid > 0)
-            {
-                if (await _db.NguoiDungs.AnyAsync(u => u.MaNguoiDung == uid))
-                    org.NguoiCapNhat = uid;
-            }
-
-            await UpsertTiersAsync(1, "Điện sinh hoạt", "kWh", new[] { giaDienBac1, giaDienBac2, giaDienBac3, giaDienBac4 },
-                new[] { (0m, (decimal?)50m), (51m, 100m), (101m, 200m), (201m, null) });
-            await UpsertTiersAsync(2, "Nước sinh hoạt", "m³", new[] { giaNuocBac1, giaNuocBac2, giaNuocBac3 },
-                new[] { (0m, (decimal?)5m), (6m, 10m), (11m, null) });
-
-            await _db.SaveChangesAsync();
-            TempData["SuccessMessage"] = "Đã lưu thông số cấu hình hệ thống, tài khoản VietQR và biểu giá điện nước bậc thang xuống Supabase PostgreSQL!";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Lỗi lưu cấu hình hệ thống xuống CSDL.");
-            TempData["ErrorMessage"] = $"Không thể lưu cấu hình xuống cơ sở dữ liệu: {ex.GetBaseException().Message}";
-        }
-        return RedirectToAction("CauHinh");
-    }
-
-    private async Task UpsertTiersAsync(
-        int serviceId,
-        string name,
-        string unit,
-        decimal[] prices,
-        (decimal From, decimal? To)[] defaults)
-    {
-        if (!await _db.DichVus.AnyAsync(d => d.MaDichVu == serviceId))
-        {
-            _db.DichVus.Add(new DichVu
-            {
-                MaDichVu = serviceId,
-                TenDichVu = name,
-                DonVi = unit,
-                LoaiDichVu = "BacThang",
-                DangHoatDong = true
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var rows = await _db.BacGia.Where(b => b.MaDichVu == serviceId).OrderBy(b => b.ThuTuBac).ToListAsync();
-        for (int i = 0; i < prices.Length; i++)
-        {
-            var tierNum = i + 1;
-            var p = Math.Max(0m, prices[i]);
-            var existing = rows.FirstOrDefault(r => r.ThuTuBac == tierNum);
-            if (existing != null)
-            {
-                if (p > 0) existing.DonGia = p;
-            }
-            else if (p > 0)
-            {
-                _db.BacGia.Add(new BacGium
-                {
-                    MaDichVu = serviceId,
-                    ThuTuBac = tierNum,
-                    SoLuongTu = defaults[i].From,
-                    SoLuongDen = defaults[i].To,
-                    DonGia = p,
-                    HieuLucTu = new DateOnly(2026, 1, 1)
-                });
-            }
-        }
+        return View("~/Views/HeThong/CauHinh.cshtml", vm);
     }
 }

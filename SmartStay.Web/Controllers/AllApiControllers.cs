@@ -153,29 +153,63 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> DangKy([FromBody] RegisterRequestDto req)
     {
         if (string.IsNullOrWhiteSpace(req.TenDangNhap) || string.IsNullOrWhiteSpace(req.MatKhau)
-            || req.MatKhau.Length < 8 || string.IsNullOrWhiteSpace(req.HoTen)
-            || string.IsNullOrWhiteSpace(req.SoDienThoai) || string.IsNullOrWhiteSpace(req.Email)
-            || string.IsNullOrWhiteSpace(req.SoCanCuoc) || req.SoCanCuoc.Length is < 9 or > 12
-            || !req.SoCanCuoc.All(char.IsDigit))
+            || req.MatKhau.Length < 6 || string.IsNullOrWhiteSpace(req.HoTen)
+            || string.IsNullOrWhiteSpace(req.SoDienThoai) || string.IsNullOrWhiteSpace(req.Email))
         {
-            return BadRequest(new { message = "Vui lòng nhập đủ thông tin, CCCD từ 9 đến 12 chữ số và mật khẩu ít nhất 8 ký tự." });
+            return BadRequest(new { message = "Vui lòng nhập đủ Họ tên, SĐT, Email và mật khẩu ít nhất 6 ký tự." });
         }
 
         req.TenDangNhap = req.TenDangNhap.Trim();
         req.SoDienThoai = req.SoDienThoai.Trim();
         req.Email = req.Email.Trim();
-        req.SoCanCuoc = req.SoCanCuoc.Trim();
+        req.SoCanCuoc = (req.SoCanCuoc ?? string.Empty).Trim();
+
+        // Chuẩn hóa vai trò yêu cầu (chỉ cho phép CuDan, QuanLy, KyThuat)
+        var rawRole = (req.VaiTro ?? "CuDan").Trim();
+        var targetRole = rawRole.Equals("QuanLy", StringComparison.OrdinalIgnoreCase)
+            ? "QuanLy"
+            : rawRole.Equals("KyThuat", StringComparison.OrdinalIgnoreCase)
+                ? "KyThuat"
+                : "CuDan";
+
+        // Vai trò vận hành (Ban Quản lý / Kỹ thuật viên) bắt buộc có Mã xác thực nội bộ
+        if (targetRole is "QuanLy" or "KyThuat")
+        {
+            var expectedCode = Environment.GetEnvironmentVariable("SMARTSTAY_STAFF_CODE");
+            if (string.IsNullOrWhiteSpace(expectedCode)) expectedCode = "SMARTSTAY2026";
+            if (!string.Equals((req.MaXacThucNoiBo ?? string.Empty).Trim(), expectedCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(403, new { message = "Mã xác thực nội bộ không chính xác. Vui lòng liên hệ Quản trị viên để nhận mã." });
+            }
+        }
+        else
+        {
+            // Kiểm tra công tắc cho phép tự đăng ký cư dân trong Cài đặt hệ thống
+            var selfReg = await _db.SystemSettings.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.SettingKey == "allow_self_register");
+            if (selfReg != null && string.Equals(selfReg.SettingValue, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(403, new { message = "Ban Quản lý hiện đang tạm khóa chức năng tự đăng ký cư dân mới." });
+            }
+        }
+
+        var effectiveCccd = string.IsNullOrWhiteSpace(req.SoCanCuoc)
+            ? $"PENDING-{req.SoDienThoai}"
+            : req.SoCanCuoc;
+
         var existingUser = await _db.NguoiDungs
             .FirstOrDefaultAsync(u => u.TenDangNhap == req.TenDangNhap || u.SoDienThoai == req.SoDienThoai || u.ThuDienTu == req.Email);
 
-        if (existingUser != null || await _db.CuDans.AnyAsync(c => c.SoCanCuoc == req.SoCanCuoc))
+        if (existingUser != null || (targetRole == "CuDan" && await _db.CuDans.AnyAsync(c => c.SoCanCuoc == effectiveCccd)))
         {
-            return Conflict(new { message = "Tên đăng nhập, số điện thoại, email hoặc CCCD đã được đăng ký." });
+            return Conflict(new { message = "Tên đăng nhập, số điện thoại, email hoặc CCCD/MSSV đã được đăng ký." });
         }
 
-        var vaiTroCuDan = await _db.VaiTros.FirstOrDefaultAsync(v => v.TenVaiTro == "CuDan" || v.TenVaiTro == "Cư dân");
-        if (vaiTroCuDan == null)
-            return Problem("Chưa cấu hình vai trò cư dân trong hệ thống.");
+        var vaiTro = await _db.VaiTros.FirstOrDefaultAsync(v =>
+            v.TenVaiTro == targetRole
+            || (targetRole == "CuDan" && v.TenVaiTro == "Cư dân"));
+        if (vaiTro == null)
+            return Problem($"Chưa cấu hình vai trò {targetRole} trong hệ thống.");
 
         var hashedPassword = BCrypt.Net.BCrypt.HashPassword(req.MatKhau);
 
@@ -183,10 +217,10 @@ public class AuthController : ControllerBase
         {
             TenDangNhap = req.TenDangNhap,
             MaBamMatKhau = hashedPassword,
-            HoTen = string.IsNullOrWhiteSpace(req.HoTen) ? req.TenDangNhap : req.HoTen,
+            HoTen = string.IsNullOrWhiteSpace(req.HoTen) ? req.TenDangNhap : req.HoTen.Trim(),
             SoDienThoai = req.SoDienThoai,
             ThuDienTu = req.Email,
-            MaVaiTro = vaiTroCuDan.MaVaiTro,
+            MaVaiTro = vaiTro.MaVaiTro,
             DangHoatDong = true,
             CanDoiMatKhau = false,
             ThoiDiemTao = DateTime.UtcNow
@@ -197,12 +231,19 @@ public class AuthController : ControllerBase
             await using var transaction = await _db.Database.BeginTransactionAsync();
             _db.NguoiDungs.Add(newUser);
             await _db.SaveChangesAsync();
-            _db.CuDans.Add(new CuDan { MaNguoiDung = newUser.MaNguoiDung, SoCanCuoc = req.SoCanCuoc });
-            await _db.SaveChangesAsync();
+            if (targetRole == "CuDan")
+            {
+                _db.CuDans.Add(new CuDan
+                {
+                    MaNguoiDung = newUser.MaNguoiDung,
+                    SoCanCuoc = effectiveCccd
+                });
+                await _db.SaveChangesAsync();
+            }
             await transaction.CommitAsync();
         });
 
-        var jwt = _tokenService.GenerateJwtToken(newUser, vaiTroCuDan.TenVaiTro);
+        var jwt = _tokenService.GenerateJwtToken(newUser, vaiTro.TenVaiTro);
 
         return Ok(new LoginResponseDto
         {
@@ -210,7 +251,7 @@ public class AuthController : ControllerBase
             MaNguoiDung = newUser.MaNguoiDung,
             TenDangNhap = newUser.TenDangNhap,
             HoTen = newUser.HoTen,
-            VaiTro = vaiTroCuDan.TenVaiTro,
+            VaiTro = vaiTro.TenVaiTro,
             SoPhong = null
         });
     }

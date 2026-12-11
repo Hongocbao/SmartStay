@@ -235,7 +235,7 @@ public class FeatureEndpointsTests : IDisposable
         Assert.IsType<OkObjectResult>(dashRes);
 
         // HeThongApiController
-        var sysCtrl = WithHttpUser(new HeThongApiController(db, NullLogger<HeThongApiController>.Instance), _env.AdminId, "Admin");
+        var sysCtrl = WithHttpUser(new HeThongApiController(db, cfg, NullLogger<HeThongApiController>.Instance, _env.Hub), _env.AdminId, "Admin");
         var getCfg = await sysCtrl.GetSystemConfig();
         Assert.IsType<OkObjectResult>(getCfg);
 

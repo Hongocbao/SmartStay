@@ -115,6 +115,7 @@ public partial class SmartStayDbContext : DbContext
     public virtual DbSet<ChatRoomMember> ChatRoomMembers { get; set; }
     public virtual DbSet<ChatMessage> ChatMessages { get; set; }
     public virtual DbSet<ChatMessageReaction> ChatMessageReactions { get; set; }
+    public virtual DbSet<SystemSetting> SystemSettings { get; set; }
     public virtual DbSet<UserSpamPenalty> UserSpamPenalties { get; set; }
 
     public virtual DbSet<PersonalMeterLog> PersonalMeterLogs { get; set; }
@@ -1372,6 +1373,16 @@ public partial class SmartStayDbContext : DbContext
                 .WithMany(m => m.Reactions)
                 .HasForeignKey(e => e.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SystemSetting>(entity =>
+        {
+            entity.ToTable("system_settings");
+            entity.HasKey(e => e.SettingKey);
+            entity.Property(e => e.SettingKey).HasColumnName("setting_key").HasMaxLength(64);
+            entity.Property(e => e.SettingValue).HasColumnName("setting_value");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
         });
 
         modelBuilder.Entity<UserSpamPenalty>(entity =>

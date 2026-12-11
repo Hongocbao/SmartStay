@@ -91,3 +91,11 @@ public class UserSpamPenalty
     public virtual NguoiDung? IssuedByUser { get; set; }
     public virtual NguoiDung? RevokedByUser { get; set; }
 }
+
+public class SystemSetting
+{
+    public string SettingKey { get; set; } = string.Empty;
+    public string SettingValue { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public int? UpdatedBy { get; set; }
+}

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartStay.Web.Data;
@@ -37,6 +38,7 @@ public class AccountController : Controller
     }
 
     #region 1. ĐĂNG NHẬP CHUNG / QUẢN TRỊ VIÊN
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult Login(string? returnUrl = null)
     {
@@ -55,6 +57,7 @@ public class AccountController : Controller
         return View(model);
     }
 
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model)
@@ -251,6 +254,7 @@ public class AccountController : Controller
     #endregion
 
     #region 2. CỔNG ĐĂNG NHẬP RIÊNG CHO CƯ DÂN
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult CuDanLogin(string? returnUrl = null)
     {
@@ -273,6 +277,7 @@ public class AccountController : Controller
         return View(model);
     }
 
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CuDanLogin(CuDanLoginViewModel model)
@@ -391,62 +396,102 @@ public class AccountController : Controller
     #endregion
 
     #region 3. CỔNG ĐĂNG KÝ TÀI KHOẢN CƯ DÂN
-    [HttpGet]
+    [AllowAnonymous]
+    [HttpGet("/Account/Register")]
+    [HttpGet("/Account/CuDanRegister")]
     public IActionResult Register()
     {
         var model = new CuDanRegisterViewModel
         {
             ToaNha = "Chưa đăng ký phòng",
-            SoPhong = string.Empty,
+            SoPhong = "CHUA_CO_PHONG",
             GioiTinh = "Nam",
             DongYDieuKhoan = true
         };
 
-        return View(model);
+        return View("~/Views/Account/Register.cshtml", model);
     }
 
-    [HttpPost]
+    [AllowAnonymous]
+    [HttpPost("/Account/Register")]
+    [HttpPost("/Account/CuDanRegister")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(CuDanRegisterViewModel model)
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("~/Views/Account/Register.cshtml", model);
         }
 
         var cleanPhone = model.SoDienThoai.Trim();
         var cleanEmail = model.ThuDienTu.Trim();
-        var cleanCccd = model.SoCanCuoc.Trim();
+        var cleanUsername = string.IsNullOrWhiteSpace(model.TenDangNhap) ? cleanPhone : model.TenDangNhap.Trim();
+        var cleanCccd = string.IsNullOrWhiteSpace(model.SoCanCuoc)
+            ? $"PENDING-{cleanPhone}"
+            : model.SoCanCuoc.Trim();
         var cleanName = model.HoTen.Trim();
-        var cleanRoom = model.SoPhong.Trim();
+        var rawRole = (model.VaiTro ?? "CuDan").Trim();
+        var targetRole = rawRole.Equals("QuanLy", StringComparison.OrdinalIgnoreCase)
+            ? "QuanLy"
+            : rawRole.Equals("KyThuat", StringComparison.OrdinalIgnoreCase)
+                ? "KyThuat"
+                : "CuDan";
 
         try
         {
-            var existingUser = await _db.NguoiDungs
-                .FirstOrDefaultAsync(u => u.TenDangNhap == cleanPhone || u.SoDienThoai == cleanPhone || u.ThuDienTu == cleanEmail);
-
-            var identityExists = await _db.CuDans.AnyAsync(c => c.SoCanCuoc == cleanCccd);
-            if (existingUser != null || identityExists)
+            if (targetRole is "QuanLy" or "KyThuat")
             {
-                ModelState.AddModelError(string.Empty, "Số điện thoại, email hoặc CCCD này đã được đăng ký.");
-                return View(model);
+                var expectedCode = Environment.GetEnvironmentVariable("SMARTSTAY_STAFF_CODE");
+                if (string.IsNullOrWhiteSpace(expectedCode)) expectedCode = "SMARTSTAY2026";
+                if (!string.Equals((model.MaXacThucNoiBo ?? string.Empty).Trim(), expectedCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    ModelState.AddModelError(string.Empty, "Mã xác thực nội bộ không chính xác (vui lòng nhập đúng mã cấp bởi Quản trị viên).");
+                    return View("~/Views/Account/Register.cshtml", model);
+                }
+            }
+            else
+            {
+                // Tôn trọng công tắc cho phép tự đăng ký cư dân trong Cài đặt hệ thống (mặc định true)
+                var selfRegSetting = await _db.SystemSettings
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.SettingKey == "allow_self_register");
+                if (selfRegSetting != null && string.Equals(selfRegSetting.SettingValue, "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    ModelState.AddModelError(string.Empty, "Ban Quản lý hiện đang tạm khóa chức năng tự đăng ký cư dân mới.");
+                    return View("~/Views/Account/Register.cshtml", model);
+                }
             }
 
-            var vaiTroCuDan = await _db.VaiTros.FirstOrDefaultAsync(v => v.TenVaiTro == "CuDan" || v.TenVaiTro == "Cư dân");
-            if (vaiTroCuDan == null)
+            var existingUser = await _db.NguoiDungs
+                .FirstOrDefaultAsync(u =>
+                    u.TenDangNhap == cleanUsername
+                    || u.SoDienThoai == cleanPhone
+                    || u.ThuDienTu == cleanEmail);
+
+            var identityExists = targetRole == "CuDan" && await _db.CuDans.AnyAsync(c => c.SoCanCuoc == cleanCccd);
+            if (existingUser != null || identityExists)
             {
-                ModelState.AddModelError(string.Empty, "Hệ thống chưa cấu hình vai trò cư dân. Vui lòng liên hệ Ban Quản lý.");
-                return View(model);
+                ModelState.AddModelError(string.Empty, "Tên đăng nhập, số điện thoại, email hoặc CCCD/MSSV này đã được đăng ký.");
+                return View("~/Views/Account/Register.cshtml", model);
+            }
+
+            var vaiTroRow = await _db.VaiTros.FirstOrDefaultAsync(v =>
+                v.TenVaiTro == targetRole
+                || (targetRole == "CuDan" && v.TenVaiTro == "Cư dân"));
+            if (vaiTroRow == null)
+            {
+                ModelState.AddModelError(string.Empty, $"Hệ thống chưa cấu hình vai trò {targetRole}. Vui lòng liên hệ Quản trị viên.");
+                return View("~/Views/Account/Register.cshtml", model);
             }
 
             var newUser = new NguoiDung
             {
-                TenDangNhap = cleanPhone,
+                TenDangNhap = cleanUsername,
                 MaBamMatKhau = BCrypt.Net.BCrypt.HashPassword(model.MatKhau),
                 HoTen = cleanName,
                 SoDienThoai = cleanPhone,
                 ThuDienTu = cleanEmail,
-                MaVaiTro = vaiTroCuDan.MaVaiTro,
+                MaVaiTro = vaiTroRow.MaVaiTro,
                 DangHoatDong = true,
                 CanDoiMatKhau = false,
                 ThoiDiemTao = DateTime.UtcNow
@@ -458,34 +503,44 @@ public class AccountController : Controller
                 _db.NguoiDungs.Add(newUser);
                 await _db.SaveChangesAsync();
 
-                // Thêm bản ghi Cư dân liên kết (KHÔNG điền dữ liệu mẫu giả mạo)
-                var newCuDan = new CuDan
+                if (targetRole == "CuDan")
                 {
-                    MaNguoiDung = newUser.MaNguoiDung,
-                    SoCanCuoc = cleanCccd,
-                    NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : null,
-                    GioiTinh = string.IsNullOrWhiteSpace(model.GioiTinh) ? null : model.GioiTinh.Trim(),
-                    DiaChiThuongTru = null,
-                    TenNguoiLienHeKhanCap = null,
-                    SoDienThoaiKhanCap = null
-                };
+                    // Tạo hồ sơ Cư dân ở trạng thái CHUA_CO_PHONG (chưa gán phòng, không có dữ liệu mẫu)
+                    var newCuDan = new CuDan
+                    {
+                        MaNguoiDung = newUser.MaNguoiDung,
+                        SoCanCuoc = cleanCccd,
+                        NgaySinh = model.NgaySinh.HasValue ? DateOnly.FromDateTime(model.NgaySinh.Value) : null,
+                        GioiTinh = string.IsNullOrWhiteSpace(model.GioiTinh) ? null : model.GioiTinh.Trim(),
+                        DiaChiThuongTru = null,
+                        TenNguoiLienHeKhanCap = null,
+                        SoDienThoaiKhanCap = null
+                    };
+                    _db.CuDans.Add(newCuDan);
+                    await _db.SaveChangesAsync();
+                }
 
-                _db.CuDans.Add(newCuDan);
-                await _db.SaveChangesAsync();
                 await transaction.CommitAsync();
             });
 
-            _logger.LogInformation("Đã đăng ký tài khoản cư dân mới thành công: {User} - Phòng: {Room}", cleanPhone, cleanRoom);
+            _logger.LogInformation("Đã đăng ký tài khoản mới thành công: {User} (Role={Role})", cleanUsername, targetRole);
+
+            var displayRoleName = targetRole switch
+            {
+                "QuanLy" => "Ban Quản lý",
+                "KyThuat" => "Kỹ thuật viên",
+                _ => "Cư Dân"
+            };
 
             var claims = new List<Claim>
             {
                 new(ClaimTypes.NameIdentifier, newUser.MaNguoiDung.ToString()),
                 new(ClaimTypes.Name, newUser.TenDangNhap),
-                new(ClaimTypes.Role, "CuDan"),
+                new(ClaimTypes.Role, targetRole),
                 new(ClaimTypes.Email, cleanEmail),
                 new("FullName", cleanName),
-                new("Username", cleanPhone),
-                new("RoleName", "Cư Dân")
+                new("Username", cleanUsername),
+                new("RoleName", displayRoleName)
             };
 
             var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -494,14 +549,16 @@ public class AccountController : Controller
                 new ClaimsPrincipal(claimsIdentity),
                 new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
 
-            TempData["SuccessMessage"] = $"Đăng ký tài khoản cư dân {cleanName} thành công. Phòng sẽ được liên kết sau khi Ban Quản lý xác nhận hợp đồng.";
-            return RedirectToAction("Index", "CuDan");
+            TempData["SuccessMessage"] = targetRole == "CuDan"
+                ? $"Đăng ký tài khoản cư dân {cleanName} thành công! Bạn hiện ở trạng thái chưa có phòng và có thể gửi phiếu đăng ký thuê phòng ngay."
+                : $"Đăng ký tài khoản {displayRoleName} ({cleanName}) thành công!";
+            return RedirectToRoleHome(targetRole);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Không thể lưu đăng ký cư dân {User}.", cleanPhone);
+            _logger.LogError(ex, "Không thể lưu đăng ký cư dân {User}.", cleanUsername);
             ModelState.AddModelError(string.Empty, "Không thể tạo tài khoản lúc này. Vui lòng thử lại sau.");
-            return View(model);
+            return View("~/Views/Account/Register.cshtml", model);
         }
     }
     #endregion

@@ -672,6 +672,9 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String nationalId,
     String? roomCode,
+    String role = 'CuDan',
+    String userType = 'SinhVien',
+    String? staffCode,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -683,6 +686,8 @@ class AuthProvider extends ChangeNotifier {
     final cleanPhone = phone.trim();
     final cleanEmail = email.trim();
     final cleanNationalId = nationalId.trim();
+    final cleanRole = role.trim().isEmpty ? 'CuDan' : role.trim();
+    final cleanStaffCode = staffCode?.trim();
 
     if (cleanUser.isEmpty || cleanPass.isEmpty || cleanName.isEmpty) {
       _errorMessage = 'Vui lòng điền đầy đủ các thông tin bắt buộc!';
@@ -691,8 +696,16 @@ class AuthProvider extends ChangeNotifier {
       return false;
     }
 
-    if (cleanPass.length < 8) {
-      _errorMessage = 'Mật khẩu phải có ít nhất 8 ký tự!';
+    if (cleanPass.length < 6) {
+      _errorMessage = 'Mật khẩu phải có ít nhất 6 ký tự!';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    if ((cleanRole == 'QuanLy' || cleanRole == 'KyThuat') &&
+        (cleanStaffCode == null || cleanStaffCode.isEmpty)) {
+      _errorMessage = 'Vui lòng nhập Mã xác thực nội bộ cho vai trò vận hành.';
       _isLoading = false;
       notifyListeners();
       return false;
@@ -707,6 +720,9 @@ class AuthProvider extends ChangeNotifier {
       email: cleanEmail,
       nationalId: cleanNationalId,
       roomCode: null,
+      role: cleanRole,
+      userType: userType,
+      staffCode: cleanStaffCode,
     );
 
     if (apiResult != null && apiResult['token'] is String) {
@@ -715,6 +731,12 @@ class AuthProvider extends ChangeNotifier {
       final assignedRoom = UserModel.isValidRoomCode(serverRoomRaw)
           ? serverRoomRaw!.trim()
           : null;
+      final serverRole = (apiResult['vaiTro'] as String?)?.trim() ?? cleanRole;
+      final displayRole = serverRole == 'QuanLy'
+          ? 'Ban Quản lý'
+          : serverRole == 'KyThuat'
+              ? 'Kỹ thuật viên'
+              : 'Cư dân';
 
       _contract = null;
       _roommates = [];
@@ -726,16 +748,20 @@ class AuthProvider extends ChangeNotifier {
         email: cleanEmail,
         phone: cleanPhone,
         fullName: cleanName,
-        role: 'Cư dân',
-        backendRole: 'CuDan',
-        roomCode: assignedRoom,
+        role: displayRole,
+        backendRole: serverRole,
+        roomCode: serverRole == 'CuDan' ? assignedRoom : null,
         mustChangePassword: false,
-        residentProfile: _buildEmptyResidentProfile(
-          roomCode: assignedRoom,
-          idCardNumber: cleanNationalId,
-        ),
+        residentProfile: serverRole == 'CuDan'
+            ? _buildEmptyResidentProfile(
+                roomCode: assignedRoom,
+                idCardNumber: cleanNationalId,
+              )
+            : null,
       );
-      await _hydrateProfileFromServer();
+      if (serverRole == 'CuDan') {
+        await _hydrateProfileFromServer();
+      }
       _isLoading = false;
       notifyListeners();
       return true;

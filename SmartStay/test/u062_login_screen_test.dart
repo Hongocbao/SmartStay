@@ -65,7 +65,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
-    expect(find.text('Tạo tài khoản cư dân'), findsOneWidget);
+    expect(find.text('Tạo tài khoản SmartStay'), findsOneWidget);
+    expect(find.byKey(const Key('u062_reg_role_CuDan')), findsOneWidget);
+    expect(find.byKey(const Key('u062_reg_staff_code')), findsNothing);
+
+    // Switching to Ban Quản lý reveals internal verification code input
+    await tester.tap(find.byKey(const Key('u062_reg_role_QuanLy')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('u062_reg_staff_code')), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('u062_switch_to_login')));
     await tester.tap(find.byKey(const Key('u062_switch_to_login')));

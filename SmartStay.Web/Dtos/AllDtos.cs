@@ -21,6 +21,9 @@ public class RegisterRequestDto
     public string Email { get; set; } = string.Empty;
     public string SoCanCuoc { get; set; } = string.Empty;
     public string? SoPhong { get; set; }
+    public string? VaiTro { get; set; } = "CuDan";
+    public string? LoaiNguoiDung { get; set; } = "SinhVien";
+    public string? MaXacThucNoiBo { get; set; }
 }
 
 public class LoginResponseDto

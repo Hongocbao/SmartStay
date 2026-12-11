@@ -283,6 +283,9 @@ class ApiService {
     required String email,
     required String nationalId,
     String? roomCode,
+    String role = 'CuDan',
+    String userType = 'SinhVien',
+    String? staffCode,
   }) async {
     final cleanRoom = roomCode?.trim() ?? '';
     final effectiveRoom =
@@ -297,6 +300,10 @@ class ApiService {
       'Email': email,
       'SoCanCuoc': nationalId,
       'SoPhong': effectiveRoom,
+      'VaiTro': role,
+      'LoaiNguoiDung': userType,
+      if (staffCode != null && staffCode.trim().isNotEmpty)
+        'MaXacThucNoiBo': staffCode.trim(),
     });
 
     if (res != null && res.containsKey('token')) {
