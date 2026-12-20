@@ -39,23 +39,33 @@ class AdminProvider extends ChangeNotifier {
   AdminProvider() {
     _invoiceDataService.addListener(_onInvoicesChanged);
     _initMockData();
-    syncWithCloudSupabase();
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      syncWithCloudSupabase();
+    }
   }
 
   /// Đồng bộ dữ liệu thời gian thực từ Backend API & Supabase PostgreSQL (1 nguồn số liệu duy nhất)
   Future<bool> syncWithCloudSupabase({
     String building = 'all',
     bool includeAdminEndpoints = true,
+    bool includeInvoices = true,
   }) async {
     _lastError = null;
     bool syncedAny = false;
 
     final token = ApiService().authToken;
-    if (token != null && token.isNotEmpty) {
-      final invoicesFuture = _invoiceDataService.syncFromBackend();
-      unawaited(syncIotAccessLogsFromBackend());
+    if (token == null || token.isEmpty) {
+      return false;
+    }
 
-      if (includeAdminEndpoints) {
+    Future<bool>? invoicesFuture;
+    if (includeInvoices) {
+      invoicesFuture = _invoiceDataService.syncFromBackend();
+      unawaited(syncIotAccessLogsFromBackend());
+    }
+
+    if (includeAdminEndpoints) {
         final summaryFuture = ApiService().getDashboardSummary(building: building);
         final contractsFuture = ApiService().getContracts();
 
@@ -107,10 +117,9 @@ class AdminProvider extends ChangeNotifier {
         }
       }
 
-      if (await invoicesFuture) {
+      if (invoicesFuture != null && await invoicesFuture) {
         syncedAny = true;
       }
-    }
 
     final snapshot = await _supabase.fetchUnifiedSnapshot();
     if (snapshot != null) {

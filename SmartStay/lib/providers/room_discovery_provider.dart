@@ -45,9 +45,24 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     return open.take(5).toList();
   }
 
+  /// Chuẩn hóa mã phòng không ghép thừa tiền tố `P.` (VD: `B.501` giữ `B.501`, `P.B.501` -> `B.501`).
+  static String normalizeRoomCode(String raw) {
+    final code = raw.trim().toUpperCase();
+    if (code.isEmpty || code == 'CHUA_CO_PHONG') return '';
+    final doubled = RegExp(r'^P\.([A-Z]+\.[A-Z0-9]+)$').firstMatch(code);
+    if (doubled != null) return doubled.group(1)!;
+    if (RegExp(r'^[A-Z]+\.[A-Z0-9]+$').hasMatch(code)) return code;
+    return 'P.$code';
+  }
+
   RoomDiscoveryProvider() {
     _initDefaultListings();
-    syncAll(silent: true, emitToasts: false);
+    final token = ApiService().authToken;
+    if (token != null && token.isNotEmpty) {
+      syncAll(silent: true, emitToasts: false);
+    } else {
+      _isLoading = false;
+    }
   }
 
   @override
@@ -238,8 +253,14 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     return null;
   }
 
-  /// Đồng bộ cả danh sách phòng mở cho thuê + phiếu đăng ký phòng từ Backend/Supabase
+  /// Đồng bộ cả danh sách phòng mở cho thuê + phiếu đăng ký phòng từ Backend/Supabase.
+  /// Chặn auto-sync khi chưa đăng nhập (`authToken == null`) để tránh lỗi 401 trên Console.
   Future<bool> syncAll({bool silent = true, bool emitToasts = true}) async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) {
+      _isLoading = false;
+      return false;
+    }
     if (_isSyncing) return false;
     _isSyncing = true;
     if (!silent) {
@@ -264,6 +285,8 @@ class RoomDiscoveryProvider extends ChangeNotifier {
   }
 
   Future<bool> _fetchListingsFromCloud({required bool emitToasts}) async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) return false;
     for (final base in _apiBases) {
       try {
         final uri = Uri.parse(
@@ -342,6 +365,8 @@ class RoomDiscoveryProvider extends ChangeNotifier {
   }
 
   Future<bool> _fetchRegistrationsFromCloud() async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) return false;
     for (final base in _apiBases) {
       try {
         final uri = Uri.parse('$base/phong-cho-thue/dang-ky');
@@ -403,9 +428,7 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     required List<String> imageUrls,
     String? videoTourUrl,
   }) async {
-    final cleanCode = roomCode.trim().toUpperCase().startsWith('P.')
-        ? roomCode.trim().toUpperCase()
-        : 'P.${roomCode.trim().toUpperCase()}';
+    final cleanCode = normalizeRoomCode(roomCode);
 
     final existing = findByRoomCode(cleanCode);
     final optimistic = RoomDiscoveryListing(
@@ -610,20 +633,26 @@ class RoomDiscoveryProvider extends ChangeNotifier {
     final dateStr =
         '${expectedMoveInDate.year}-${expectedMoveInDate.month.toString().padLeft(2, '0')}-${expectedMoveInDate.day.toString().padLeft(2, '0')}';
 
+    final normalizedRoomCode = normalizeRoomCode(room.roomCode);
+    final rawCurrentRoom =
+        currentRoomCode != null ? normalizeRoomCode(currentRoomCode) : '';
+    final hasValidCurrentRoom = rawCurrentRoom.isNotEmpty;
+    final effectiveRequestType =
+        (requestType == 'ChuyenPhong' && hasValidCurrentRoom)
+            ? 'ChuyenPhong'
+            : 'ThueMoi';
     final cleanCurrentRoom =
-        (requestType == 'ChuyenPhong' &&
-            currentRoomCode != null &&
-            currentRoomCode.trim().isNotEmpty)
-        ? currentRoomCode.trim()
-        : null;
+        effectiveRequestType == 'ChuyenPhong' ? rawCurrentRoom : null;
 
     final body = jsonEncode({
       'MaPhieu': maPhieu,
       'MaPhong': room.roomId,
-      'KyHieuPhong': room.roomCode,
+      'KyHieuPhong': normalizedRoomCode.isNotEmpty
+          ? normalizedRoomCode
+          : room.roomCode.trim().toUpperCase(),
       'PhongHienTai': cleanCurrentRoom,
       'MaCuDan': residentId,
-      'LoaiYeuCau': requestType,
+      'LoaiYeuCau': effectiveRequestType,
       'HoTen': fullName.trim(),
       'SoDienThoai': phone.trim(),
       'SoCanCuoc': nationalId?.trim(),

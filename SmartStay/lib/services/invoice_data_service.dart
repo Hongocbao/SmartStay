@@ -22,6 +22,66 @@ class InvoiceDataService extends ChangeNotifier {
 
   List<InvoiceModel> get allInvoices => List.unmodifiable(_invoices);
 
+  /// Khử trùng hóa đơn theo MaHoaDon (và theo cặp phòng/tháng nếu DB cũ lặp), đồng thời khử trùng ChiTiet & ThanhToan.
+  static List<InvoiceModel> deduplicateInvoices(List<InvoiceModel> source) {
+    final byId = <int, InvoiceModel>{};
+    final orderIds = <int>[];
+    final noIdItems = <InvoiceModel>[];
+
+    for (final raw in source) {
+      final cleanItems = <InvoiceItemModel>[];
+      final seenItemIds = <int>{};
+      for (final it in raw.items) {
+        if (it.itemId > 0 && !seenItemIds.add(it.itemId)) continue;
+        cleanItems.add(it);
+      }
+
+      final cleanPayments = <PaymentModel>[];
+      final seenPayIds = <int>{};
+      for (final pay in raw.payments) {
+        if (pay.paymentId > 0 && !seenPayIds.add(pay.paymentId)) continue;
+        cleanPayments.add(pay);
+      }
+
+      final cleaned = raw.copyWith(items: cleanItems, payments: cleanPayments);
+      if (cleaned.invoiceId > 0) {
+        if (!byId.containsKey(cleaned.invoiceId)) {
+          orderIds.add(cleaned.invoiceId);
+          byId[cleaned.invoiceId] = cleaned;
+        }
+      } else {
+        noIdItems.add(cleaned);
+      }
+    }
+
+    final uniqueById = [
+      for (final id in orderIds) byId[id]!,
+      ...noIdItems,
+    ];
+
+    final byRoomPeriod = <String, InvoiceModel>{};
+    final periodOrder = <String>[];
+    for (final inv in uniqueById) {
+      final key =
+          '${inv.roomCode.trim().toUpperCase()}|${inv.billingMonth.year}-${inv.billingMonth.month}';
+      final existing = byRoomPeriod[key];
+      if (existing == null) {
+        periodOrder.add(key);
+        byRoomPeriod[key] = inv;
+      } else {
+        final replaceWithNew =
+            (!existing.isFullyPaid && inv.isFullyPaid) ||
+            (existing.isFullyPaid == inv.isFullyPaid &&
+                inv.invoiceId > existing.invoiceId);
+        if (replaceWithNew) {
+          byRoomPeriod[key] = inv;
+        }
+      }
+    }
+
+    return [for (final k in periodOrder) byRoomPeriod[k]!];
+  }
+
   /// Đồng bộ danh sách hóa đơn thật từ Supabase PostgreSQL (/api/hoadon)
   Future<bool> syncFromBackend({String? status}) async {
     final token = ApiService().authToken;
@@ -44,9 +104,10 @@ class InvoiceDataService extends ChangeNotifier {
           parsed.add(InvoiceModel.fromJson(Map<String, dynamic>.from(item)));
         }
       }
+      final deduped = deduplicateInvoices(parsed);
       _invoices
         ..clear()
-        ..addAll(parsed);
+        ..addAll(deduped);
       notifyListeners();
       return true;
     }

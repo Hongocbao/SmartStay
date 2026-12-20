@@ -99,8 +99,7 @@ class MockDataService {
       totalAmount: 4159000,
       paidAmount: 0,
       qrContent: 'HD1026 P305 HONGOCBAO',
-      urlVietQr:
-          'https://img.vietqr.io/image/970422-0987654321-compact2.png?amount=4159000&addInfo=HD1026%20P305%20HONGOCBAO&accountName=SMARTSTAY%20MANAGEMENT',
+      urlVietQr: '',
       status: 'Đã phát hành',
       items: [
         InvoiceItemModel(

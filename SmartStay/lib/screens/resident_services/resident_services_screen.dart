@@ -20,6 +20,7 @@ import '../../widgets/smartstay_delete_dialog.dart';
 import '../../widgets/smartstay_ui.dart';
 import '../../widgets/smartstay_video_player_dialog.dart';
 import '../../widgets/u443_payment_method_selector.dart';
+import '../../widgets/vietqr_image_box.dart';
 import '../../theme/smartstay_theme.dart';
 
 class ResidentServicesScreen extends StatefulWidget {
@@ -542,9 +543,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 4,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 1),
+      initialIndex: widget.initialTab.clamp(0, 3),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -715,7 +716,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   @override
   void didUpdateWidget(covariant ResidentServicesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final target = widget.initialTab.clamp(0, 1);
+    final target = widget.initialTab.clamp(0, 3);
     if (_tabController.index != target) {
       _tabController.animateTo(target);
     }
@@ -764,13 +765,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: SmartStayColors.accentOf(context),
           unselectedLabelColor: SmartStayColors.mutedInkOf(context),
           indicatorColor: SmartStayColors.accentOf(context),
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: const [
-            Tab(icon: Icon(Icons.pie_chart_rounded, size: 18), text: 'Chia Tiền Phòng Ở Ghép'),
-            Tab(icon: Icon(Icons.camera_alt_rounded, size: 18), text: 'AI Quét Công Tơ Điện Nước'),
+            Tab(icon: Icon(Icons.pie_chart_outline_rounded, size: 18), text: 'Chia Tiền Phòng'),
+            Tab(icon: Icon(Icons.speed_outlined, size: 18), text: 'AI Quét Công Tơ'),
+            Tab(icon: Icon(Icons.qr_code_2_outlined, size: 18), text: 'Vé Khách (IoT)'),
+            Tab(icon: Icon(Icons.storefront_outlined, size: 18), text: 'Chợ Đồ Cũ SV'),
           ],
         ),
       ),
@@ -779,6 +783,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         children: [
           _buildSplitBill(),
           _buildMeterReader(),
+          _buildGuestPasses(),
+          _buildMarketplace(),
         ],
       ),
     );
@@ -1435,14 +1441,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       },
                       child: Column(
                         children: [
-                          Image.network(
-                            qrUrl,
-                            height: 155,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const SizedBox(
-                              height: 155,
-                              child: Center(child: Icon(Icons.qr_code_2_rounded, size: 110)),
-                            ),
+                          VietQrImageBox(
+                            imageUrl: qrUrl,
+                            qrPayload: '$memberQrRef|$shareAmount',
+                            size: 155,
+                            semanticLabel: 'Mã VietQR thanh toán của ${m.name}',
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -1502,11 +1505,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   }
 
   // ===========================================================================
-  // TAB 2: VÉ KHÁCH VÃNG LAI & KHÓA THÔNG MINH IOT (/CuDan/GuestPass)
+  // TAB 3: VÉ KHÁCH VÃNG LAI & KHÓA THÔNG MINH IOT (/CuDan/GuestPass)
   // ===========================================================================
-  // ignore: unused_element
   Widget _buildGuestPasses() {
     final admin = context.watch<AdminProvider>();
+    final activeRoom = _effectiveRoomCode().isNotEmpty ? _effectiveRoomCode() : 'P.305';
 
     return _page([
       _buildSectionHeaderCard(
@@ -1516,7 +1519,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         ],
         title: 'Cấp Mã Khách Vãng Lai & Vé Điện Tử Tạm Thời (Digital Guest Pass)',
         subtitle:
-            'Cư dân P.305 tự tạo mã QR hoặc mã PIN tạm thời có giới hạn giờ cho bạn bè/người thân đến thăm. Hệ thống tự động ghi nhật ký ra vào bảo đảm an ninh.',
+            'Cư dân $activeRoom tự tạo mã QR hoặc mã PIN tạm thời có giới hạn giờ cho bạn bè/người thân đến thăm. Hệ thống tự động ghi nhật ký ra vào bảo đảm an ninh.',
         actionButton: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5)),
           icon: const Icon(Icons.add, size: 16, color: Colors.white),
@@ -1525,7 +1528,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         ),
       ),
 
-      // Khóa Cửa Căn Hộ P.305 + Danh sách vé khách
+      // Khóa Cửa Căn Hộ + Danh sách vé khách
       Container(
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 16),
@@ -1540,9 +1543,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             Row(
               children: [
                 Icon(Icons.door_front_door_rounded, color: SmartStayColors.accentOf(context)),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Khóa Cửa Căn Hộ P.305', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  child: Text(
+                    'Khóa Cửa Căn Hộ $activeRoom',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
                 ),
               ],
             ),
@@ -1600,10 +1606,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 onPressed: admin.isLoading || _isDoorUnlockedTemporarily
                     ? null
                     : () async {
-                        await admin.remoteUnlockRoom('P.305');
+                        await admin.remoteUnlockRoom(activeRoom);
                         if (!mounted) return;
                         setState(() => _isDoorUnlockedTemporarily = true);
-                        _showMessage('Đã gửi lệnh mở khóa qua giao thức MQTT tới khóa phòng P.305! Khóa sẽ tự động chốt lại sau 5 giây.');
+                        _showMessage('Đã gửi lệnh mở khóa qua giao thức MQTT tới khóa phòng $activeRoom! Khóa sẽ tự động chốt lại sau 5 giây.');
                         Future.delayed(const Duration(seconds: 5), () {
                           if (mounted) {
                             setState(() => _isDoorUnlockedTemporarily = false);
@@ -1648,7 +1654,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
             ),
             const SizedBox(height: 14),
             ..._passes.map((pass) {
-              final qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=SMARTSTAY_GUEST_PASS_P305_${pass.pin}';
+              final cleanRoomCode = activeRoom.replaceAll('.', '').toUpperCase();
+              final qrPayload = 'SMARTSTAY_GUEST_PASS_${cleanRoomCode}_${pass.pin}';
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(14),
@@ -1700,11 +1707,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         onTap: () {
                           _showQrScannerSimulatorDialog(
                             scannerTitle: 'Đầu Đọc QR Cổng An Ninh Sảnh A (IoT Gate)',
-                            qrImageUrl: qrImg,
+                            qrImageUrl: '',
                             decodedHeader: 'XÁC THỰC MÃ QR VÉ KHÁCH VÃNG LAI HỢP LỆ',
                             decodedLines: [
                               '• Khách ghé thăm: ${pass.name}',
-                              '• Phòng mời: Căn hộ P.305 (Tầng 3 - Tòa A)',
+                              '• Phòng mời: Căn hộ $activeRoom',
                               '• Mã PIN định danh: #${pass.pin}',
                               '• Loại hiệu lực: ${pass.duration}',
                               '• Trạng thái cổng từ: CHO PHÉP MỞ CỬA SẢNH A',
@@ -1741,11 +1748,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           ),
                           child: Column(
                             children: [
-                              Image.network(
-                                qrImg,
-                                width: 110,
-                                height: 110,
-                                errorBuilder: (_, _, _) => const Icon(Icons.qr_code_2_rounded, size: 90),
+                              VietQrImageBox(
+                                imageUrl: '',
+                                qrPayload: qrPayload,
+                                size: 110,
+                                semanticLabel: 'Mã QR vé khách ${pass.name}',
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -1771,11 +1778,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             onPressed: () {
                               _showQrScannerSimulatorDialog(
                                 scannerTitle: 'Đầu Đọc QR Cổng An Ninh Sảnh A (IoT Gate)',
-                                qrImageUrl: qrImg,
+                                qrImageUrl: '',
                                 decodedHeader: 'XÁC THỰC MÃ QR VÉ KHÁCH VÃNG LAI HỢP LỆ',
                                 decodedLines: [
                                   '• Khách ghé thăm: ${pass.name}',
-                                  '• Phòng mời: Căn hộ P.305 (Tầng 3 - Tòa A)',
+                                  '• Phòng mời: Căn hộ $activeRoom',
                                   '• Mã PIN định danh: #${pass.pin}',
                                   '• Loại hiệu lực: ${pass.duration}',
                                   '• Trạng thái cổng từ: CHO PHÉP MỞ CỬA SẢNH A',
@@ -1812,7 +1819,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                             label: const Text('Gửi link Zalo/SMS', style: TextStyle(fontSize: 11)),
                             onPressed: () {
                               Clipboard.setData(
-                                ClipboardData(text: 'https://smartstay.vn/pass?room=P305&pin=${pass.pin}'),
+                                ClipboardData(text: 'https://smartstay.vn/pass?room=$cleanRoomCode&pin=${pass.pin}'),
                               );
                               _showMessage('Đã sao chép link chia sẻ vé khách cho [${pass.name}]!');
                             },
@@ -1916,16 +1923,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                     width: 3,
                                   ),
                                 ),
-                                child: Image.network(
-                                  qrImageUrl,
-                                  width: 150,
-                                  height: 150,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => const SizedBox(
-                                    width: 150,
-                                    height: 150,
-                                    child: Icon(Icons.qr_code_2_rounded, size: 110),
-                                  ),
+                                child: VietQrImageBox(
+                                  imageUrl: qrImageUrl,
+                                  qrPayload: '$scannerTitle|$decodedHeader',
+                                  size: 150,
+                                  semanticLabel: scannerTitle,
                                 ),
                               ),
                               if (isScanningLaser)
@@ -3085,33 +3087,45 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: TextField(
+                            key: const Key('meter_electric_old_field'),
                             controller: _meterOldController,
+                            readOnly: true,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Điện kỳ trước (kWh)',
+                              helperText: 'Chỉ số chốt từ hệ thống',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              filled: true,
+                              fillColor: SmartStayColors.surfaceSubtleOf(context),
+                              suffixIcon: Tooltip(
+                                message: 'Chỉ số kỳ trước chốt từ DB (chỉ đọc)',
+                                child: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 16,
+                                  color: SmartStayColors.mutedInkOf(context),
+                                ),
+                              ),
+                              border: const OutlineInputBorder(),
                             ),
-                            onChanged: (_) {
-                              setState(() {});
-                              _pushResidentMeterToCloud(
-                                totalEstimatedCost: totalEstimatedCost,
-                              );
-                            },
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
+                            key: const Key('meter_electric_new_field'),
                             controller: _meterNewController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Điện ảnh mới chụp (kWh)',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              errorText: elecNew < elecOld
+                                  ? 'Phải ≥ ${elecOld.round()} kWh'
+                                  : null,
+                              border: const OutlineInputBorder(),
                             ),
                             onChanged: (_) {
                               setState(() {});
@@ -3128,33 +3142,45 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: TextField(
+                            key: const Key('meter_water_old_field'),
                             controller: _waterOldController,
+                            readOnly: true,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Nước kỳ trước (m³)',
+                              helperText: 'Chỉ số chốt từ hệ thống',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              filled: true,
+                              fillColor: SmartStayColors.surfaceSubtleOf(context),
+                              suffixIcon: Tooltip(
+                                message: 'Chỉ số kỳ trước chốt từ DB (chỉ đọc)',
+                                child: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 16,
+                                  color: SmartStayColors.mutedInkOf(context),
+                                ),
+                              ),
+                              border: const OutlineInputBorder(),
                             ),
-                            onChanged: (_) {
-                              setState(() {});
-                              _pushResidentMeterToCloud(
-                                totalEstimatedCost: totalEstimatedCost,
-                              );
-                            },
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
+                            key: const Key('meter_water_new_field'),
                             controller: _waterNewController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Nước ảnh mới chụp (m³)',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              errorText: waterNew < waterOld
+                                  ? 'Phải ≥ ${waterOld.round()} m³'
+                                  : null,
+                              border: const OutlineInputBorder(),
                             ),
                             onChanged: (_) {
                               setState(() {});
@@ -3168,26 +3194,34 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     ),
                   ),
 
-                // Cảnh báo nếu nhập nhầm Chỉ số mới < Chỉ số kỳ trước (Đồng hồ không quay ngược)
+                // Cảnh báo đỏ tức thì nếu nhập nhầm Chỉ số mới < Chỉ số kỳ trước (Đồng hồ không quay ngược)
                 if ((includeElectric && elecNew < elecOld) ||
                     (includeWater && waterNew < waterOld))
                   Container(
+                    key: const Key('meter_reverse_warning'),
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: SmartStayColors.dangerSoftOf(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.45)),
+                      border: Border.all(
+                        color: SmartStayColors.dangerOf(context).withValues(alpha: 0.55),
+                        width: 1.5,
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.error_outline_rounded, color: SmartStayColors.dangerOf(context), size: 22),
-                        SizedBox(width: 10),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: SmartStayColors.dangerOf(context),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            '⚠️ Lưu ý: Chỉ số ảnh mới đang nhỏ hơn chỉ số kỳ thanh toán trước! Đồng hồ công tơ chạy lũy kế một chiều (không quay ngược) — vui lòng kiểm tra lại số vừa nhập.',
+                            'Cảnh báo quay ngược công tơ: Chỉ số mới nhỏ hơn chỉ số kỳ trước! Đồng hồ điện/nước chạy lũy kế một chiều — vui lòng kiểm tra lại số vừa nhập.',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.bold,
                               color: SmartStayColors.dangerOf(context),
                             ),
@@ -4202,9 +4236,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     final cleanRoom = room.replaceAll('.', '').toUpperCase();
     final intAmount = amount.round();
     final refCode = 'SSOCR$cleanRoom${DateTime.now().millisecondsSinceEpoch % 10000}';
-    final addInfo = Uri.encodeComponent('$refCode THANH TOAN DIEN NUOC');
-    final qrUrl =
-        'https://img.vietqr.io/image/MB-0389999888-compact2.png?amount=$intAmount&addInfo=$addInfo&accountName=SMARTSTAY%20CO%20LIVING';
+    final qrUrl = SystemConfig().vietQrUrl(
+      amount: intAmount.toDouble(),
+      content: '$refCode THANH TOAN DIEN NUOC',
+    );
 
     await showDialog<void>(
       context: context,
@@ -4263,23 +4298,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  qrUrl,
-                  width: 220,
-                  height: 250,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Container(
-                    width: 220,
-                    height: 180,
-                    color: SmartStayColors.surfaceSubtleOf(context),
-                    child: const Center(
-                      child: Text(
-                        'MB Bank • 0389999888\nQuét mã Napas247 khi có mạng',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ),
+                child: VietQrImageBox(
+                  imageUrl: qrUrl,
+                  qrPayload: '$refCode|$intAmount',
+                  size: 220,
+                  semanticLabel: 'Mã VietQR động $room',
                 ),
               ),
             ],
@@ -4747,7 +4770,6 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   // ===========================================================================
   // TAB 4: CHỢ TRAO ĐỔI ĐỒ CŨ SINH VIÊN (/CuDan/ChoDoCu)
   // ===========================================================================
-  // ignore: unused_element
   Widget _buildMarketplace() {
     final visible = _listings
         .where((item) => _marketFilter == 'Tất cả' || item.category == _marketFilter)

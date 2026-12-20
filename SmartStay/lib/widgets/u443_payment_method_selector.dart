@@ -87,6 +87,34 @@ class U443PaymentMethodSelector extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Lớp 1 (NẰM DƯỚI các hàng): Vầng sáng mềm bên ngoài thẻ đang chọn
+          // Tuyệt đối không đặt BoxShadow phía trên Column vì Flutter vẽ BoxShadow đè đặc lên chữ & icon!
+          AnimatedPositioned(
+            key: const Key('u443_halo_underlay'),
+            duration: Duration(milliseconds: reduceMotion ? 1 : 500),
+            curve: Curves.easeOutBack,
+            left: 0,
+            right: 0,
+            top: selectedIndex * (_itemHeight + _itemGap),
+            height: _itemHeight,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [
+                    BoxShadow(
+                      color: accentSoft,
+                      blurRadius: 0,
+                      spreadRadius: 4,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Lớp 2 (GIỮA): Các hàng phương thức thanh toán (icon, chữ, radio hiển thị rõ 100%)
           Column(
             mainAxisSize: MainAxisSize.min,
             children: List.generate(methods.length, (index) {
@@ -107,8 +135,9 @@ class U443PaymentMethodSelector extends StatelessWidget {
             }),
           ),
 
-          // Sliding spring highlight ring (.u443-ring)
+          // Lớp 3 (TRÊN CÙNG, trong suốt hoàn toàn bên trong): CHỈ vẽ đường viền 1.75px trượt lò xo, KHÔNG có boxShadow
           AnimatedPositioned(
+            key: const Key('u443_border_ring'),
             duration: Duration(milliseconds: reduceMotion ? 1 : 500),
             curve: Curves.easeOutBack,
             left: 0,
@@ -118,15 +147,9 @@ class U443PaymentMethodSelector extends StatelessWidget {
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(15),
                   border: Border.all(color: accent, width: 1.75),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accentSoft,
-                      blurRadius: 0,
-                      spreadRadius: 4,
-                    ),
-                  ],
                 ),
               ),
             ),

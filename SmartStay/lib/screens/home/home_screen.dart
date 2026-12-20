@@ -61,8 +61,14 @@ class HomeScreen extends StatelessWidget {
               await invoiceProv.syncForUser(auth.user);
               await ticketProv.syncTicketsFromCloud();
             }
-            commProv.loadData();
-            final synced = await adminProv.syncWithCloudSupabase();
+            commProv.syncAnnouncementsFromCloud(
+              currentUserId: auth.user?.userId,
+              isStaff: auth.isAdmin,
+            );
+            final synced = await adminProv.syncWithCloudSupabase(
+              includeAdminEndpoints: auth.isAdmin,
+              includeInvoices: auth.isAdmin || auth.hasAssignedRoom,
+            );
             if (context.mounted) {
               final refreshedRoom = auth.assignedRoomCode;
               showSmartStayToast(
@@ -942,7 +948,14 @@ class HomeScreen extends StatelessWidget {
     required Color surfaceColor,
     required Color borderColor,
   }) {
-    final items = commProv.announcements.take(3).toList();
+    final auth = context.read<AuthProvider>();
+    final items = commProv
+        .announcementsForUser(
+          currentUserId: auth.user?.userId,
+          isStaff: auth.isAdmin,
+        )
+        .take(3)
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

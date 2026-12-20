@@ -3,6 +3,7 @@ class AnnouncementModel {
   final String title;
   final String content;
   final String scope;
+  final int? recipientUserId;
   final DateTime createdAt;
   final bool isImportant;
 
@@ -11,18 +12,21 @@ class AnnouncementModel {
     required this.title,
     required this.content,
     required this.scope,
+    this.recipientUserId,
     required this.createdAt,
     this.isImportant = false,
   });
 
   factory AnnouncementModel.fromJson(Map<String, dynamic> json) {
+    final rawRecipient = json['recipientUserId'] ?? json['maNguoiNhan'] ?? json['MaNguoiNhan'];
     return AnnouncementModel(
-      announcementId: json['announcementId'] ?? 0,
-      title: json['title'] ?? '',
-      content: json['content'] ?? '',
-      scope: json['scope'] ?? 'Toàn tòa nhà',
-      createdAt: DateTime.tryParse(json['createdAt'] ?? '') ?? DateTime.now(),
-      isImportant: json['isImportant'] ?? false,
+      announcementId: json['announcementId'] ?? json['id'] ?? 0,
+      title: (json['title'] ?? '').toString(),
+      content: (json['content'] ?? '').toString(),
+      scope: (json['scope'] ?? 'Toàn tòa nhà').toString(),
+      recipientUserId: rawRecipient is num ? rawRecipient.toInt() : null,
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+      isImportant: json['isImportant'] == true,
     );
   }
 
@@ -32,6 +36,7 @@ class AnnouncementModel {
       'title': title,
       'content': content,
       'scope': scope,
+      if (recipientUserId != null) 'recipientUserId': recipientUserId,
       'createdAt': createdAt.toIso8601String(),
       'isImportant': isImportant,
     };

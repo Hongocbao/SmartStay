@@ -14,8 +14,10 @@ class SocialChatProvider extends ChangeNotifier {
   List<ChatRoomModel> _rooms = [];
   final Map<int, List<ChatMessageItem>> _messagesByRoom = {};
   List<ActiveSpamPenalty> _activePenalties = [];
+  List<Map<String, dynamic>> _callHistory = [];
 
   bool _isLoading = false;
+  bool _isLoadingCalls = false;
   bool _isSearching = false;
   bool _hasSearched = false;
   String _lastSearchQuery = '';
@@ -31,7 +33,9 @@ class SocialChatProvider extends ChangeNotifier {
   List<ChatRoomModel> get rooms => List.unmodifiable(_rooms);
   List<ActiveSpamPenalty> get activePenalties =>
       List.unmodifiable(_activePenalties);
+  List<Map<String, dynamic>> get callHistory => List.unmodifiable(_callHistory);
   bool get isLoading => _isLoading;
+  bool get isLoadingCalls => _isLoadingCalls;
   bool get isSearching => _isSearching;
   bool get hasSearched => _hasSearched;
   String get lastSearchQuery => _lastSearchQuery;
@@ -49,7 +53,9 @@ class SocialChatProvider extends ChangeNotifier {
     _rooms = [];
     _messagesByRoom.clear();
     _activePenalties = [];
+    _callHistory = [];
     _isLoading = false;
+    _isLoadingCalls = false;
     _isSearching = false;
     _hasSearched = false;
     _lastSearchQuery = '';
@@ -143,9 +149,29 @@ class SocialChatProvider extends ChangeNotifier {
         loadFriendships(),
         loadRooms(),
         loadMyActivePenalties(),
+        loadSocialCallHistory(silent: silent),
       ]);
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tải lịch sử cuộc gọi riêng của màn Bạn bè & Nhắn tin (cô lập theo người tham gia trên Backend).
+  Future<void> loadSocialCallHistory({bool silent = true}) async {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) return;
+    if (!silent) {
+      _isLoadingCalls = true;
+      notifyListeners();
+    }
+    try {
+      final rows = await ApiService().getCallHistory(contextType: 'social_chat');
+      _callHistory = rows;
+    } catch (_) {
+      // Giữ lịch sử cũ nếu mạng tạm gián đoạn
+    } finally {
+      _isLoadingCalls = false;
       notifyListeners();
     }
   }

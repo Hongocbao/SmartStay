@@ -41,6 +41,7 @@
             <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill active filter-invoice-btn" onclick="filterTable('all', this)">Tất cả</button>
             <button type="button" class="btn btn-xs btn-outline-warning rounded-pill filter-invoice-btn" id="btnFilterPendingReview" onclick="filterTable('Chờ đối soát', this)">Chờ đối soát (0)</button>
             <button type="button" class="btn btn-xs btn-outline-danger rounded-pill filter-invoice-btn" id="btnFilterUnpaid" onclick="filterTable('Chưa thanh toán', this)">Chưa thanh toán (0)</button>
+            <button type="button" class="btn btn-xs btn-outline-danger rounded-pill filter-invoice-btn fw-semibold" id="btnFilterOverdue" onclick="filterTable('Quá hạn', this)">Quá hạn (0)</button>
             <button type="button" class="btn btn-xs btn-outline-success rounded-pill filter-invoice-btn" id="btnFilterPaid" onclick="filterTable('Đã thanh toán', this)">Đã thanh toán</button>
         </div>
         <div class="fs-8 text-muted">
@@ -110,6 +111,11 @@
                     </div>
                 </div>
 
+                <div id="excelReverseMeterAlert" class="alert alert-danger d-none rounded-3 py-2 px-3 mb-3 fs-8" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                    <span id="excelReverseMeterAlertText">Phát hiện chỉ số mới nhỏ hơn chỉ số cũ (quay ngược công tơ). Vui lòng kiểm tra lại trước khi phát hành!</span>
+                </div>
+
                 <div class="table-responsive border rounded-3" style="max-height: 420px; overflow-y: auto;">
                     <table class="table table-bordered table-sm align-middle mb-0 text-center" id="excelGridTable">
                         <thead class="table-secondary fs-8 sticky-top">
@@ -136,7 +142,7 @@
             </div>
             <div class="modal-footer px-4 pb-4 pt-0 border-0 bg-light rounded-bottom-4 d-flex flex-wrap gap-2 justify-content-end">
                 <button type="button" class="btn btn-outline-secondary rounded-3 btn-sm" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" class="btn btn-success rounded-3 btn-sm px-4 fw-semibold shadow-sm" onclick="applyExcelBatch(false)">
+                <button type="button" id="btnApplyExcelBatch" class="btn btn-success rounded-3 btn-sm px-4 fw-semibold shadow-sm" onclick="applyExcelBatch(false)">
                     <i class="bi bi-check-circle-fill me-1"></i> Phát Hành &amp; Cập Nhật Vào CSDL
                 </button>
             </div>
@@ -303,6 +309,16 @@
         };
     }
 
+    function isInvoiceOverdue(inv) {
+        if (!inv) return false;
+        const st = String(inv.status || '').trim();
+        if (st === 'Đã thanh toán') return false;
+        if (st === 'Quá hạn') return true;
+        if (!inv.dueDate) return false;
+        const parsed = new Date(`${inv.dueDate}T23:59:59`);
+        return !Number.isNaN(parsed.getTime()) && parsed.getTime() < Date.now();
+    }
+
     async function loadInvoicesFromApi() {
         try {
             const res = await fetch('/api/hoadon');
@@ -315,12 +331,15 @@
             const totalCount = data.totalCount ?? loadedInvoices.length;
             const paidCount = data.paidCount ?? loadedInvoices.filter(i => i.status === 'Đã thanh toán').length;
             const pendingCount = data.pendingReviewCount ?? loadedInvoices.filter(i => i.status === 'Chờ đối soát').length;
-            const unpaidCount = loadedInvoices.filter(i => i.status === 'Chưa thanh toán').length;
+            const unpaidCount = loadedInvoices.filter(i => i.status === 'Chưa thanh toán' || i.status === 'Chờ thanh toán' || i.status === 'Quá hạn').length;
+            const overdueCount = loadedInvoices.filter(isInvoiceOverdue).length;
 
             document.getElementById('badgeTotalInvoices').innerText = `Đã phát hành: ${totalCount}`;
             document.getElementById('badgePaidInvoices').innerText = `Đã thu: ${paidCount}/${totalCount}`;
             document.getElementById('btnFilterPendingReview').innerText = `Chờ đối soát (${pendingCount})`;
             document.getElementById('btnFilterUnpaid').innerText = `Chưa thanh toán (${unpaidCount})`;
+            const overdueBtn = document.getElementById('btnFilterOverdue');
+            if (overdueBtn) overdueBtn.innerText = `Quá hạn (${overdueCount})`;
             document.getElementById('totalAmountText').innerText = formatVnd(data.totalRevenue || 0);
             document.getElementById('collectedAmountText').innerText = formatVnd(data.collectedAmount || 0);
 
@@ -349,7 +368,11 @@
         const tbody = document.getElementById('invoiceTbody');
         const rows = currentFilter === 'all'
             ? loadedInvoices
-            : loadedInvoices.filter(inv => inv.status === currentFilter);
+            : (currentFilter === 'Quá hạn'
+                ? loadedInvoices.filter(isInvoiceOverdue)
+                : (currentFilter === 'Chưa thanh toán'
+                    ? loadedInvoices.filter(inv => inv.status === 'Chưa thanh toán' || inv.status === 'Chờ thanh toán' || inv.status === 'Quá hạn')
+                    : loadedInvoices.filter(inv => inv.status === currentFilter)));
 
         if (rows.length === 0) {
             tbody.innerHTML = `
@@ -365,11 +388,14 @@
             const st = inv.status || 'Chưa thanh toán';
             const isPending = st === 'Chờ đối soát';
             const isPaid = st === 'Đã thanh toán';
+            const isOverdue = isInvoiceOverdue(inv);
             const statusBadge = isPaid
                 ? '<span class="badge bg-success-subtle text-success status-badge">Đã thanh toán</span>'
                 : (isPending
                     ? '<span class="badge bg-warning text-dark status-badge">Chờ đối soát</span>'
-                    : '<span class="badge bg-danger-subtle text-danger status-badge">Chưa thanh toán</span>');
+                    : (isOverdue
+                        ? '<span class="badge bg-danger text-white status-badge"><i class="bi bi-exclamation-circle me-1"></i>Quá hạn</span>'
+                        : '<span class="badge bg-danger-subtle text-danger status-badge">Chưa thanh toán</span>'));
 
             const qrCell = isPaid
                 ? '<span class="badge bg-light text-muted border"><i class="bi bi-check me-1"></i> Đã tất toán</span>'
@@ -529,29 +555,45 @@
                 contracts = (cData.contracts || []).filter(c => c.trangThai === 'Đang hiệu lực' || c.trangThai === 'Sắp hết hạn');
             }
 
+            const seenRooms = new Set();
             if (contracts.length > 0) {
-                gridRows = contracts.map(c => {
-                    const matchedInv = loadedInvoices.find(i => i.roomCode === c.roomCode);
+                gridRows = [];
+                contracts.forEach(c => {
+                    const resolvedRoom = String(c.kyHieuPhong || c.roomCode || c.soPhong || (c.maPhong ? `P.${c.maPhong}` : '')).trim();
+                    if (!resolvedRoom) return;
+                    const key = resolvedRoom.toUpperCase();
+                    if (seenRooms.has(key)) return;
+                    seenRooms.add(key);
+
+                    const matchedInv = loadedInvoices.find(i => String(i.roomCode || '').trim().toUpperCase() === key);
                     const kwh = matchedInv ? Number(matchedInv.electricKwh || 100) : 100;
                     const m3 = matchedInv ? Number(matchedInv.waterM3 || 8) : 8;
-                    return {
-                        roomCode: c.roomCode,
+                    gridRows.push({
+                        roomCode: resolvedRoom,
                         residentName: c.residentName || 'Cư dân',
                         dienCu: 1000,
                         dienMoi: 1000 + kwh,
                         nuocCu: 50,
                         nuocMoi: 50 + m3
-                    };
+                    });
                 });
             } else {
-                gridRows = loadedInvoices.map(i => ({
-                    roomCode: i.roomCode,
-                    residentName: i.residentName || 'Cư dân',
-                    dienCu: 1000,
-                    dienMoi: 1000 + Number(i.electricKwh || 100),
-                    nuocCu: 50,
-                    nuocMoi: 50 + Number(i.waterM3 || 8)
-                }));
+                gridRows = [];
+                loadedInvoices.forEach(i => {
+                    const resolvedRoom = String(i.roomCode || i.kyHieuPhong || i.soPhong || '').trim();
+                    if (!resolvedRoom) return;
+                    const key = resolvedRoom.toUpperCase();
+                    if (seenRooms.has(key)) return;
+                    seenRooms.add(key);
+                    gridRows.push({
+                        roomCode: resolvedRoom,
+                        residentName: i.residentName || 'Cư dân',
+                        dienCu: 1000,
+                        dienMoi: 1000 + Number(i.electricKwh || 100),
+                        nuocCu: 50,
+                        nuocMoi: 50 + Number(i.waterM3 || 8)
+                    });
+                });
             }
             renderExcelGrid();
         } catch (err) {
@@ -559,30 +601,80 @@
         }
     }
 
+    function validateExcelGrid() {
+        const invalidRooms = [];
+        gridRows.forEach((row, idx) => {
+            const badElec = Number(row.dienMoi) < Number(row.dienCu);
+            const badWater = Number(row.nuocMoi) < Number(row.nuocCu);
+            if (badElec || badWater) {
+                const parts = [];
+                if (badElec) parts.push(`Điện (${row.dienMoi} < ${row.dienCu})`);
+                if (badWater) parts.push(`Nước (${row.nuocMoi} < ${row.nuocCu})`);
+                invalidRooms.push(`${row.roomCode}: ${parts.join(', ')}`);
+            }
+            const elecInput = document.getElementById(`excelDienMoi-${idx}`);
+            const waterInput = document.getElementById(`excelNuocMoi-${idx}`);
+            const elecUsageEl = document.getElementById(`dienTieuThu-${idx}`);
+            const waterUsageEl = document.getElementById(`nuocTieuThu-${idx}`);
+            const rowEl = document.getElementById(`excelRow-${idx}`);
+
+            if (elecInput) elecInput.classList.toggle('is-invalid', badElec);
+            if (waterInput) waterInput.classList.toggle('is-invalid', badWater);
+            if (rowEl) rowEl.classList.toggle('table-danger', badElec || badWater);
+            if (elecUsageEl) {
+                elecUsageEl.innerHTML = badElec
+                    ? '<span class="badge bg-danger text-white">Quay ngược!</span>'
+                    : String(Math.max(0, Number(row.dienMoi) - Number(row.dienCu)));
+            }
+            if (waterUsageEl) {
+                waterUsageEl.innerHTML = badWater
+                    ? '<span class="badge bg-danger text-white">Quay ngược!</span>'
+                    : String(Math.max(0, Number(row.nuocMoi) - Number(row.nuocCu)));
+            }
+        });
+
+        const alertEl = document.getElementById('excelReverseMeterAlert');
+        const alertTxt = document.getElementById('excelReverseMeterAlertText');
+        const submitBtn = document.getElementById('btnApplyExcelBatch');
+        const hasError = invalidRooms.length > 0;
+        if (alertEl) alertEl.classList.toggle('d-none', !hasError);
+        if (alertTxt && hasError) {
+            const preview = invalidRooms.slice(0, 3).join(' • ');
+            const extra = invalidRooms.length > 3 ? ` (+${invalidRooms.length - 3} phòng khác)` : '';
+            alertTxt.textContent = `Cảnh báo quay ngược công tơ (${invalidRooms.length} phòng): ${preview}${extra}. Vui lòng sửa chỉ số mới >= chỉ số cũ trước khi phát hành!`;
+        }
+        if (submitBtn) submitBtn.disabled = hasError;
+        return !hasError;
+    }
+
     function renderExcelGrid() {
         const tbody = document.getElementById('excelGridBody');
         if (!gridRows || gridRows.length === 0) {
             tbody.innerHTML = '<tr><td colspan="10" class="text-muted py-3">Chưa có hợp đồng đang hiệu lực để nhập chỉ số.</td></tr>';
+            validateExcelGrid();
             return;
         }
         tbody.innerHTML = gridRows.map((row, idx) => {
+            const badElec = Number(row.dienMoi) < Number(row.dienCu);
+            const badWater = Number(row.nuocMoi) < Number(row.nuocCu);
             const dienTT = Math.max(0, row.dienMoi - row.dienCu);
             const nuocTT = Math.max(0, row.nuocMoi - row.nuocCu);
             const calc = computeUtilityCharges(dienTT, nuocTT);
             return `
-                <tr>
-                    <td>${idx + 1}</td>
-                    <td class="fw-bold text-primary">${escapeHtml(row.roomCode)}</td>
+                <tr id="excelRow-${idx}" class="${badElec || badWater ? 'table-danger' : ''}">
+                    <td class="ss-tabular">${idx + 1}</td>
+                    <td class="fw-bold text-primary ss-tabular">${escapeHtml(row.roomCode)}</td>
                     <td>${escapeHtml(row.residentName)}</td>
-                    <td><input type="number" class="form-control form-control-sm text-center" value="${row.dienCu}" onchange="updateGridRow(${idx}, 'dienCu', this.value)"></td>
-                    <td><input type="number" class="form-control form-control-sm text-center fw-bold text-danger" value="${row.dienMoi}" onchange="updateGridRow(${idx}, 'dienMoi', this.value)"></td>
-                    <td class="fw-bold text-primary" id="dienTieuThu-${idx}">${dienTT}</td>
-                    <td><input type="number" class="form-control form-control-sm text-center" value="${row.nuocCu}" onchange="updateGridRow(${idx}, 'nuocCu', this.value)"></td>
-                    <td><input type="number" class="form-control form-control-sm text-center fw-bold text-info" value="${row.nuocMoi}" onchange="updateGridRow(${idx}, 'nuocMoi', this.value)"></td>
-                    <td class="fw-bold text-info" id="nuocTieuThu-${idx}">${nuocTT}</td>
-                    <td class="fw-bold text-success" id="thanhTien-${idx}">${formatVnd(calc.tienDien + calc.tienNuoc)}</td>
+                    <td><input type="number" class="form-control form-control-sm text-center ss-tabular" value="${row.dienCu}" oninput="updateGridRow(${idx}, 'dienCu', this.value)" onchange="updateGridRow(${idx}, 'dienCu', this.value)"></td>
+                    <td><input type="number" id="excelDienMoi-${idx}" class="form-control form-control-sm text-center fw-bold text-danger ss-tabular ${badElec ? 'is-invalid' : ''}" value="${row.dienMoi}" oninput="updateGridRow(${idx}, 'dienMoi', this.value)" onchange="updateGridRow(${idx}, 'dienMoi', this.value)"></td>
+                    <td class="fw-bold text-primary ss-tabular" id="dienTieuThu-${idx}">${badElec ? '<span class="badge bg-danger text-white">Quay ngược!</span>' : dienTT}</td>
+                    <td><input type="number" class="form-control form-control-sm text-center ss-tabular" value="${row.nuocCu}" oninput="updateGridRow(${idx}, 'nuocCu', this.value)" onchange="updateGridRow(${idx}, 'nuocCu', this.value)"></td>
+                    <td><input type="number" id="excelNuocMoi-${idx}" class="form-control form-control-sm text-center fw-bold text-info ss-tabular ${badWater ? 'is-invalid' : ''}" value="${row.nuocMoi}" oninput="updateGridRow(${idx}, 'nuocMoi', this.value)" onchange="updateGridRow(${idx}, 'nuocMoi', this.value)"></td>
+                    <td class="fw-bold text-info ss-tabular" id="nuocTieuThu-${idx}">${badWater ? '<span class="badge bg-danger text-white">Quay ngược!</span>' : nuocTT}</td>
+                    <td class="fw-bold text-success ss-tabular" id="thanhTien-${idx}">${formatVnd(calc.tienDien + calc.tienNuoc)}</td>
                 </tr>`;
         }).join('');
+        validateExcelGrid();
     }
 
     function updateGridRow(idx, field, val) {
@@ -592,12 +684,16 @@
         const dienTT = Math.max(0, row.dienMoi - row.dienCu);
         const nuocTT = Math.max(0, row.nuocMoi - row.nuocCu);
         const calc = computeUtilityCharges(dienTT, nuocTT);
-        document.getElementById(`dienTieuThu-${idx}`).innerText = dienTT;
-        document.getElementById(`nuocTieuThu-${idx}`).innerText = nuocTT;
-        document.getElementById(`thanhTien-${idx}`).innerText = formatVnd(calc.tienDien + calc.tienNuoc);
+        const totalEl = document.getElementById(`thanhTien-${idx}`);
+        if (totalEl) totalEl.innerText = formatVnd(calc.tienDien + calc.tienNuoc);
+        validateExcelGrid();
     }
 
     async function applyExcelBatch(silentModal) {
+        if (!validateExcelGrid()) {
+            showAlert('Không thể phát hành: tồn tại phòng có chỉ số điện/nước mới nhỏ hơn chỉ số cũ (quay ngược công tơ).', true);
+            return;
+        }
         const modal = bootstrap.Modal.getInstance(document.getElementById('modalImportExcel'));
         if (modal && !silentModal) modal.hide();
 

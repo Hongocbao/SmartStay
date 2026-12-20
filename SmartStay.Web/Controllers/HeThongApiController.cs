@@ -120,6 +120,8 @@ public class HeThongApiController : ControllerBase
                     updatedBy = uid;
             }
 
+            var isAdmin = User.IsInRole("Admin");
+
             var org = await _db.CauHinhToChucs.OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
             if (org == null)
             {
@@ -132,14 +134,42 @@ public class HeThongApiController : ControllerBase
                 _db.CauHinhToChucs.Add(org);
             }
 
+            // Bảo vệ thông tin tài khoản thụ hưởng VietQR: chỉ Admin hệ thống mới được phép thay đổi
+            if (!isAdmin)
+            {
+                var currentBin = (org.MaNganHang ?? "970422").Trim();
+                var currentAcc = (org.SoTaiKhoanNganHang ?? string.Empty).Trim();
+                var currentHolder = (org.TenChuTaiKhoan ?? string.Empty).Trim();
+
+                var bankBinChanged = !string.IsNullOrWhiteSpace(req.BankBin)
+                    && !string.Equals(req.BankBin.Trim(), currentBin, StringComparison.OrdinalIgnoreCase);
+                var accChanged = !string.IsNullOrWhiteSpace(req.AccountNumber)
+                    && !string.Equals(req.AccountNumber.Trim(), currentAcc, StringComparison.OrdinalIgnoreCase);
+                var holderChanged = !string.IsNullOrWhiteSpace(req.AccountHolder)
+                    && !string.Equals(req.AccountHolder.Trim(), currentHolder, StringComparison.OrdinalIgnoreCase);
+
+                if (bankBinChanged || accChanged || holderChanged)
+                {
+                    return StatusCode(403, new
+                    {
+                        success = false,
+                        errorCode = "ADMIN_ONLY_BANK_CONFIG",
+                        message = "Chỉ Quản trị viên hệ thống (Admin) mới được phép thay đổi tài khoản ngân hàng thụ hưởng VietQR."
+                    });
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(req.BuildingName))
                 org.TenToChuc = req.BuildingName.Trim();
-            if (!string.IsNullOrWhiteSpace(req.BankBin))
-                org.MaNganHang = req.BankBin.Trim();
-            if (!string.IsNullOrWhiteSpace(req.AccountNumber))
-                org.SoTaiKhoanNganHang = req.AccountNumber.Trim();
-            if (!string.IsNullOrWhiteSpace(req.AccountHolder))
-                org.TenChuTaiKhoan = req.AccountHolder.Trim().ToUpperInvariant();
+            if (isAdmin)
+            {
+                if (!string.IsNullOrWhiteSpace(req.BankBin))
+                    org.MaNganHang = req.BankBin.Trim();
+                if (!string.IsNullOrWhiteSpace(req.AccountNumber))
+                    org.SoTaiKhoanNganHang = req.AccountNumber.Trim();
+                if (!string.IsNullOrWhiteSpace(req.AccountHolder))
+                    org.TenChuTaiKhoan = req.AccountHolder.Trim().ToUpperInvariant();
+            }
             if (req.DueDays is > 0 and <= 31)
                 org.SoNgayHanThanhToan = req.DueDays;
             if (updatedBy.HasValue)

@@ -898,26 +898,103 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 
   Widget _buildHoverActions(ChatMessageItem m) {
-    final canRecall = m.isMine && !m.isRecalled && (m.messageType == 'text' || m.messageType == 'image');
-    Widget btn(IconData icon, String tip, VoidCallback onTap, {Color? color}) => IconButton(
-          tooltip: tip,
-          onPressed: onTap,
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          icon: Icon(icon, size: 18, color: color ?? SmartStayColors.mutedInkOf(context)),
-        );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        btn(
-          Icons.add_reaction_outlined,
-          'Thả cảm xúc',
-          () => _openReactionPickerForMessage(m),
-        ),
-        btn(Icons.copy_rounded, 'Sao chép', () => _copyMessage(m)),
-        if (canRecall)
-          btn(Icons.undo_rounded, 'Thu hồi', () => _confirmRecall(m), color: SmartStayColors.dangerOf(context)),
-      ],
+    final canRecall = m.isMine &&
+        !m.isRecalled &&
+        (m.messageType == 'text' || m.messageType == 'image');
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      decoration: BoxDecoration(
+        color: SmartStayColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: Key('msg_hover_emoji_${m.messageId}'),
+            tooltip: 'Thả cảm xúc Emoji',
+            onPressed: () => _openReactionPickerForMessage(m),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            icon: Icon(
+              Icons.add_reaction_outlined,
+              size: 18,
+              color: SmartStayColors.mutedInkOf(context),
+            ),
+          ),
+          PopupMenuButton<String>(
+            key: Key('msg_hover_more_${m.messageId}'),
+            tooltip: 'Tùy chọn tin nhắn',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              size: 18,
+              color: SmartStayColors.mutedInkOf(context),
+            ),
+            onSelected: (action) {
+              if (action == 'react') {
+                _openReactionPickerForMessage(m);
+              } else if (action == 'copy') {
+                _copyMessage(m);
+              } else if (action == 'recall' && canRecall) {
+                _confirmRecall(m);
+              }
+            },
+            itemBuilder: (ctx) => [
+              const PopupMenuItem<String>(
+                value: 'react',
+                child: Row(
+                  children: [
+                    Icon(Icons.add_reaction_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('Thả cảm xúc'),
+                  ],
+                ),
+              ),
+              if (m.content.trim().isNotEmpty)
+                const PopupMenuItem<String>(
+                  value: 'copy',
+                  child: Row(
+                    children: [
+                      Icon(Icons.copy_rounded, size: 18),
+                      SizedBox(width: 8),
+                      Text('Sao chép tin nhắn'),
+                    ],
+                  ),
+                ),
+              if (canRecall)
+                PopupMenuItem<String>(
+                  value: 'recall',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.undo_rounded,
+                        size: 18,
+                        color: SmartStayColors.dangerOf(ctx),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Thu hồi tin nhắn',
+                        style: TextStyle(color: SmartStayColors.dangerOf(ctx)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1018,6 +1095,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     final hasReactions = !m.isRecalled && m.reactions.isNotEmpty;
     final bubbleCore = GestureDetector(
       onLongPress: () => _showMessageActions(m),
+      onSecondaryTap: () => _showMessageActions(m),
       child: ConstrainedBox(
         key: Key('bubble-${m.messageId}'),
         constraints: BoxConstraints(maxWidth: maxBubbleWidth),

@@ -244,7 +244,7 @@
             </div>`;
         document.getElementById('noticeList').insertAdjacentHTML('afterbegin', newHtml);
         document.getElementById('createNoticeForm').reset();
-        bootstrap.Modal.getInstance(document.getElementById('modalNewNotice')).hide();
+        bootstrap.Modal.getInstance(document.getElementById('modalNewNotice'))?.hide();
         showNotifyAlert(`✅ Đã lưu vĩnh viễn và phát sóng thông báo "${item.title}"!`);
     }
 
@@ -309,7 +309,7 @@
             </div>`;
         document.getElementById('eventList').insertAdjacentHTML('afterbegin', html);
         document.getElementById('createEventForm').reset();
-        bootstrap.Modal.getInstance(document.getElementById('modalNewEvent')).hide();
+        bootstrap.Modal.getInstance(document.getElementById('modalNewEvent'))?.hide();
         showNotifyAlert(`✅ Đã lưu sự kiện "${ev.title}" vào Supabase PostgreSQL!`);
     }
 

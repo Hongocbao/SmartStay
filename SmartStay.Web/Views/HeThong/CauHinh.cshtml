@@ -1,6 +1,7 @@
 @model SmartStay.Web.Controllers.SystemConfigViewModel
 @{
     ViewData["Title"] = "Cài đặt hệ thống & Ngân hàng";
+    var isAdmin = User.IsInRole("Admin");
     var e1 = Model.ElectricPrices.Count > 0 ? Model.ElectricPrices[0] : 1800m;
     var e2 = Model.ElectricPrices.Count > 1 ? Model.ElectricPrices[1] : 2200m;
     var e3 = Model.ElectricPrices.Count > 2 ? Model.ElectricPrices[2] : 2700m;
@@ -87,10 +88,17 @@
                 <div class="card-custom h-100 mb-0">
                     <h6 class="fw-semibold mb-1">Tài khoản thụ hưởng VietQR (NAPAS 247)</h6>
                     <p class="text-muted fs-8 mb-3">Tự động sinh mã VietQR động trên toàn bộ hóa đơn Web Admin và Flutter App.</p>
+                    @if (!isAdmin)
+                    {
+                        <div class="alert alert-warning rounded-3 py-2 px-3 mb-3 fs-8" role="note">
+                            <i class="bi bi-shield-lock-fill me-1"></i>
+                            <strong>Quyền chỉ đọc:</strong> Chỉ Quản trị viên hệ thống (Admin) mới được phép thay đổi tài khoản ngân hàng thụ hưởng VietQR. Bạn vẫn có thể chỉnh sửa biểu giá điện nước, thông tin tòa nhà và SLA.
+                        </div>
+                    }
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold fs-7" for="cfgBankBin">Ngân hàng thụ hưởng</label>
-                        <select class="form-select" id="cfgBankBin" onchange="refreshQrPreview()">
+                        <select class="form-select" id="cfgBankBin" onchange="refreshQrPreview()" disabled="@(!isAdmin)">
                             <option value="970422" selected="@(Model.BankCode == "970422" || Model.BankCode == "MB")">MB Bank (Quân Đội - 970422)</option>
                             <option value="970436" selected="@(Model.BankCode == "970436" || Model.BankCode == "VCB")">Vietcombank (970436)</option>
                             <option value="970415" selected="@(Model.BankCode == "970415" || Model.BankCode == "ICB")">VietinBank (970415)</option>
@@ -101,11 +109,11 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold fs-7" for="cfgAccountNumber">Số tài khoản / Mã VA định danh</label>
-                        <input type="text" class="form-control ss-tabular" id="cfgAccountNumber" value="@Model.AccountNumber" oninput="refreshQrPreview()" />
+                        <input type="text" class="form-control ss-tabular" id="cfgAccountNumber" value="@Model.AccountNumber" oninput="refreshQrPreview()" readonly="@(!isAdmin)" disabled="@(!isAdmin)" />
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold fs-7" for="cfgAccountHolder">Tên chủ tài khoản (Không dấu, IN HOA)</label>
-                        <input type="text" class="form-control text-uppercase" id="cfgAccountHolder" value="@Model.AccountHolder" oninput="refreshQrPreview()" />
+                        <input type="text" class="form-control text-uppercase" id="cfgAccountHolder" value="@Model.AccountHolder" oninput="refreshQrPreview()" readonly="@(!isAdmin)" disabled="@(!isAdmin)" />
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold fs-7" for="cfgFixedServiceFee">Phí dịch vụ cố định hàng tháng (VNĐ / phòng)</label>
@@ -272,6 +280,8 @@
 
 @section Scripts {
 <script>
+    const SS_IS_ADMIN = @(isAdmin ? "true" : "false");
+
     function showSettingsAlert(message, isError) {
         const el = document.getElementById('ssSettingsAlert');
         if (!el) return;
@@ -285,7 +295,7 @@
         const acc = (document.getElementById('cfgAccountNumber')?.value || 'VA-SMARTSTAY-8899').trim();
         const holder = (document.getElementById('cfgAccountHolder')?.value || 'SMARTSTAY').trim();
         const safeAcc = acc.replace(/[^a-zA-Z0-9]/g, '') || '00008899';
-        const qrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bin)}-${encodeURIComponent(safeAcc)}-compact2.png?amount=1500000&addInfo=SMARTSTAY%20TEST&accountName=${encodeURIComponent(holder)}`;
+        const qrUrl = `/api/vietqr/image?bin=${encodeURIComponent(bin)}&account=${encodeURIComponent(safeAcc)}&template=compact2&amount=1500000&addInfo=SMARTSTAY%20TEST&accountName=${encodeURIComponent(holder)}`;
         const img = document.getElementById('ssQrPreviewImg');
         const meta = document.getElementById('ssQrPreviewMeta');
         if (img) img.src = qrUrl;
@@ -302,9 +312,6 @@
                 hotline: (document.getElementById('cfgHotline')?.value || '').trim(),
                 meterClosingDay: parseInt(document.getElementById('cfgMeterClosingDay')?.value || '28', 10),
                 dueDays: parseInt(document.getElementById('cfgDueDays')?.value || '10', 10),
-                bankBin: (document.getElementById('cfgBankBin')?.value || '970422').trim(),
-                accountNumber: (document.getElementById('cfgAccountNumber')?.value || '').trim(),
-                accountHolder: (document.getElementById('cfgAccountHolder')?.value || '').trim(),
                 fixedServiceFee: parseFloat(document.getElementById('cfgFixedServiceFee')?.value || '0') || 0,
                 electricPrices: [
                     parseFloat(document.getElementById('cfgElec1')?.value || '1800') || 0,
@@ -324,6 +331,11 @@
                 allowSelfRegister: !!document.getElementById('cfgAllowSelfRegister')?.checked,
                 chatMaxImageMb: parseInt(document.getElementById('cfgChatMaxImageMb')?.value || '10', 10)
             };
+            if (SS_IS_ADMIN) {
+                payload.bankBin = (document.getElementById('cfgBankBin')?.value || '970422').trim();
+                payload.accountNumber = (document.getElementById('cfgAccountNumber')?.value || '').trim();
+                payload.accountHolder = (document.getElementById('cfgAccountHolder')?.value || '').trim();
+            }
 
             const res = await fetch('/api/hethong/cauhinh', {
                 method: 'PUT',

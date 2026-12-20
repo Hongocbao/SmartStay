@@ -2,6 +2,50 @@
     ViewData["Title"] = "Quản Lý Xử Phạt & Khóa Spam";
 }
 
+<style>
+    .ss-scope-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid transparent;
+        white-space: nowrap;
+    }
+    .ss-scope-chat {
+        background: #FEF3C7;
+        color: #92400E;
+        border-color: #FCD34D;
+    }
+    .ss-scope-call {
+        background: #E0F2FE;
+        color: #075985;
+        border-color: #7DD3FC;
+    }
+    .ss-scope-all {
+        background: #FEE2E2;
+        color: #991B1B;
+        border-color: #FCA5A5;
+    }
+    body.ss-dark-mode .ss-scope-chat {
+        background: rgba(245, 158, 11, 0.22);
+        color: #FDE68A;
+        border-color: rgba(251, 191, 36, 0.45);
+    }
+    body.ss-dark-mode .ss-scope-call {
+        background: rgba(14, 165, 233, 0.22);
+        color: #BAE6FD;
+        border-color: rgba(56, 189, 248, 0.45);
+    }
+    body.ss-dark-mode .ss-scope-all {
+        background: rgba(239, 68, 68, 0.22);
+        color: #FECACA;
+        border-color: rgba(248, 113, 113, 0.45);
+    }
+</style>
+
 <div id="penaltyPageAlert" class="alert alert-success alert-dismissible fade d-none rounded-4 shadow-sm mb-3" role="alert">
     <i class="bi bi-check-circle-fill me-2"></i>
     <span id="penaltyPageAlertText">Đã cập nhật!</span>
@@ -55,7 +99,7 @@
     <div class="col-6 col-xl-3">
         <div class="card-custom kpi-card h-100">
             <div class="fs-8 text-muted fw-semibold mb-1">Khóa vĩnh viễn</div>
-            <div class="fs-3 fw-bold text-dark" id="kpiPenPerm">0</div>
+            <div class="fs-3 fw-bold text-slate-900 ss-tabular" id="kpiPenPerm">0</div>
             <div class="fs-9 text-muted">Cần Admin gỡ thủ công</div>
         </div>
     </div>
@@ -97,6 +141,38 @@
     </div>
 </div>
 
+<!-- Modal xác nhận Gỡ khóa sớm (thay thế window.prompt) -->
+<div class="modal fade" id="modalRevokePenalty" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom px-4 pt-4 pb-3">
+                <div>
+                    <h5 class="modal-title fw-bold text-slate-900">
+                        <i class="bi bi-unlock-fill text-success me-2"></i>Xác nhận gỡ khóa sớm
+                    </h5>
+                    <div class="fs-8 text-muted" id="revokePenaltySubtitle">Khôi phục quyền sử dụng cho cư dân</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="fs-7 mb-3" id="revokePenaltyPromptText">
+                    Bạn có chắc muốn gỡ bỏ lệnh hạn chế trước thời hạn cho tài khoản này?
+                </p>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold fs-7" for="revokePenaltyNoteInput">Ghi chú xác minh (tùy chọn)</label>
+                    <textarea id="revokePenaltyNoteInput" class="form-control rounded-3" rows="3" maxlength="300" placeholder="VD: Admin gỡ khóa sớm sau khi xác minh"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-3 px-3" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" id="btnConfirmRevokePenalty" class="btn btn-success btn-sm rounded-3 px-4 fw-semibold" onclick="submitRevokePenalty()">
+                    <i class="bi bi-check2-circle me-1"></i>Xác nhận gỡ khóa
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
     let _penaltyFilter = 'active';
@@ -123,9 +199,9 @@
     }
 
     function formatScopeBadge(scope) {
-        if (scope === 'chat') return '<span class="badge bg-warning-subtle text-warning-emphasis px-2 py-1">Nhắn tin (Chat)</span>';
-        if (scope === 'call') return '<span class="badge bg-info-subtle text-info-emphasis px-2 py-1">Gọi điện / Video</span>';
-        return '<span class="badge bg-danger-subtle text-danger px-2 py-1">Toàn bộ (Chat + Gọi)</span>';
+        if (scope === 'chat') return '<span class="ss-scope-badge ss-scope-chat"><i class="bi bi-chat-dots"></i>Nhắn tin (Chat)</span>';
+        if (scope === 'call') return '<span class="ss-scope-badge ss-scope-call"><i class="bi bi-camera-video"></i>Gọi điện / Video</span>';
+        return '<span class="ss-scope-badge ss-scope-all"><i class="bi bi-slash-circle"></i>Toàn bộ (Chat + Gọi)</span>';
     }
 
     function renderPenaltiesTable() {
@@ -190,9 +266,25 @@
         }
     }
 
-    async function revokePenalty(penaltyId, userName) {
-        const note = window.prompt(`Xác nhận gỡ khóa sớm cho ${userName}?\nNhập ghi chú (tùy chọn):`, 'Admin gỡ khóa sớm sau khi xác minh');
-        if (note === null) return;
+    let _pendingRevokeTarget = null;
+
+    function revokePenalty(penaltyId, userName) {
+        _pendingRevokeTarget = { penaltyId, userName };
+        const sub = document.getElementById('revokePenaltySubtitle');
+        const promptEl = document.getElementById('revokePenaltyPromptText');
+        const noteEl = document.getElementById('revokePenaltyNoteInput');
+        if (sub) sub.textContent = `Tài khoản: ${userName}`;
+        if (promptEl) promptEl.innerHTML = `Xác nhận gỡ bỏ lệnh hạn chế trước thời hạn cho <strong>${escHtml(userName)}</strong>?`;
+        if (noteEl) noteEl.value = 'Admin gỡ khóa sớm sau khi xác minh';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRevokePenalty')).show();
+    }
+
+    async function submitRevokePenalty() {
+        if (!_pendingRevokeTarget) return;
+        const { penaltyId, userName } = _pendingRevokeTarget;
+        const note = (document.getElementById('revokePenaltyNoteInput')?.value || '').trim();
+        const btn = document.getElementById('btnConfirmRevokePenalty');
+        if (btn) btn.disabled = true;
         try {
             const res = await fetch(`/api/admin/spam-penalties/${penaltyId}/revoke`, {
                 method: 'POST',
@@ -202,11 +294,15 @@
             });
             const json = await res.json();
             if (!res.ok || !json.success) throw new Error(json.message || 'Không thể gỡ khóa.');
+            bootstrap.Modal.getInstance(document.getElementById('modalRevokePenalty'))?.hide();
+            _pendingRevokeTarget = null;
             showPenaltyToast(`Đã gỡ khóa sớm cho ${userName}!`);
             if (typeof window.refreshSidebarPenaltyBadge === 'function') window.refreshSidebarPenaltyBadge();
             await loadPenaltiesList();
         } catch (err) {
             showPenaltyToast(err.message || 'Lỗi khi gỡ khóa sớm.', true);
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 

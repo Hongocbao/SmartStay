@@ -460,6 +460,124 @@ public class HopDongApiController : ControllerBase
         return (hopDong, cuDan);
     }
 
+    /// <summary>Xem trước Quyết toán trả phòng (Chỉ đọc — không thay đổi hợp đồng hay trạng thái phòng).</summary>
+    [Authorize(Roles = "Admin,QuanLy")]
+    [HttpGet("{id:int}/quyet-toan-preview")]
+    public async Task<IActionResult> PreviewCheckoutSettlement(int id, CancellationToken ct)
+    {
+        try
+        {
+            var contract = await _db.HopDongs
+                .AsNoTracking()
+                .Include(h => h.MaPhongNavigation)
+                .FirstOrDefaultAsync(h => h.MaHopDong == id, ct);
+            if (contract == null)
+                return NotFound(new { success = false, message = "Không tìm thấy hợp đồng cần xem trước quyết toán." });
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var residentInfo = await (
+                from ch in _db.CuDanHopDongs.AsNoTracking()
+                join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                where ch.MaHopDong == contract.MaHopDong
+                orderby ch.NgayChuyenRa == null descending, ch.LaDaiDien descending, cd.MaCuDan ascending
+                select new { nd.HoTen, SoDienThoai = nd.SoDienThoai ?? string.Empty }
+            ).FirstOrDefaultAsync(ct);
+
+            var roomInvoices = (await _db.HoaDons
+                .AsNoTracking()
+                .Include(hd => hd.MaHopDongNavigation)
+                .Include(hd => hd.ThanhToans)
+                .Where(hd => (hd.MaHopDong == contract.MaHopDong || hd.MaHopDongNavigation.MaPhong == contract.MaPhong)
+                    && hd.TrangThai != "Đã thanh toán"
+                    && hd.TrangThai != "Đã hủy")
+                .OrderByDescending(hd => hd.KyTinhTien)
+                .ThenByDescending(hd => hd.MaHoaDon)
+                .ToListAsync(ct))
+                .GroupBy(hd => (hd.KyTinhTien.Year, hd.KyTinhTien.Month))
+                .Select(g => g.First())
+                .Select(hd =>
+                {
+                    var confirmedPaid = hd.ThanhToans
+                        .Where(t => string.Equals(t.TrangThai, "Đã xác nhận", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(t.TrangThai, "Thành công", StringComparison.OrdinalIgnoreCase))
+                        .Sum(t => t.SoTien);
+                    var remaining = Math.Max(0m, hd.TongTien - confirmedPaid);
+                    return new
+                    {
+                        invoiceId = hd.MaHoaDon,
+                        invoiceCode = hd.SoHoaDon,
+                        billingMonth = hd.KyTinhTien.ToString("MM/yyyy"),
+                        totalAmount = hd.TongTien,
+                        paidAmount = confirmedPaid,
+                        remainingAmount = remaining,
+                        status = hd.TrangThai
+                    };
+                })
+                .Where(x => x.remainingAmount > 0m)
+                .ToList();
+
+            var unpaidDebt = roomInvoices.Sum(x => x.remainingAmount);
+
+            var openIncidentCount = await _db.PhieuSuCos
+                .AsNoTracking()
+                .CountAsync(p => p.MaPhong == contract.MaPhong
+                    && p.TrangThai != "Hoàn thành"
+                    && p.TrangThai != "Đã hủy"
+                    && p.TrangThai != "Từ chối", ct);
+
+            var assets = await _db.TaiSanPhongs
+                .AsNoTracking()
+                .Where(a => a.MaPhong == contract.MaPhong)
+                .OrderBy(a => a.TenTaiSan)
+                .Select(a => new
+                {
+                    assetId = a.MaTaiSan,
+                    name = a.TenTaiSan,
+                    quantity = a.SoLuong,
+                    condition = a.TinhTrang,
+                    note = a.GhiChu ?? string.Empty
+                })
+                .ToListAsync(ct);
+
+            var initialDeposit = contract.TienDatCoc;
+            var estimatedRefund = Math.Max(0m, initialDeposit - unpaidDebt);
+            var shortfall = Math.Max(0m, unpaidDebt - initialDeposit);
+
+            return Ok(new
+            {
+                success = true,
+                isReadOnlyPreview = true,
+                preview = new
+                {
+                    contractId = contract.MaHopDong,
+                    contractCode = contract.SoHopDong,
+                    roomCode = contract.MaPhongNavigation?.KyHieuPhong ?? "P.---",
+                    residentName = residentInfo?.HoTen ?? "Cư dân",
+                    residentPhone = residentInfo?.SoDienThoai ?? string.Empty,
+                    startDate = contract.NgayBatDau.ToString("yyyy-MM-dd"),
+                    endDate = contract.NgayKetThuc.ToString("yyyy-MM-dd"),
+                    status = contract.TrangThai,
+                    daysRemaining = contract.NgayKetThuc.DayNumber - today.DayNumber,
+                    monthlyRent = contract.TienThueHangThang,
+                    initialDeposit,
+                    unpaidDebt,
+                    damageDeductionEstimate = 0m,
+                    estimatedRefund,
+                    shortfall,
+                    openIncidentCount,
+                    unpaidInvoices = roomInvoices,
+                    assets
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi tạo bản xem trước quyết toán trả phòng cho hợp đồng {ContractId}.", id);
+            return StatusCode(500, new { success = false, message = "Không thể tính bảng xem trước quyết toán lúc này." });
+        }
+    }
+
     /// <summary>Check-out trả phòng & thanh lý hợp đồng bền vững (lưu checkout_settlements + cập nhật HopDong/Phong).</summary>
     [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("checkout")]

@@ -444,13 +444,17 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          msg.content,
+                        AiMarkdownText(
+                          text: msg.content,
                           style: TextStyle(
                             fontSize: 13,
                             color: isMe ? Colors.white : ink,
                             height: 1.45,
                           ),
+                          codeBackground: isMe
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : SmartStayColors.surfaceOf(context),
+                          codeForeground: isMe ? Colors.white : ink,
                         ),
                         if (!isMe)
                           AiMessageRichBlocks(

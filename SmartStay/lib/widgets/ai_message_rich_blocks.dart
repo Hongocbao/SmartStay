@@ -2,6 +2,89 @@ import 'package:flutter/material.dart';
 import '../models/chat_message_model.dart';
 import '../theme/smartstay_theme.dart';
 
+/// Render nội dung phản hồi AI Copilot hỗ trợ định dạng markdown in đậm (`**...**`)
+/// và inline code (`` `...` ``) bằng `SelectableText.rich` (RichText) để không lộ dấu `**`.
+class AiMarkdownText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final Color? codeBackground;
+  final Color? codeForeground;
+
+  const AiMarkdownText({
+    super.key,
+    required this.text,
+    required this.style,
+    this.codeBackground,
+    this.codeForeground,
+  });
+
+  static List<InlineSpan> parseSpans(
+    String input,
+    TextStyle baseStyle, {
+    Color? codeBg,
+    Color? codeFg,
+  }) {
+    final spans = <InlineSpan>[];
+    final tokenPattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`', dotAll: true);
+    var cursor = 0;
+
+    for (final match in tokenPattern.allMatches(input)) {
+      if (match.start > cursor) {
+        spans.add(
+          TextSpan(text: input.substring(cursor, match.start), style: baseStyle),
+        );
+      }
+      final boldText = match.group(1);
+      final codeText = match.group(2);
+      if (boldText != null) {
+        spans.add(
+          TextSpan(
+            text: boldText,
+            style: baseStyle.copyWith(fontWeight: FontWeight.w700),
+          ),
+        );
+      } else if (codeText != null) {
+        spans.add(
+          TextSpan(
+            text: codeText,
+            style: baseStyle.copyWith(
+              fontWeight: FontWeight.w600,
+              fontFamily: 'monospace',
+              color: codeFg ?? baseStyle.color,
+              backgroundColor: codeBg,
+            ),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+
+    if (cursor < input.length) {
+      spans.add(TextSpan(text: input.substring(cursor), style: baseStyle));
+    }
+    if (spans.isEmpty) {
+      spans.add(TextSpan(text: input, style: baseStyle));
+    }
+    return spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = codeBackground ?? SmartStayColors.surfaceSubtleOf(context);
+    return SelectableText.rich(
+      TextSpan(
+        style: style,
+        children: parseSpans(
+          text,
+          style,
+          codeBg: bg,
+          codeFg: codeForeground ?? style.color,
+        ),
+      ),
+    );
+  }
+}
+
 /// Render danh sách thẻ dữ liệu (metrics / table / list) và thẻ xác nhận Tool Calling
 /// chuẩn Mobile-First (touch target >= 44dp, hỗ trợ đầy đủ Light & Dark Mode).
 class AiMessageRichBlocks extends StatelessWidget {

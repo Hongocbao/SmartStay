@@ -101,14 +101,23 @@ class CommunityScreen extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  // Tab 1: Thông báo
-                  RefreshIndicator(
-                    onRefresh: () async => commProv.loadData(),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: commProv.announcements.length,
-                      itemBuilder: (context, index) {
-                        final a = commProv.announcements[index];
+                  // Tab 1: Thông báo (lọc cứng CaNhan theo userId hiện tại ở cả UI & Backend)
+                  Builder(
+                    builder: (context) {
+                      final visibleAnnouncements = commProv.announcementsForUser(
+                        currentUserId: auth.user?.userId,
+                        isStaff: isAdmin,
+                      );
+                      return RefreshIndicator(
+                        onRefresh: () => commProv.syncAnnouncementsFromCloud(
+                          currentUserId: auth.user?.userId,
+                          isStaff: isAdmin,
+                        ),
+                        child: ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: visibleAnnouncements.length,
+                          itemBuilder: (context, index) {
+                            final a = visibleAnnouncements[index];
                         return Container(
                           margin: const EdgeInsets.only(bottom: 14),
                           padding: const EdgeInsets.all(16),
@@ -228,13 +237,18 @@ class CommunityScreen extends StatelessWidget {
                             ],
                           ),
                         );
-                      },
-                    ),
+                          },
+                        ),
+                      );
+                    },
                   ),
 
                   // Tab 2: Sự kiện
                   RefreshIndicator(
-                    onRefresh: () async => commProv.loadData(),
+                    onRefresh: () => commProv.syncAnnouncementsFromCloud(
+                      currentUserId: auth.user?.userId,
+                      isStaff: isAdmin,
+                    ),
                     child: ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: commProv.events.length,

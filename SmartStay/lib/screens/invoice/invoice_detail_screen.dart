@@ -8,9 +8,11 @@ import '../../utils/formatters.dart';
 import '../../services/system_config.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../widgets/u443_payment_method_selector.dart';
+import '../../widgets/vietqr_image_box.dart';
 
-/// Mã VietQR động luôn dùng tài khoản thụ hưởng trong Cấu hình hệ thống.
-String _qrUrl(InvoiceModel invoice) => SystemConfig().vietQrUrl(
+/// Mã VietQR động luôn đi qua Backend proxy `/api/vietqr/image` (vượt CORS CanvasKit).
+String _qrUrl(InvoiceModel invoice) => SystemConfig().resolveProxyQrUrl(
+      invoice.urlVietQr,
       amount: invoice.remainingAmount > 0 ? invoice.remainingAmount : invoice.totalAmount,
       content: invoice.qrContent,
     );
@@ -278,18 +280,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                                     width: 3,
                                   ),
                                 ),
-                                child: Image.network(
-                                  _qrUrl(invoice),
-                                  width: 175,
-                                  height: 175,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) => SizedBox(
-                                    width: 175,
-                                    height: 175,
-                                    child: Center(
-                                      child: Icon(Icons.qr_code_2_rounded, size: 110, color: SmartStayColors.accentOf(context)),
-                                    ),
-                                  ),
+                                child: VietQrImageBox(
+                                  imageUrl: _qrUrl(invoice),
+                                  qrPayload:
+                                      '${invoice.qrContent}|${invoice.remainingAmount.round()}',
+                                  size: 175,
+                                  semanticLabel:
+                                      'Mã VietQR hóa đơn ${invoice.invoiceCode}',
                                 ),
                               ),
                               if (isScanning)
@@ -671,27 +668,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              _qrUrl(invoice),
-                              fit: BoxFit.contain,
-                              loadingBuilder: (context, child, loadingProgress) {
-                                if (loadingProgress == null) return child;
-                                return const Center(
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2563EB)),
-                                );
-                              },
-                              errorBuilder: (context, error, stackTrace) => Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.qr_code_2_rounded, size: 70, color: SmartStayColors.accentOf(context)),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    AppFormatters.currency(invoice.remainingAmount),
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                  ),
-                                  Text('Chạm để phóng to', style: TextStyle(fontSize: 10, color: SmartStayColors.mutedInkOf(context))),
-                                ],
-                              ),
+                            child: VietQrImageBox(
+                              imageUrl: _qrUrl(invoice),
+                              qrPayload:
+                                  '${invoice.qrContent}|${invoice.remainingAmount.round()}',
+                              size: 194,
+                              semanticLabel:
+                                  'Mã VietQR thanh toán hóa đơn ${invoice.invoiceCode}',
                             ),
                           ),
                         ),

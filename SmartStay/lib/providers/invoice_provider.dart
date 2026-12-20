@@ -18,15 +18,18 @@ class InvoiceProvider extends ChangeNotifier {
   String? get activeRoomCode => _activeRoomCode;
   bool get hasAssignedRoom => UserModel.isValidRoomCode(_activeRoomCode);
 
-  /// Chỉ trả về hóa đơn của đúng phòng cư dân (tuyệt đối KHÔNG fallback sang allInvoices hay P.305).
+  /// Chỉ trả về hóa đơn của đúng phòng cư dân (tuyệt đối KHÔNG fallback sang allInvoices hay P.305),
+  /// đồng thời khử trùng ở tầng UI theo MaHoaDon.
   List<InvoiceModel> get invoices {
     if (_isStaffMode) {
-      return _dataService.allInvoices;
+      return InvoiceDataService.deduplicateInvoices(_dataService.allInvoices);
     }
     if (!hasAssignedRoom) {
       return const [];
     }
-    return _dataService.getInvoicesForRoom(_activeRoomCode!);
+    return InvoiceDataService.deduplicateInvoices(
+      _dataService.getInvoicesForRoom(_activeRoomCode!),
+    );
   }
 
   InvoiceModel? get currentUnpaidInvoice {
@@ -53,13 +56,18 @@ class InvoiceProvider extends ChangeNotifier {
 
   void loadInvoices() {
     final token = ApiService().authToken;
-    if (token != null && token.isNotEmpty) {
+    if (token != null && token.isNotEmpty && (_isStaffMode || hasAssignedRoom)) {
       unawaited(syncFromBackend());
     }
     notifyListeners();
   }
 
   Future<bool> syncFromBackend() async {
+    if (!_isStaffMode && !hasAssignedRoom) {
+      _dataService.clear();
+      notifyListeners();
+      return false;
+    }
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();

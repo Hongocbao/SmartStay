@@ -97,6 +97,120 @@ public class IncidentCallApiController : ControllerBase
         return ToActionResult(result);
     }
 
+    /// <summary>Danh sách Kỹ thuật viên thật đang hoạt động từ bảng NguoiDung (bỏ danh sách hardcode trên Kanban).</summary>
+    [Authorize(Roles = "Admin,QuanLy,KyThuat")]
+    [HttpGet("api/incidents/technicians")]
+    public async Task<IActionResult> GetTechnicians(
+        [FromServices] SmartStay.Web.Data.SmartStayDbContext db,
+        CancellationToken ct)
+    {
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null)
+            return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var activeCounts = await db.PhieuSuCos.AsNoTracking()
+            .Where(p => p.NguoiDuocGiao.HasValue
+                && p.TrangThai != "Hoàn thành"
+                && p.TrangThai != "Đã hủy"
+                && p.TrangThai != "Từ chối")
+            .GroupBy(p => p.NguoiDuocGiao!.Value)
+            .Select(g => new { UserId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.UserId, x => x.Count, ct);
+
+        var technicians = await db.NguoiDungs.AsNoTracking()
+            .Include(u => u.MaVaiTroNavigation)
+            .Where(u => u.DangHoatDong && u.MaVaiTroNavigation.TenVaiTro == "KyThuat")
+            .OrderBy(u => u.HoTen)
+            .ThenBy(u => u.MaNguoiDung)
+            .Select(u => new
+            {
+                userId = u.MaNguoiDung,
+                username = u.TenDangNhap,
+                fullName = u.HoTen,
+                phone = u.SoDienThoai ?? string.Empty
+            })
+            .ToListAsync(ct);
+
+        var data = technicians.Select(t => new
+        {
+            t.userId,
+            t.username,
+            t.fullName,
+            t.phone,
+            activeTickets = activeCounts.TryGetValue(t.userId, out var c) ? c : 0
+        }).ToList();
+
+        return Ok(new { success = true, data });
+    }
+
+    /// <summary>Xóa vĩnh viễn phiếu sự cố khỏi CSDL (chỉ dành cho Admin hệ thống).</summary>
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("api/incidents/{id:int}")]
+    public async Task<IActionResult> DeleteIncident(
+        int id,
+        [FromServices] SmartStay.Web.Data.SmartStayDbContext db,
+        CancellationToken ct)
+    {
+        if (!await HasValidBrowserAntiforgeryTokenAsync())
+        {
+            return BadRequest(new { success = false, errorCode = "ANTIFORGERY_VALIDATION_FAILED", message = "Yêu cầu không hợp lệ. Hãy tải lại trang rồi thử lại." });
+        }
+
+        var user = await _service.ResolveUserContextAsync(User, ct);
+        if (user == null)
+            return Unauthorized(new { success = false, errorCode = "UNAUTHORIZED", message = "Tài khoản không hợp lệ." });
+
+        var phieu = await db.PhieuSuCos.FirstOrDefaultAsync(p => p.MaPhieuSuCo == id, ct);
+        if (phieu == null)
+            return NotFound(new { success = false, errorCode = "INCIDENT_NOT_FOUND", message = "Không tìm thấy phiếu sự cố cần xóa." });
+
+        var ticketCode = phieu.SoPhieuSuCo;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            // Gỡ liên kết khóa ngoại nullable trước khi xóa
+            var invoiceItems = await db.ChiTietHoaDons.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct);
+            foreach (var item in invoiceItems) item.MaPhieuSuCo = null;
+
+            var callSessions = await db.PhienGoiSuCos.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct);
+            foreach (var call in callSessions) call.MaPhieuSuCo = null;
+
+            var penalties = await db.UserSpamPenalties.Where(x => x.IncidentId == id).ToListAsync(ct);
+            foreach (var p in penalties) p.IncidentId = null;
+
+            // Xóa các bảng con phụ thuộc trực tiếp vào PhieuSuCo
+            db.HinhAnhSuCos.RemoveRange(await db.HinhAnhSuCos.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct));
+            db.HoSoSuCoBaoMats.RemoveRange(await db.HoSoSuCoBaoMats.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct));
+            db.LichSuSuCos.RemoveRange(await db.LichSuSuCos.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct));
+            db.PhieuXuatVatTuSuCos.RemoveRange(await db.PhieuXuatVatTuSuCos.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct));
+            db.TraoDoiSuCos.RemoveRange(await db.TraoDoiSuCos.Where(x => x.MaPhieuSuCo == id).ToListAsync(ct));
+
+            db.PhieuSuCos.Remove(phieu);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
+        await _service.RecordAuditAsync(
+            user.UserId,
+            "INCIDENT_DELETED",
+            "PhieuSuCo",
+            id.ToString(),
+            new { ticketCode, phieu.TieuDe },
+            null,
+            GetClientIp(),
+            ct);
+
+        return Ok(new
+        {
+            success = true,
+            incidentId = id,
+            ticketCode,
+            message = $"Đã xóa vĩnh viễn phiếu sự cố {ticketCode}."
+        });
+    }
+
     [Authorize(Roles = "Admin,QuanLy,KyThuat")]
     [HttpPatch("api/incidents/{id:int}/status")]
     public async Task<IActionResult> UpdateIncidentStatus(int id, [FromBody] UpdateIncidentStatusRequestDto req, CancellationToken ct)

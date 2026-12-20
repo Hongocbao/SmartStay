@@ -615,13 +615,17 @@ class _AiCopilotPanelState extends State<AiCopilotPanel> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SelectableText(
-                                msg.content,
+                              AiMarkdownText(
+                                text: msg.content,
                                 style: TextStyle(
                                   fontSize: 13,
                                   height: 1.45,
                                   color: isMe ? Colors.white : ink,
                                 ),
+                                codeBackground: isMe
+                                    ? Colors.white.withValues(alpha: 0.16)
+                                    : SmartStayColors.surfaceSubtleOf(context),
+                                codeForeground: isMe ? Colors.white : ink,
                               ),
                               if (!isMe)
                                 AiMessageRichBlocks(

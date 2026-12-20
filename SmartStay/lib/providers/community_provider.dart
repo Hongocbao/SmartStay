@@ -13,12 +13,83 @@ class CommunityProvider extends ChangeNotifier {
   List<AnnouncementModel> _announcements = [];
   List<EventModel> _events = [];
 
-  List<AnnouncementModel> get announcements => _announcements;
+  int? _activeUserId;
+  bool _isStaffMode = false;
+
+  static bool isPersonalScope(String scope) {
+    final norm = scope.trim().toLowerCase();
+    return norm == 'canhan' ||
+        norm == 'cá nhân' ||
+        norm.contains('canhan') ||
+        norm.contains('cá nhân');
+  }
+
+  /// Phòng thủ quyền riêng tư ở tầng UI:
+  /// Với cư dân, ẩn mọi bản tin CaNhan hoặc bản tin chỉ định MaNguoiNhan của tài khoản khác.
+  static bool isAnnouncementVisibleForUser(
+    AnnouncementModel a, {
+    int? currentUserId,
+    bool isStaff = false,
+  }) {
+    if (isStaff) return true;
+    if (a.recipientUserId != null && a.recipientUserId != currentUserId) {
+      return false;
+    }
+    if (isPersonalScope(a.scope)) {
+      return a.recipientUserId != null &&
+          currentUserId != null &&
+          a.recipientUserId == currentUserId;
+    }
+    return true;
+  }
+
+  static List<AnnouncementModel> filterAnnouncementsForUser(
+    List<AnnouncementModel> source, {
+    int? currentUserId,
+    bool isStaff = false,
+  }) {
+    final seenIds = <int>{};
+    final result = <AnnouncementModel>[];
+    for (final item in source) {
+      if (!isAnnouncementVisibleForUser(
+        item,
+        currentUserId: currentUserId,
+        isStaff: isStaff,
+      )) {
+        continue;
+      }
+      if (item.announcementId > 0 && !seenIds.add(item.announcementId)) {
+        continue;
+      }
+      result.add(item);
+    }
+    return result;
+  }
+
+  List<AnnouncementModel> get announcements => filterAnnouncementsForUser(
+        _announcements,
+        currentUserId: _activeUserId,
+        isStaff: _isStaffMode,
+      );
+
+  List<AnnouncementModel> announcementsForUser({
+    int? currentUserId,
+    bool isStaff = false,
+  }) =>
+      filterAnnouncementsForUser(
+        _announcements,
+        currentUserId: currentUserId ?? _activeUserId,
+        isStaff: isStaff || _isStaffMode,
+      );
+
   List<EventModel> get events => _events;
 
   CommunityProvider() {
     loadData();
-    syncAnnouncementsFromCloud();
+    final token = _api.authToken;
+    if (token != null && token.isNotEmpty) {
+      syncAnnouncementsFromCloud();
+    }
   }
 
   void loadData() {
@@ -27,95 +98,72 @@ class CommunityProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Đồng bộ Thông báo & Sự kiện thật từ Supabase (/api/community/*), fallback snapshot khi chưa đăng nhập
-  Future<void> syncAnnouncementsFromCloud() async {
-    final token = _api.authToken;
-    if (token != null && token.isNotEmpty) {
-      final serverNotices = await _api.getCommunityAnnouncements();
-      if (serverNotices != null && serverNotices.isNotEmpty) {
-        _announcements = serverNotices.map((item) {
-          final id = (item['id'] as num?)?.toInt() ?? 0;
-          return AnnouncementModel(
-            announcementId: id,
-            title: (item['title'] ?? '').toString(),
-            content: (item['content'] ?? '').toString(),
-            scope: (item['scope'] ?? 'Toàn tòa nhà').toString(),
-            createdAt:
-                DateTime.tryParse((item['createdAt'] ?? '').toString()) ??
-                    DateTime.now(),
-            isImportant: item['isImportant'] == true,
-          );
-        }).toList();
-      }
+  /// Đồng bộ Thông báo & Sự kiện thật từ Supabase (/api/community/*).
+  /// Chặn gọi API khi chưa đăng nhập (authToken == null) để tránh lỗi 401 tại màn Login.
+  Future<void> syncAnnouncementsFromCloud({
+    int? currentUserId,
+    bool? isStaff,
+  }) async {
+    if (currentUserId != null) _activeUserId = currentUserId;
+    if (isStaff != null) _isStaffMode = isStaff;
 
-      final serverEvents = await _api.getCommunityEvents();
-      if (serverEvents != null && serverEvents.isNotEmpty) {
-        _events = serverEvents.map((ev) {
-          final start =
-              DateTime.tryParse((ev['startTime'] ?? '').toString()) ??
-                  DateTime.now().add(const Duration(days: 3));
-          final end =
-              DateTime.tryParse((ev['endTime'] ?? '').toString()) ??
-                  start.add(const Duration(hours: 3));
-          final deadline =
-              DateTime.tryParse((ev['registrationDeadline'] ?? '').toString()) ??
-                  start.subtract(const Duration(hours: 6));
-          return EventModel(
-            eventId: (ev['id'] as num?)?.toInt() ?? 0,
-            title: (ev['title'] ?? '').toString(),
-            description: (ev['description'] ?? '').toString(),
-            location: (ev['location'] ?? '').toString(),
-            startTime: start,
-            endTime: end,
-            registrationDeadline: deadline,
-            maxParticipants: (ev['maxParticipants'] as num?)?.toInt() ?? 60,
-            currentParticipants:
-                (ev['currentParticipants'] as num?)?.toInt() ?? 0,
-            isRegistered: ev['isRegistered'] == true,
-          );
-        }).toList();
-      }
-      notifyListeners();
+    final token = _api.authToken;
+    if (token == null || token.isEmpty) {
       return;
     }
 
-    final snapshot = await _supabase.fetchUnifiedSnapshot();
-    if (snapshot == null) return;
-    final rawList = snapshot['thongBaos'];
-    if (rawList is! List || rawList.isEmpty) return;
-
-    bool changed = false;
-    for (final item in rawList) {
-      if (item is! Map) continue;
-      final id = (item['maThongBao'] ?? item['MaThongBao'] ?? 0) as num;
-      final title = (item['tieuDe'] ?? item['TieuDe'] ?? '').toString().trim();
-      final content = (item['noiDung'] ?? item['NoiDung'] ?? '').toString().trim();
-      final scope = (item['phamViNhan'] ?? item['PhamViNhan'] ?? 'Toàn tòa nhà').toString();
-      final urgent = (item['laKhanCap'] ?? item['LaKhanCap']) == true;
-      final createdRaw = (item['thoiDiemCongBo'] ?? item['ThoiDiemCongBo'] ?? '').toString();
-
-      if (title.isEmpty) continue;
-      final exists = _announcements.any(
-        (a) => a.announcementId == id.toInt() || a.title.toLowerCase() == title.toLowerCase(),
-      );
-      if (!exists) {
-        _announcements.insert(
-          0,
-          AnnouncementModel(
-            announcementId: id.toInt() > 0 ? id.toInt() : DateTime.now().millisecondsSinceEpoch % 100000,
-            title: title,
-            content: content,
-            scope: scope,
-            createdAt: DateTime.tryParse(createdRaw) ?? DateTime.now(),
-            isImportant: urgent,
-          ),
+    final serverNotices = await _api.getCommunityAnnouncements();
+    if (serverNotices != null) {
+      final parsed = serverNotices.map((item) {
+        final id = (item['id'] as num?)?.toInt() ?? 0;
+        final rawRec = item['recipientUserId'] ?? item['maNguoiNhan'];
+        return AnnouncementModel(
+          announcementId: id,
+          title: (item['title'] ?? '').toString(),
+          content: (item['content'] ?? '').toString(),
+          scope: (item['scope'] ?? 'Toàn tòa nhà').toString(),
+          recipientUserId: rawRec is num ? rawRec.toInt() : null,
+          createdAt:
+              DateTime.tryParse((item['createdAt'] ?? '').toString()) ??
+                  DateTime.now(),
+          isImportant: item['isImportant'] == true,
         );
-        changed = true;
-      }
+      }).toList();
+      _announcements = filterAnnouncementsForUser(
+        parsed,
+        currentUserId: _activeUserId,
+        isStaff: _isStaffMode,
+      );
     }
-    if (changed) {
-      notifyListeners();
+
+    final serverEvents = await _api.getCommunityEvents();
+    if (serverEvents != null) {
+      _events = serverEvents.map((ev) {
+        final start =
+            DateTime.tryParse((ev['startTime'] ?? '').toString()) ??
+                DateTime.now().add(const Duration(days: 3));
+        final end =
+            DateTime.tryParse((ev['endTime'] ?? '').toString()) ??
+                start.add(const Duration(hours: 3));
+        final deadline =
+            DateTime.tryParse((ev['registrationDeadline'] ?? '').toString()) ??
+                start.subtract(const Duration(hours: 6));
+        return EventModel(
+          eventId: (ev['id'] as num?)?.toInt() ?? 0,
+          title: (ev['title'] ?? '').toString(),
+          description: (ev['description'] ?? '').toString(),
+          location: (ev['location'] ?? '').toString(),
+          startTime: start,
+          endTime: end,
+          registrationDeadline: deadline,
+          maxParticipants: (ev['maxParticipants'] as num?)?.toInt() ?? 60,
+          currentParticipants:
+              (ev['currentParticipants'] as num?)?.toInt() ?? 0,
+          isRegistered: ev['isRegistered'] == true,
+        );
+      }).toList();
     }
+    notifyListeners();
   }
 
   void toggleEventRegistration(int eventId) {

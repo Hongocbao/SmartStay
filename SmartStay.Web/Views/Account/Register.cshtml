@@ -380,12 +380,12 @@
                 <div class="reg-logo"><i class="bi bi-buildings"></i></div>
                 <div>
                     <div class="reg-brand-name">SmartStay Co-Living</div>
-                    <div class="reg-brand-sub">Cổng đăng ký tài khoản Cư dân</div>
+                    <div class="reg-brand-sub" id="regBrandSub">Cổng đăng ký tài khoản Cư dân</div>
                 </div>
             </div>
 
-            <h1 class="reg-title">Tạo tài khoản cư dân mới</h1>
-            <p class="reg-subtitle">Đăng ký nhanh để khám phá phòng trống, xem Video Tour HD và gửi phiếu thuê phòng trực tuyến.</p>
+            <h1 class="reg-title" id="regTitle">Tạo tài khoản cư dân mới</h1>
+            <p class="reg-subtitle" id="regSubtitle">Đăng ký nhanh để khám phá phòng trống, xem Video Tour HD và gửi phiếu thuê phòng trực tuyến.</p>
 
             @if (!ViewData.ModelState.IsValid)
             {
@@ -500,17 +500,17 @@
                 </div>
 
                 <div class="reg-note">
-                    <i class="bi bi-shield-check"></i>
-                    <span>Tài khoản mới khởi tạo ở trạng thái <strong>Chưa có phòng</strong>. Các tính năng hóa đơn VietQR & sự cố sẽ tự mở khóa sau khi Ban Quản lý duyệt phiếu thuê phòng của bạn.</span>
+                    <i class="bi bi-shield-check" id="regNoteIcon"></i>
+                    <span id="regNoteText">Tài khoản mới khởi tạo ở trạng thái <strong>Chưa có phòng</strong>. Các tính năng hóa đơn VietQR &amp; sự cố sẽ tự mở khóa sau khi Ban Quản lý duyệt phiếu thuê phòng của bạn.</span>
                 </div>
 
                 <label class="reg-check">
                     <input type="checkbox" asp-for="DongYDieuKhoan" />
-                    <span>Tôi xác nhận thông tin khai báo là chính xác và đồng ý với Nội quy lưu trú &amp; Điều khoản cư dân SmartStay.</span>
+                    <span id="regTermsText">Tôi xác nhận thông tin khai báo là chính xác và đồng ý với Nội quy lưu trú &amp; Điều khoản cư dân SmartStay.</span>
                 </label>
 
-                <button type="submit" class="reg-submit">
-                    <span>Tạo tài khoản cư dân</span>
+                <button type="submit" class="reg-submit" id="regSubmitBtn">
+                    <span id="regSubmitLabel">Tạo tài khoản cư dân</span>
                     <i class="bi bi-arrow-right"></i>
                 </button>
             </form>
@@ -548,6 +548,36 @@
             var staffInput = document.getElementById('MaXacThucNoiBo');
             staffBox.style.display = isResident ? 'none' : 'block';
             if (staffInput) staffInput.required = !isResident;
+
+            var brandSub = document.getElementById('regBrandSub');
+            var titleEl = document.getElementById('regTitle');
+            var subtitleEl = document.getElementById('regSubtitle');
+            var noteEl = document.getElementById('regNoteText');
+            var termsEl = document.getElementById('regTermsText');
+            var submitLbl = document.getElementById('regSubmitLabel');
+
+            if (role === 'QuanLy') {
+                if (brandSub) brandSub.textContent = 'Cổng đăng ký tài khoản Ban Quản lý';
+                if (titleEl) titleEl.textContent = 'Tạo tài khoản Ban Quản lý';
+                if (subtitleEl) subtitleEl.textContent = 'Dành cho nhân sự vận hành tòa nhà, quản lý phòng, hợp đồng và đối soát hóa đơn VietQR.';
+                if (noteEl) noteEl.innerHTML = 'Tài khoản <strong>Ban Quản lý</strong> yêu cầu <strong>Mã xác thực nội bộ</strong> hợp lệ để truy cập bảng điều hành phòng, hợp đồng và hóa đơn.';
+                if (termsEl) termsEl.textContent = 'Tôi xác nhận thông tin nhân sự là chính xác và cam kết tuân thủ quy trình vận hành & bảo mật dữ liệu SmartStay.';
+                if (submitLbl) submitLbl.textContent = 'Tạo tài khoản Ban Quản lý';
+            } else if (role === 'KyThuat') {
+                if (brandSub) brandSub.textContent = 'Cổng đăng ký tài khoản Kỹ thuật viên';
+                if (titleEl) titleEl.textContent = 'Tạo tài khoản Kỹ thuật viên';
+                if (subtitleEl) subtitleEl.textContent = 'Dành cho đội ngũ kỹ thuật tiếp nhận phiếu sự cố trên bảng Kanban và cập nhật tiến độ sửa chữa.';
+                if (noteEl) noteEl.innerHTML = 'Tài khoản <strong>Kỹ thuật viên</strong> yêu cầu <strong>Mã xác thực nội bộ</strong> hợp lệ và chỉ được cấp quyền trên phân hệ xử lý sự cố kỹ thuật.';
+                if (termsEl) termsEl.textContent = 'Tôi xác nhận thông tin nhân sự là chính xác và cam kết tuân thủ quy chuẩn SLA bảo trì kỹ thuật SmartStay.';
+                if (submitLbl) submitLbl.textContent = 'Tạo tài khoản Kỹ thuật viên';
+            } else {
+                if (brandSub) brandSub.textContent = 'Cổng đăng ký tài khoản Cư dân';
+                if (titleEl) titleEl.textContent = 'Tạo tài khoản cư dân mới';
+                if (subtitleEl) subtitleEl.textContent = 'Đăng ký nhanh để khám phá phòng trống, xem Video Tour HD và gửi phiếu thuê phòng trực tuyến.';
+                if (noteEl) noteEl.innerHTML = 'Tài khoản mới khởi tạo ở trạng thái <strong>Chưa có phòng</strong>. Các tính năng hóa đơn VietQR &amp; sự cố sẽ tự mở khóa sau khi Ban Quản lý duyệt phiếu thuê phòng của bạn.';
+                if (termsEl) termsEl.textContent = 'Tôi xác nhận thông tin khai báo là chính xác và đồng ý với Nội quy lưu trú & Điều khoản cư dân SmartStay.';
+                if (submitLbl) submitLbl.textContent = 'Tạo tài khoản cư dân';
+            }
         }
 
         function selectResidentSub(sub) {

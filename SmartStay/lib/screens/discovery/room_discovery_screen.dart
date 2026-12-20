@@ -1286,9 +1286,8 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
     final phoneCtrl = TextEditingController(text: auth.user?.phone ?? '');
     final cccdCtrl = TextEditingController(text: '');
     final noteCtrl = TextEditingController();
-    String requestType = auth.isAuthenticated && !auth.isAdmin
-        ? 'ChuyenPhong'
-        : 'ThueMoi';
+    final canRequestTransfer = auth.isAuthenticated && !auth.isAdmin && auth.hasAssignedRoom;
+    String requestType = canRequestTransfer ? 'ChuyenPhong' : 'ThueMoi';
     DateTime moveInDate = DateTime.now().add(const Duration(days: 3));
     bool submitting = false;
 
@@ -1353,17 +1352,18 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
+                      segments: [
+                        const ButtonSegment(
                           value: 'ThueMoi',
                           label: Text('Thuê phòng mới'),
                           icon: Icon(Icons.key_rounded, size: 16),
                         ),
-                        ButtonSegment(
-                          value: 'ChuyenPhong',
-                          label: Text('Xin chuyển phòng'),
-                          icon: Icon(Icons.swap_horiz_rounded, size: 16),
-                        ),
+                        if (canRequestTransfer)
+                          const ButtonSegment(
+                            value: 'ChuyenPhong',
+                            label: Text('Xin chuyển phòng'),
+                            icon: Icon(Icons.swap_horiz_rounded, size: 16),
+                          ),
                       ],
                       selected: {requestType},
                       onSelectionChanged: (sel) =>
@@ -1466,10 +1466,10 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
                           fullName: nameCtrl.text,
                           phone: phoneCtrl.text,
                           nationalId: cccdCtrl.text,
-                          requestType: requestType,
+                          requestType: canRequestTransfer ? requestType : 'ThueMoi',
                           expectedMoveInDate: moveInDate,
                           note: noteCtrl.text,
-                          currentRoomCode: auth.user?.roomCode,
+                          currentRoomCode: canRequestTransfer ? auth.assignedRoomCode : null,
                         );
                         if (!dialogCtx.mounted) return;
                         if (created == null) {

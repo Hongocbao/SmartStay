@@ -36,7 +36,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -429,7 +429,7 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     required int? activeRoomId,
   }) {
     final incomingCount = prov.incomingRequests.length;
-    final showQuickFilter = _tabController.index != 2;
+    final showQuickFilter = _tabController.index == 0 || _tabController.index == 1;
 
     return Container(
       color: SmartStayColors.surfaceOf(context),
@@ -553,18 +553,31 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
             ),
             child: TabBar(
               controller: _tabController,
+              isScrollable: false,
               labelColor: SmartStayColors.accentOf(context),
               unselectedLabelColor: SmartStayColors.mutedInkOf(context),
               indicatorColor: SmartStayColors.accentOf(context),
               indicatorWeight: 2.2,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
               labelStyle: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
               tabs: [
-                Tab(text: 'Tin nhắn (${prov.rooms.length})'),
-                Tab(text: 'Bạn bè (${prov.friends.length})'),
+                Tab(
+                  child: Text(
+                    'Tin nhắn (${prov.rooms.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Tab(
+                  child: Text(
+                    'Bạn bè (${prov.friends.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 Tab(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -575,14 +588,15 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                           incomingCount > 0
                               ? 'Tìm & Lời mời ($incomingCount)'
                               : 'Tìm & Lời mời',
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (incomingCount > 0) ...[
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 4),
                         Container(
-                          width: 7,
-                          height: 7,
+                          width: 6,
+                          height: 6,
                           decoration: const BoxDecoration(
                             color: SmartStayColors.danger,
                             shape: BoxShape.circle,
@@ -590,6 +604,14 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                         ),
                       ],
                     ],
+                  ),
+                ),
+                Tab(
+                  key: const Key('social_call_history_tab'),
+                  child: Text(
+                    'Cuộc gọi (${prov.callHistory.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -606,10 +628,153 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                 ),
                 _buildFriendsTab(prov, isDesktop: isDesktop),
                 _buildDiscoverAndRequestsTab(prov, isDesktop: isDesktop),
+                _buildCallHistoryTab(prov),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCallHistoryTab(SocialChatProvider prov) {
+    final myUserId = context.read<AuthProvider>().user?.userId;
+    final items = prov.callHistory.where((item) {
+      if (myUserId == null) return true;
+      final initiatorId = (item['initiatorUserId'] as num?)?.toInt();
+      final receiverId = (item['receiverUserId'] as num?)?.toInt();
+      final targetId = (item['targetUserId'] as num?)?.toInt();
+      // Phòng thủ cô lập theo người tham gia (song song với backend)
+      if (initiatorId == null && receiverId == null && targetId == null) {
+        return true;
+      }
+      return initiatorId == myUserId ||
+          receiverId == myUserId ||
+          targetId == myUserId;
+    }).toList();
+
+    if (prov.isLoadingCalls && items.isEmpty) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    }
+
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => prov.loadSocialCallHistory(silent: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(24),
+          children: const [
+            SizedBox(height: 36),
+            SmartStayEmptyState(
+              icon: Icons.call_outlined,
+              title: 'Chưa có lịch sử cuộc gọi',
+              subtitle:
+                  'Các cuộc gọi thoại & video riêng của bạn trong mục Bạn bè & Nhắn tin sẽ hiển thị tại đây.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => prov.loadSocialCallHistory(silent: false),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
+        itemBuilder: (context, idx) {
+          final row = items[idx];
+          final callMode = (row['callMode'] ?? 'audio').toString().toLowerCase();
+          final isVideo = callMode == 'video';
+          final status = (row['status'] ?? '').toString();
+          final initiatorId = (row['initiatorUserId'] as num?)?.toInt();
+          final isOutgoing = myUserId != null && initiatorId == myUserId;
+          final initiatorName = (row['initiatorName'] ?? 'Cư dân').toString();
+          final receiverName =
+              (row['receiverName'] ?? row['targetName'] ?? 'Bạn bè').toString();
+          final peerName = isOutgoing ? receiverName : initiatorName;
+          final durationSec = (row['durationSeconds'] as num?)?.toInt() ?? 0;
+          final startedAt = DateTime.tryParse(
+            (row['initiatedAtUtc'] ?? row['createdAtUtc'] ?? '').toString(),
+          )?.toLocal();
+          final timeLabel = startedAt != null
+              ? '${startedAt.hour.toString().padLeft(2, '0')}:${startedAt.minute.toString().padLeft(2, '0')} · ${startedAt.day.toString().padLeft(2, '0')}/${startedAt.month.toString().padLeft(2, '0')}'
+              : '';
+          final statusNorm = status.toLowerCase();
+          final isMissed = statusNorm == 'missed' ||
+              statusNorm == 'rejected' ||
+              statusNorm == 'timeout';
+          final statusLabel = switch (statusNorm) {
+            'ended' || 'completed' || 'connected' =>
+              durationSec > 0 ? '${durationSec}s' : 'Đã kết nối',
+            'rejected' => 'Đã từ chối',
+            'missed' || 'timeout' => 'Cuộc gọi nhỡ',
+            'ringing' => 'Đang đổ chuông',
+            _ => status.isEmpty ? 'Đã kết thúc' : status,
+          };
+
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: SmartStayColors.surfaceSubtleOf(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SmartStayColors.borderOf(context)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: isMissed
+                        ? SmartStayColors.dangerSoftOf(context)
+                        : SmartStayColors.accentSoftOf(context),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    isVideo ? Icons.videocam_outlined : Icons.call_outlined,
+                    size: 19,
+                    color: isMissed
+                        ? SmartStayColors.dangerOf(context)
+                        : SmartStayColors.accentOf(context),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        peerName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: SmartStayColors.inkOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${isOutgoing ? "Gọi đi" : "Gọi đến"} · $statusLabel${timeLabel.isNotEmpty ? " · $timeLabel" : ""}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isMissed
+                              ? SmartStayColors.dangerOf(context)
+                              : SmartStayColors.mutedInkOf(context),
+                          fontFeatures: SmartStayTypography.tabularFeatures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

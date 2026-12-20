@@ -145,17 +145,48 @@ class SystemConfig extends ChangeNotifier {
     return true;
   }
 
+  /// Luôn sinh URL ảnh VietQR đi qua Backend proxy `/api/vietqr/image` (theo `ApiService.baseUrl`)
+  /// để vượt CORS CanvasKit trên Flutter Web và không bao giờ gọi trực tiếp tới host ngoài.
   String vietQrUrl({required double amount, required String content}) {
-    if (isSandboxMode) {
-      final tokenPayload = Uri.encodeComponent(
-        'SMARTSTAY-SANDBOX-PAY|VA:$accountNumber|AMOUNT:${amount.round()}|VND|REF:$content|SECURITY:PCI_DSS_MASKED_DEMO',
-      );
-      return 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&color=1E3A8A&data=$tokenPayload';
+    final base = ApiService.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final cleanBin = bankBin.trim().replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    final effectiveBin = cleanBin.isEmpty ? '970422' : cleanBin;
+
+    final rawAcc = isSandboxMode
+        ? '000088990001'
+        : accountNumber.trim().replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    final effectiveAcc = rawAcc.isEmpty ? '000088990001' : rawAcc;
+
+    final uri = Uri.parse('$base/vietqr/image').replace(
+      queryParameters: {
+        'bin': effectiveBin,
+        'account': effectiveAcc,
+        'template': 'compact2',
+        if (amount.round() > 0) 'amount': amount.round().toString(),
+        if (content.trim().isNotEmpty) 'addInfo': content.trim(),
+        if (accountHolder.trim().isNotEmpty) 'accountName': accountHolder.trim(),
+      },
+    );
+    return uri.toString();
+  }
+
+  /// Chuẩn hóa URL QR từ hóa đơn server: giữ nguyên nếu đã là proxy `/vietqr/image`,
+  /// ngược lại định tuyến qua proxy `/api/vietqr/image` của Backend.
+  String resolveProxyQrUrl(
+    String? existingUrl, {
+    required double amount,
+    required String content,
+  }) {
+    final trimmed = (existingUrl ?? '').trim();
+    if (trimmed.isNotEmpty) {
+      final parsed = Uri.tryParse(trimmed);
+      if (parsed != null &&
+          parsed.hasScheme &&
+          parsed.path.toLowerCase().contains('/vietqr/image')) {
+        return trimmed;
+      }
     }
-    final info = Uri.encodeComponent(content);
-    final holder = Uri.encodeComponent(accountHolder);
-    return 'https://img.vietqr.io/image/$bankBin-$accountNumber-compact2.png'
-        '?amount=${amount.round()}&addInfo=$info&accountName=$holder';
+    return vietQrUrl(amount: amount, content: content);
   }
 
   void save({

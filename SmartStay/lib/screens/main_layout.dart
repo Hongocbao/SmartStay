@@ -120,7 +120,10 @@ class _MainLayoutState extends State<MainLayout> {
           invoiceProv.syncForUser(authProv.user)
         else
           Future<void>.sync(() => invoiceProv.setActiveRoom(null)),
-        adminProv.syncWithCloudSupabase(includeAdminEndpoints: authProv.isAdmin),
+        adminProv.syncWithCloudSupabase(
+          includeAdminEndpoints: authProv.isAdmin,
+          includeInvoices: canAccessResidentRoomFeatures,
+        ),
         SystemConfig().loadFromBackend(),
         discoveryProv.syncAll(silent: true, emitToasts: true),
         if (canAccessResidentRoomFeatures)
@@ -131,7 +134,10 @@ class _MainLayoutState extends State<MainLayout> {
           ticketProv.syncTicketsFromCloud()
         else
           Future<void>.sync(ticketProv.clear),
-        commProv.syncAnnouncementsFromCloud(),
+        commProv.syncAnnouncementsFromCloud(
+          currentUserId: authProv.user?.userId,
+          isStaff: authProv.isAdmin,
+        ),
       ]);
 
       if (!hadRoomBefore && hasRoomNow && !authProv.isAdmin && mounted) {
@@ -454,7 +460,12 @@ class _MainLayoutState extends State<MainLayout> {
       _ => '/resident/home',
     };
     final activeTab = safeIndex == 2
-        ? (_residentServiceTab == 0 ? 'Chia tiền phòng' : 'Ghi chỉ số điện nước')
+        ? switch (_residentServiceTab) {
+            0 => 'Chia tiền phòng',
+            1 => 'Ghi chỉ số điện nước',
+            2 => 'Vé khách vãng lai (IoT)',
+            _ => 'Chợ đồ cũ sinh viên',
+          }
         : '';
 
     final unpaidInv = hasRoom ? invoiceProv.currentUnpaidInvoice : null;
@@ -550,64 +561,151 @@ class _MainLayoutState extends State<MainLayout> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Brand Header
+            // Brand Header (chứa nút thu gọn thanh bên nằm gọn bên trong để không bao giờ bị cắt nửa ở mép phải)
             Container(
-              height: 60,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              height: isRail && !isDrawer ? 76 : 60,
+              padding: EdgeInsets.symmetric(horizontal: isRail ? 8 : 14),
               decoration: const BoxDecoration(
                 border: Border(bottom: BorderSide(color: sidebarBorder, width: 1)),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF4F46E5),
-                      borderRadius: BorderRadius.circular(SmartStaySpacing.radiusSm),
-                    ),
-                    child: const Icon(
-                      Icons.apartment_outlined,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                  if (!isRail) ...[
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'SmartStay',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: sidebarTitleInk,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.2,
-                              height: 1.15,
+              child: isRail && !isDrawer
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4F46E5),
+                            borderRadius: BorderRadius.circular(
+                              SmartStaySpacing.radiusSm,
                             ),
                           ),
-                          Text(
-                            'Quản lý lưu trú',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: sidebarMutedInk,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w400,
-                              height: 1.2,
+                          child: const Icon(
+                            Icons.apartment_outlined,
+                            color: Colors.white,
+                            size: 17,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Tooltip(
+                          message: 'Mở rộng thanh bên',
+                          child: Material(
+                            color: const Color(0xFF1E293B),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              side: const BorderSide(color: Color(0xFF334155)),
+                            ),
+                            child: InkWell(
+                              key: const Key('u417_sidebar_toggle'),
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                setState(() => _isSidebarRail = false);
+                                LocalStorageService.setString(
+                                  _kSidebarRailKey,
+                                  '0',
+                                );
+                              },
+                              child: const SizedBox(
+                                width: 32,
+                                height: 24,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 16,
+                                    color: Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4F46E5),
+                            borderRadius: BorderRadius.circular(
+                              SmartStaySpacing.radiusSm,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.apartment_outlined,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'SmartStay',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: sidebarTitleInk,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.2,
+                                  height: 1.15,
+                                ),
+                              ),
+                              Text(
+                                'Quản lý lưu trú',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: sidebarMutedInk,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!isDrawer)
+                          Tooltip(
+                            message: 'Thu gọn thanh bên',
+                            child: Material(
+                              color: const Color(0xFF1E293B),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                side: const BorderSide(color: Color(0xFF334155)),
+                              ),
+                              child: InkWell(
+                                key: const Key('u417_sidebar_toggle'),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () {
+                                  setState(() => _isSidebarRail = true);
+                                  LocalStorageService.setString(
+                                    _kSidebarRailKey,
+                                    '1',
+                                  );
+                                },
+                                child: const SizedBox(
+                                  width: 30,
+                                  height: 30,
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 17,
+                                      color: Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
 
             // Section label (collapses smoothly in Rail mode)
@@ -907,56 +1005,7 @@ class _MainLayoutState extends State<MainLayout> {
       ),
     );
 
-    if (isDrawer) return sidebarSurface;
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        sidebarSurface,
-        Positioned(
-          right: -13,
-          top: 17,
-          child: Tooltip(
-            message: isRail ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên',
-            child: Material(
-              color: SmartStayColors.surfaceOf(context),
-              shape: CircleBorder(
-                side: BorderSide(color: SmartStayColors.borderOf(context)),
-              ),
-              elevation: 2,
-              child: InkWell(
-                key: const Key('u417_sidebar_toggle'),
-                customBorder: const CircleBorder(),
-                onTap: () {
-                  final next = !_isSidebarRail;
-                  setState(() => _isSidebarRail = next);
-                  LocalStorageService.setString(
-                    _kSidebarRailKey,
-                    next ? '1' : '0',
-                  );
-                },
-                child: SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: Center(
-                    child: AnimatedRotation(
-                      duration: Duration(milliseconds: reduceMotion ? 1 : 480),
-                      curve: Curves.easeOutBack,
-                      turns: isRail ? 0.5 : 0.0,
-                      child: Icon(
-                        Icons.chevron_left_rounded,
-                        size: 16,
-                        color: SmartStayColors.inkOf(context),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+    return sidebarSurface;
   }
 
   Widget _buildWebTopbar(

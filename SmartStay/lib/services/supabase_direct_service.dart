@@ -168,6 +168,10 @@ class SupabaseDirectService {
 
   /// Đồng bộ Snapshot hợp nhất (Ưu tiên API Admin .NET trên Render/Local -> Kết hợp Supabase PostgREST Phương án A)
   Future<Map<String, dynamic>?> fetchUnifiedSnapshot() {
+    final token = ApiService().authToken;
+    if (token == null || token.isEmpty) {
+      return Future.value(null);
+    }
     if (_cachedSnapshot != null &&
         _cachedAt != null &&
         DateTime.now().difference(_cachedAt!) < const Duration(seconds: 3)) {

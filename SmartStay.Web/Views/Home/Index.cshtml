@@ -3,12 +3,12 @@
 }
 
 <!-- Top KPI Cards -->
-<div class="row g-3 mb-4">
-    <div class="col-xl-3 col-6">
+<div class="row g-3 mb-4" id="ssDashboardKpiRow">
+    <div class="col-xl-3 col-6 ss-kpi-col">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                 <span class="text-muted fw-medium fs-7">Tỷ lệ lấp đầy</span>
-                <span class="badge-status bg-light text-muted ss-tabular" id="kpiOccupancyBadge">-- trống</span>
+                <span class="badge-status bg-light text-muted ss-tabular flex-shrink-0" id="kpiOccupancyBadge">-- trống</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
                 <h3 class="fw-semibold mb-0 text-slate-900 ss-tabular" id="kpiOccupancyRate">--%</h3>
@@ -17,9 +17,9 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-6">
+    <div class="col-xl-3 col-6 ss-kpi-col">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                 <span class="text-muted fw-medium fs-7" id="kpiRevenueTitle">Doanh thu kỳ hiện tại</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
@@ -29,11 +29,11 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-6">
+    <div class="col-xl-3 col-6 ss-kpi-col">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                 <span class="text-muted fw-medium fs-7">Công nợ chưa thu</span>
-                <span class="badge-status bg-warning-subtle text-warning ss-tabular" id="kpiDebtBadge">-- hóa đơn</span>
+                <span class="badge-status bg-warning-subtle text-warning ss-tabular flex-shrink-0" id="kpiDebtBadge">-- hóa đơn</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
                 <h3 class="fw-semibold mb-0 text-danger ss-tabular" id="kpiDebtTotal">-- đ</h3>
@@ -42,11 +42,11 @@
         </div>
     </div>
 
-    <div class="col-xl-3 col-6">
+    <div class="col-xl-3 col-6 ss-kpi-col">
         <div class="card-custom kpi-card mb-0 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                 <span class="text-muted fw-medium fs-7">Sự cố đang mở</span>
-                <span class="badge-status bg-danger-subtle text-danger ss-tabular" id="kpiTicketBadge">-- khẩn cấp</span>
+                <span class="badge-status bg-danger-subtle text-danger ss-tabular flex-shrink-0" id="kpiTicketBadge">-- khẩn cấp</span>
             </div>
             <div class="d-flex align-items-baseline gap-2">
                 <h3 class="fw-semibold mb-0 text-slate-900 ss-tabular" id="kpiTicketCount">-- phiếu</h3>
@@ -298,6 +298,24 @@
     .u387-lg button:hover { background: var(--ux-surface-2, #F1F5F9); }
     body.ss-dark-mode .u387-lg button:hover { background: #0F172A; }
     .u387-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+
+    /* KPI responsive typography + AI Side Panel 376px adaptation (không tràn số tiền ở 1440px) */
+    .kpi-card { min-width: 0; }
+    .kpi-card h3 {
+        font-size: clamp(1.05rem, 1.55vw, 1.6rem);
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+        overflow-wrap: anywhere;
+    }
+    @@media (min-width: 992px) and (max-width: 1599.98px) {
+        body.ss-ai-sidepanel-open .ss-kpi-col {
+            flex: 0 0 auto;
+            width: 50%;
+        }
+        body.ss-ai-sidepanel-open .kpi-card h3 {
+            font-size: clamp(1.1rem, 1.45vw, 1.48rem);
+        }
+    }
 
     @@media (max-width: 575.98px) {
         .kpi-card { padding: 12px !important; }
