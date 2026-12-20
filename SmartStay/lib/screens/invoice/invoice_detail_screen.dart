@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../providers/ai_page_context_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../models/invoice_model.dart';
 import '../../utils/provider_scope.dart';
@@ -26,9 +27,32 @@ class InvoiceDetailScreen extends StatefulWidget {
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   final _receiptNoteController = TextEditingController();
   SmartStayPaymentMethod _selectedPaymentMethod = SmartStayPaymentMethod.vietqr;
+  AiPageContextProvider? _aiPageCtx;
+  String? _trackedInvoiceCode;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _aiPageCtx = context.maybeRead<AiPageContextProvider>();
+    final inv = context.maybeRead<InvoiceProvider>()?.getInvoiceById(widget.invoiceId);
+    if (inv != null && _trackedInvoiceCode != inv.invoiceCode) {
+      _trackedInvoiceCode = inv.invoiceCode;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _aiPageCtx?.setSelectedEntity(
+          AiSelectedEntity(
+            type: 'invoice',
+            code: inv.invoiceCode,
+            label: 'Hóa đơn ${inv.invoiceCode} (${inv.status})',
+          ),
+        );
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _aiPageCtx?.clearSelectedEntity(_trackedInvoiceCode);
     _receiptNoteController.dispose();
     super.dispose();
   }

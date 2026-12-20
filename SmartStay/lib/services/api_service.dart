@@ -354,18 +354,36 @@ class ApiService {
     }
   }
 
-  /// Bootstrap AI Copilot (lấy vai trò thực từ JWT, bộ chip gợi ý & lịch sử phiên ngắn hạn)
-  Future<Map<String, dynamic>?> getAiBootstrap() async {
-    final res = await _get('/tro-ly/bootstrap', maxRetries: 0);
+  /// Bootstrap AI Copilot (lấy vai trò thực từ JWT, bộ chip gợi ý theo trang & lịch sử phiên ngắn hạn)
+  Future<Map<String, dynamic>?> getAiBootstrap({
+    String? route,
+    String? activeTab,
+  }) async {
+    final params = <String, String>{};
+    if (route != null && route.trim().isNotEmpty) params['route'] = route.trim();
+    if (activeTab != null && activeTab.trim().isNotEmpty) {
+      params['activeTab'] = activeTab.trim();
+    }
+    final qs = params.isEmpty
+        ? ''
+        : '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+    final res = await _get('/tro-ly/bootstrap$qs', maxRetries: 0);
     return res is Map<String, dynamic> ? res : null;
   }
 
-  /// Chat AI Copilot hợp nhất (trả về traLoi, cards, pendingAction, quickChips, vaiTro)
-  Future<Map<String, dynamic>?> askAiCopilot(String question) async {
+  /// Chat AI Copilot hợp nhất (hỗ trợ pageContext, mode, mentions + trả về traLoi, cards, pendingAction, quickChips, vaiTro)
+  Future<Map<String, dynamic>?> askAiCopilot(
+    String question, {
+    Map<String, dynamic>? pageContext,
+  }) async {
+    final body = <String, dynamic>{
+      'TinNhan': question,
+      'PageContext': ?pageContext,
+    };
     return _post(
       '/tro-ly/chat',
-      {'TinNhan': question},
-      timeout: const Duration(seconds: 22),
+      body,
+      timeout: const Duration(seconds: 26),
     );
   }
 

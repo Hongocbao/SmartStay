@@ -174,14 +174,22 @@ class AiChatProvider extends ChangeNotifier {
     String? roleMode,
     String? userName,
     String? roomCode,
+    String? route,
+    String? activeTab,
   }) async {
     if (_isBootstrapping || _api.authToken == null || _api.authToken!.isEmpty) {
       return;
     }
     _isBootstrapping = true;
     try {
-      final data = await _api.getAiBootstrap();
-      if (data == null) return;
+      final rawResp = await _api.getAiBootstrap(
+        route: route,
+        activeTab: activeTab,
+      );
+      if (rawResp == null) return;
+      final data = rawResp['data'] is Map
+          ? Map<String, dynamic>.from(rawResp['data'] as Map)
+          : rawResp;
 
       final serverMode = roleModeFromBackend(data['role']?.toString());
       _lastInitializedRoleMode = serverMode;
@@ -204,12 +212,16 @@ class AiChatProvider extends ChangeNotifier {
           final item = rawHistory[i];
           if (item is Map) {
             final map = Map<String, dynamic>.from(item);
+            final isUserMsg =
+                map['role'] == 'user' || map['sender'] == 'user';
             _messages.add(
               ChatMessageModel(
                 id: 'hist_${DateTime.now().millisecondsSinceEpoch}_$i',
                 content: (map['content'] ?? '').toString(),
-                isUser: map['sender'] == 'user',
-                timestamp: DateTime.tryParse((map['timestamp'] ?? '').toString()) ??
+                isUser: isUserMsg,
+                timestamp: DateTime.tryParse(
+                      (map['timestampUtc'] ?? map['timestamp'] ?? '').toString(),
+                    ) ??
                     DateTime.now(),
               ),
             );
@@ -233,13 +245,20 @@ class AiChatProvider extends ChangeNotifier {
     }
   }
 
-  /// Gửi câu hỏi lên Backend AI Copilot hợp nhất (RBAC theo JWT + Cards + PendingAction)
+  static String _modeLabelOf(String? mode) => switch ((mode ?? '').trim()) {
+        'deep' => 'Phân tích sâu',
+        'quick' => 'Tóm tắt nhanh',
+        _ => 'Tự động',
+      };
+
+  /// Gửi câu hỏi lên Backend AI Copilot hợp nhất (RBAC theo JWT + PageContext + Cards + PendingAction)
   Future<void> sendMessage(
     String text, {
     UserModel? currentUser,
     bool? forceAdminMode,
     String? roleMode,
     String? adminContextSummary,
+    Map<String, dynamic>? pageContext,
   }) async {
     if (text.trim().isEmpty) return;
 
@@ -280,7 +299,10 @@ class AiChatProvider extends ChangeNotifier {
     }
 
     try {
-      final res = await _api.askAiCopilot(text.trim());
+      final res = await _api.askAiCopilot(
+        text.trim(),
+        pageContext: pageContext,
+      );
       if (res != null) {
         final replyText = (res['traLoi'] ?? res['reply'] ?? res['message'] ?? '')
             .toString()
@@ -309,6 +331,14 @@ class AiChatProvider extends ChangeNotifier {
               ? AiPendingActionModel.fromJson(Map<String, dynamic>.from(rawAction))
               : null;
 
+          final appliedMode = _modeLabelOf(
+            res['appliedMode']?.toString() ?? pageContext?['mode']?.toString(),
+          );
+          final sharedTitle = res['sharedPageTitle']?.toString().trim() ?? '';
+          final metaLabel = sharedTitle.isNotEmpty
+              ? '$appliedMode · Ngữ cảnh: $sharedTitle'
+              : appliedMode;
+
           _messages.add(
             ChatMessageModel(
               id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
@@ -317,6 +347,7 @@ class AiChatProvider extends ChangeNotifier {
               timestamp: DateTime.now(),
               cards: parsedCards,
               pendingAction: parsedAction,
+              metaLabel: metaLabel,
             ),
           );
           _isTyping = false;

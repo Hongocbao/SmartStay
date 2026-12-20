@@ -395,18 +395,25 @@
         /* Main Content */
         .main-wrapper {
             margin-left: 240px;
+            margin-right: 0;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            transition: margin-left .6s cubic-bezier(.3, 1.3, .45, 1);
+            transition: margin-left .45s cubic-bezier(.25, 1, .5, 1), margin-right .32s cubic-bezier(.25, 1, .5, 1);
         }
         body.ss-sidebar-rail .main-wrapper {
             margin-left: 68px;
+        }
+        @@media (min-width: 992px) {
+            body.ss-ai-sidepanel-open .main-wrapper {
+                margin-right: 376px;
+            }
         }
         @@media (max-width: 991.98px) {
             .u417-tg { display: none !important; }
             body.ss-sidebar-rail .sidebar { width: 240px; }
             body.ss-sidebar-rail .main-wrapper { margin-left: 0; }
+            body.ss-ai-sidepanel-open .main-wrapper { margin-right: 0; }
             body.ss-sidebar-rail .u417-lb { opacity: 1; transform: none; pointer-events: auto; }
             body.ss-sidebar-rail .menu-label { opacity: 1; max-height: 28px; padding: 0 12px 6px 12px; margin-top: 14px; }
             body.ss-sidebar-rail .u417-bd { right: 10px; left: auto; top: 11px; min-width: 18px; height: 18px; font-size: 10px; line-height: 18px; }
@@ -639,16 +646,9 @@
         }
         .u450-p .ss-ai-popup-messages {
             flex: 1; overflow-y: auto; min-height: 0;
-            background: var(--ux-surface);
-        }
-        .u450-p .ss-ai-chips-bar {
-            background: var(--ux-surface); border-top: 1px solid var(--ux-line);
-        }
-        .u450-p .ss-ai-input-bar {
-            background: var(--ux-surface); border-top: 1px solid var(--ux-line);
         }
         @@media (max-width: 575.98px) {
-            .u450-dock { right: 12px; bottom: 12px; }
+            .u450-dock:not(.is-sidepanel) { right: 12px; bottom: 12px; }
         }
         @@media (prefers-reduced-motion: reduce) {
             .u450-dock, .u450-dock * { transition-duration: .001ms !important; animation-duration: .001ms !important; }
@@ -817,53 +817,151 @@
             canvas { max-width: 100% !important; }
         }
 
-        /* ===== Floating Assistant Launcher (Solid Indigo #4F46E5 + White text in BOTH Light & Dark Mode) ===== */
-        .ss-ai-bubble-launcher {
+        /* ===== SmartStay AI Copilot: Gemini-Style Docked Side Panel + Floating Mode (Light & Dark) ===== */
+        .ss-ai-backdrop {
             position: fixed;
-            right: 20px;
-            bottom: 20px;
-            z-index: 1080;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            min-height: 44px;
-            padding: 9px 16px;
-            border: 1px solid #4338CA !important;
-            border-radius: var(--ss-radius-sm);
-            color: #FFFFFF !important;
-            font-weight: 600;
-            font-size: 13.5px;
-            background: #4F46E5 !important;
-            box-shadow: 0 8px 20px rgba(79, 70, 229, 0.28);
-            cursor: pointer;
-            transition: background-color 0.15s ease, transform 0.15s ease;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.42);
+            backdrop-filter: blur(2px);
+            z-index: 1035;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity .22s ease, visibility 0s .22s;
         }
-        .ss-ai-bubble-launcher:hover {
-            background: #4338CA !important;
-            color: #FFFFFF !important;
+        body.ss-ai-sidepanel-open .ss-ai-backdrop {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
         }
-        .ss-ai-chat-popup {
-            position: fixed;
-            right: 20px;
-            bottom: 74px;
-            z-index: 1085;
-            width: 385px;
-            max-width: calc(100vw - 24px);
-            height: 520px;
-            max-height: calc(100vh - 104px);
+        @@media (max-width: 991.98px) {
+            body.ss-ai-sidepanel-open .ss-ai-backdrop {
+                opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
+                transition: opacity .22s ease, visibility 0s;
+            }
+        }
+
+        /* Docked Side Panel (right rail, pushes .main-wrapper on desktop >= 992px) */
+        .u450-dock.is-open.is-sidepanel {
+            right: 0;
+            bottom: 0;
+            top: 0;
+            gap: 0;
+            z-index: 1040;
+        }
+        .u450-dock.is-open.is-sidepanel .u450-fab {
+            width: 376px;
+            max-width: 100vw;
+            height: 100vh;
+            border-radius: 0;
+            background: var(--ss-surface);
+            box-shadow: -8px 0 28px -18px rgba(15, 23, 42, .25);
+            border-left: 1px solid var(--ss-border);
+        }
+        @@media (max-width: 991.98px) {
+            .u450-dock.is-open.is-sidepanel .u450-fab {
+                width: min(380px, 100vw);
+                box-shadow: -12px 0 36px rgba(15, 23, 42, .32);
+            }
+        }
+        /* Floating Popup Mode (when user clicks dock/undock button) */
+        .u450-dock.is-open.is-floating .u450-fab {
+            width: min(392px, calc(100vw - 24px));
+            height: min(580px, calc(100vh - 92px));
+            border-radius: 16px;
             background: var(--ss-surface);
             border: 1px solid var(--ss-border-strong);
-            border-radius: var(--ss-radius-md);
-            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
+            box-shadow: 0 24px 48px -20px var(--ux-shadow-strong), 0 0 0 1px var(--ux-line);
         }
-        .ss-ai-chat-popup.d-none { display: none !important; }
+        body.ss-ai-sidepanel-open .u450-top {
+            right: 392px;
+        }
+        .ss-topbar-ai-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 38px;
+            padding: 0 12px;
+            border-radius: var(--ss-radius-sm);
+            border: 1px solid var(--ss-border);
+            background: var(--ss-surface);
+            color: var(--ss-ink);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .ss-topbar-ai-btn:hover {
+            background: var(--ss-accent-soft);
+            border-color: var(--ss-accent);
+            color: var(--ss-accent);
+        }
+        .ss-topbar-ai-btn[aria-expanded="true"] {
+            background: var(--ss-accent);
+            border-color: var(--ss-accent);
+            color: #FFFFFF;
+        }
+        .ss-topbar-ai-btn:focus-visible {
+            outline: 2px solid var(--ss-accent);
+            outline-offset: 2px;
+        }
+        body.ss-dark-mode .ss-topbar-ai-btn {
+            background: #1E293B;
+            border-color: #334155;
+            color: #F8FAFC;
+        }
+        body.ss-dark-mode .ss-topbar-ai-btn:hover {
+            background: #1E1B4B;
+            border-color: #818CF8;
+            color: #C7D2FE;
+        }
+        body.ss-dark-mode .ss-topbar-ai-btn[aria-expanded="true"] {
+            background: #4F46E5;
+            border-color: #4F46E5;
+            color: #FFFFFF;
+        }
+
         .ss-ai-popup-header {
             padding: 12px 14px;
-            color: #FFFFFF !important;
-            background: #1E1B4B !important;
+            color: var(--ss-ink);
+            background: var(--ss-surface);
+            border-bottom: 1px solid var(--ss-border);
+            flex-shrink: 0;
+        }
+        .ss-ai-header-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: var(--ss-accent-soft);
+            color: var(--ss-accent);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            flex-shrink: 0;
+        }
+        .ss-ai-icon-btn {
+            width: 36px;
+            height: 36px;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--ss-ink-secondary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color .15s ease, color .15s ease;
+        }
+        .ss-ai-icon-btn:hover {
+            background: var(--ss-floor-bg);
+            color: var(--ss-ink);
+        }
+        .ss-ai-icon-btn:focus-visible {
+            outline: 2px solid var(--ss-accent);
+            outline-offset: 1px;
         }
         .ss-ai-role-lock-bar {
             display: flex;
@@ -871,14 +969,15 @@
             justify-content: space-between;
             gap: 8px;
             margin-top: 8px;
+            flex-wrap: wrap;
         }
         .ss-ai-role-lock-badge {
             display: inline-flex;
             align-items: center;
             gap: 5px;
-            border: 1px solid rgba(255, 255, 255, 0.35);
-            background: rgba(255, 255, 255, 0.16);
-            color: #fff;
+            border: 1px solid var(--ss-border);
+            background: var(--ss-floor-bg);
+            color: var(--ss-ink-secondary);
             border-radius: 999px;
             padding: 3px 10px;
             font-size: 11px;
@@ -887,8 +986,8 @@
         .ss-ai-popup-messages {
             flex: 1 1 auto;
             overflow-y: auto;
-            padding: 12px;
-            background: #F8FAFC;
+            padding: 14px;
+            background: var(--ss-floor-bg);
             display: flex;
             flex-direction: column;
             gap: 10px;
@@ -897,70 +996,291 @@
         .ss-ai-msg-row.user { justify-content: flex-end; }
         .ss-ai-msg-row.bot { justify-content: flex-start; }
         .ss-ai-msg-bubble {
-            max-width: 86%;
-            padding: 9px 12px;
+            max-width: 90%;
+            padding: 10px 13px;
             border-radius: 14px;
-            font-size: 12.5px;
-            line-height: 1.45;
+            font-size: 13px;
+            line-height: 1.5;
             white-space: pre-line;
             word-break: break-word;
         }
         .ss-ai-msg-row.user .ss-ai-msg-bubble {
-            background: linear-gradient(135deg, #4F46E5, #3B82F6);
-            color: #fff;
+            background: #4338CA;
+            color: #FFFFFF;
             border-bottom-right-radius: 4px;
         }
         .ss-ai-msg-row.bot .ss-ai-msg-bubble {
-            background: #fff;
-            color: #1E293B;
-            border: 1px solid #E2E8F0;
+            background: var(--ss-surface);
+            color: var(--ss-ink);
+            border: 1px solid var(--ss-border);
             border-bottom-left-radius: 4px;
         }
+        .ss-ai-msg-meta {
+            margin-top: 6px;
+            font-size: 10.5px;
+            color: var(--ss-ink-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        /* 3 Contextual Suggestion Chips (Gemini Side Panel stacked pills) */
         .ss-ai-chips-bar {
             display: flex;
+            flex-direction: column;
             gap: 6px;
-            overflow-x: auto;
-            padding: 8px 10px 6px 10px;
-            border-top: 1px solid #E2E8F0;
-            background: #fff;
+            padding: 10px 12px 6px 12px;
+            border-top: 1px solid var(--ss-divider);
+            background: var(--ss-surface);
+            flex-shrink: 0;
         }
-        .ss-ai-chip {
-            flex: 0 0 auto;
-            border: 1px solid #CBD5E1;
-            background: #F8FAFC;
-            color: #334155;
-            border-radius: 999px;
-            padding: 4px 10px;
+        .ss-ai-chips-heading {
             font-size: 11px;
             font-weight: 600;
+            color: var(--ss-ink-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .ss-ai-chip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
+            min-height: 36px;
+            text-align: left;
+            border: 1px solid var(--ss-border);
+            background: var(--ss-floor-bg);
+            color: var(--ss-ink);
+            border-radius: 12px;
+            padding: 7px 11px;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1.3;
             cursor: pointer;
-            white-space: nowrap;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
         }
         .ss-ai-chip:hover {
-            background: #EEF2FF;
-            border-color: #6366F1;
-            color: #4338CA;
+            background: var(--ss-accent-soft);
+            border-color: var(--ss-accent);
+            color: var(--ss-accent);
         }
-        .ss-ai-input-bar {
+        .ss-ai-chip:focus-visible {
+            outline: 2px solid var(--ss-accent);
+            outline-offset: 1px;
+        }
+        .ss-ai-chip i {
+            font-size: 12px;
+            color: var(--ss-ink-muted);
+            flex-shrink: 0;
+        }
+
+        /* Gemini-style Composer Box (Context Pill + Mentions + Textarea + Mode Dropdown + Send) */
+        .ss-ai-composer-wrap {
+            position: relative;
+            padding: 8px 12px 12px 12px;
+            background: var(--ss-surface);
+            flex-shrink: 0;
+        }
+        .ss-ai-composer {
+            border: 1px solid var(--ss-border-strong);
+            border-radius: 14px;
+            background: var(--ss-input-bg);
+            padding: 8px 10px;
             display: flex;
+            flex-direction: column;
             gap: 6px;
-            padding: 8px 10px 10px 10px;
-            background: #fff;
-            border-top: 1px solid #F1F5F9;
+            transition: border-color .15s ease, box-shadow .15s ease;
+        }
+        .ss-ai-composer:focus-within {
+            border-color: var(--ss-accent);
+            box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.14);
+        }
+        .ss-ai-context-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .ss-ai-context-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 100%;
+            min-height: 28px;
+            padding: 3px 8px 3px 9px;
+            border-radius: 8px;
+            background: var(--ss-accent-soft);
+            border: 1px solid rgba(67, 56, 202, 0.25);
+            color: var(--ss-accent);
+            font-size: 11.5px;
+            font-weight: 600;
+        }
+        .ss-ai-context-pill.is-off {
+            background: transparent;
+            border: 1px dashed var(--ss-border-strong);
+            color: var(--ss-ink-muted);
+            cursor: pointer;
+        }
+        .ss-ai-context-pill.is-off:hover {
+            border-color: var(--ss-accent);
+            color: var(--ss-accent);
+        }
+        .ss-ai-context-pill-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .ss-ai-pill-close {
+            border: 0;
+            background: transparent;
+            color: inherit;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .ss-ai-pill-close:hover {
+            background: rgba(67, 56, 202, 0.12);
+        }
+        .ss-ai-entity-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: var(--ss-info-soft);
+            color: var(--ss-info);
+            font-size: 11px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        .ss-ai-mentions-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .ss-ai-mentions-bar:empty { display: none; }
+        .ss-ai-mention-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: var(--ss-surface);
+            border: 1px solid var(--ss-border);
+            color: var(--ss-accent);
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .ss-ai-textarea {
+            width: 100%;
+            border: 0;
+            outline: none;
+            resize: none;
+            background: transparent;
+            color: var(--ss-ink);
+            font-size: 13px;
+            line-height: 1.45;
+            min-height: 36px;
+            max-height: 92px;
+            padding: 2px 2px;
+        }
+        .ss-ai-textarea::placeholder {
+            color: var(--ss-ink-muted);
+        }
+        .ss-ai-composer-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ss-ai-mode-select {
+            height: 34px;
+            padding: 0 24px 0 10px;
+            border-radius: 8px;
+            border: 1px solid var(--ss-border);
+            background-color: var(--ss-surface);
+            color: var(--ss-ink);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .ss-ai-send-btn {
+            width: 38px;
+            height: 38px;
+            border: 0;
+            border-radius: 10px;
+            background: #4338CA;
+            color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color .15s ease;
+        }
+        .ss-ai-send-btn:hover { background: #3730A3; }
+        .ss-ai-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .ss-ai-send-btn:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+
+        /* Mention Autocomplete Popover */
+        .ss-ai-mention-menu {
+            position: absolute;
+            left: 12px;
+            right: 12px;
+            bottom: calc(100% - 4px);
+            max-height: 220px;
+            overflow-y: auto;
+            background: var(--ss-surface);
+            border: 1px solid var(--ss-border-strong);
+            border-radius: 12px;
+            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+            padding: 6px;
+            z-index: 1060;
+        }
+        .ss-ai-mention-menu.d-none { display: none !important; }
+        .ss-ai-mention-item {
+            width: 100%;
+            border: 0;
+            background: transparent;
+            border-radius: 8px;
+            padding: 7px 9px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            text-align: left;
+            cursor: pointer;
+            color: var(--ss-ink);
+            font-size: 12px;
+        }
+        .ss-ai-mention-item:hover,
+        .ss-ai-mention-item.is-active {
+            background: var(--ss-accent-soft);
+            color: var(--ss-accent);
+        }
+        .ss-ai-mention-tag {
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        .ss-ai-mention-desc {
+            font-size: 11px;
+            color: var(--ss-ink-muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         @@media (max-width: 575.98px) {
-            .ss-ai-bubble-launcher {
-                right: 12px;
-                bottom: 12px;
-                padding: 10px 14px;
-                font-size: 12.5px;
-            }
-            .ss-ai-chat-popup {
-                right: 12px;
-                bottom: 68px;
-                height: 460px;
-                max-height: calc(100vh - 88px);
-            }
+            .ss-topbar-ai-btn span { display: none; }
         }
         /* Video & Voice Call Center Modal */
         .ss-call-stage {
@@ -1338,15 +1658,36 @@
             color: #F8FAFC;
             border-color: #334155;
         }
-        body.ss-dark-mode .ss-ai-chat-popup,
+        body.ss-dark-mode .u450-dock.is-open .u450-fab,
+        body.ss-dark-mode .ss-ai-popup-header,
         body.ss-dark-mode .ss-ai-chips-bar,
-        body.ss-dark-mode .ss-ai-input-bar {
+        body.ss-dark-mode .ss-ai-composer-wrap {
             background-color: #0F172A !important;
             border-color: #334155 !important;
             color: #F8FAFC !important;
         }
+        body.ss-dark-mode .ss-ai-header-icon {
+            background-color: #1E1B4B !important;
+            color: #A5B4FC !important;
+        }
+        body.ss-dark-mode .ss-ai-icon-btn {
+            color: #CBD5E1 !important;
+        }
+        body.ss-dark-mode .ss-ai-icon-btn:hover {
+            background-color: #1E293B !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .ss-ai-role-lock-badge {
+            background-color: #1E293B !important;
+            border-color: #334155 !important;
+            color: #CBD5E1 !important;
+        }
         body.ss-dark-mode .ss-ai-popup-messages {
             background-color: #0B1120 !important;
+        }
+        body.ss-dark-mode .ss-ai-msg-row.user .ss-ai-msg-bubble {
+            background-color: #4F46E5 !important;
+            color: #FFFFFF !important;
         }
         body.ss-dark-mode .ss-ai-msg-row.bot .ss-ai-msg-bubble {
             background-color: #1E293B !important;
@@ -1357,6 +1698,65 @@
             background-color: #1E293B !important;
             border-color: #334155 !important;
             color: #E2E8F0 !important;
+        }
+        body.ss-dark-mode .ss-ai-chip:hover {
+            background-color: #1E1B4B !important;
+            border-color: #818CF8 !important;
+            color: #C7D2FE !important;
+        }
+        body.ss-dark-mode .ss-ai-composer {
+            background-color: #1E293B !important;
+            border-color: #475569 !important;
+        }
+        body.ss-dark-mode .ss-ai-composer:focus-within {
+            border-color: #818CF8 !important;
+            box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22) !important;
+        }
+        body.ss-dark-mode .ss-ai-context-pill {
+            background-color: #1E1B4B !important;
+            border-color: rgba(129, 140, 248, 0.42) !important;
+            color: #C7D2FE !important;
+        }
+        body.ss-dark-mode .ss-ai-context-pill.is-off {
+            background-color: transparent !important;
+            border-color: #475569 !important;
+            color: #94A3B8 !important;
+        }
+        body.ss-dark-mode .ss-ai-entity-tag {
+            background-color: rgba(59, 130, 246, 0.22) !important;
+            color: #93C5FD !important;
+        }
+        body.ss-dark-mode .ss-ai-mention-chip {
+            background-color: #0F172A !important;
+            border-color: #475569 !important;
+            color: #A5B4FC !important;
+        }
+        body.ss-dark-mode .ss-ai-textarea {
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .ss-ai-textarea::placeholder {
+            color: #94A3B8 !important;
+        }
+        body.ss-dark-mode .ss-ai-mode-select {
+            background-color: #0F172A !important;
+            border-color: #475569 !important;
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .ss-ai-send-btn {
+            background-color: #4F46E5 !important;
+            color: #FFFFFF !important;
+        }
+        body.ss-dark-mode .ss-ai-mention-menu {
+            background-color: #1E293B !important;
+            border-color: #475569 !important;
+        }
+        body.ss-dark-mode .ss-ai-mention-item {
+            color: #F8FAFC !important;
+        }
+        body.ss-dark-mode .ss-ai-mention-item:hover,
+        body.ss-dark-mode .ss-ai-mention-item.is-active {
+            background-color: #312E81 !important;
+            color: #E0E7FF !important;
         }
 
         /* =========================================================
@@ -1736,6 +2136,10 @@
             </div>
 
             <div class="topbar-actions">
+                <button type="button" id="ssTopbarAiToggleBtn" class="ss-topbar-ai-btn" aria-expanded="false" aria-controls="ssAiChatPopup" title="Mở Trợ lý AI Copilot (Ngăn trượt bên phải)">
+                    <i class="bi bi-layout-sidebar-inset-reverse"></i>
+                    <span>AI Copilot</span>
+                </button>
                 <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 38px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối">
                     <i id="ssThemeToggleIcon" class="bi bi-moon"></i>
                 </button>
@@ -1814,7 +2218,10 @@
         })();
     </script>
 
-    <!-- Morphing Chat FAB + Back-to-top Progress Ring (u450) kết nối AI Copilot RBAC -->
+    <!-- Backdrop cho Side Panel AI trên màn hình nhỏ (< 992px) -->
+    <div id="ssAiBackdrop" class="ss-ai-backdrop" aria-hidden="true"></div>
+
+    <!-- Gemini-style Docked Side Panel + Floating Morphing Chat FAB + Back-to-top Ring -->
     <div id="ssAiBubbleRoot" class="u450-dock" data-userid="@userId" data-role="@role" data-fullname="@fullName" data-room="@(roomCode ?? "")">
         <button type="button" id="ssBackToTopBtn" class="u450-top is-hide" aria-label="Cuộn lên đầu trang" title="Lên đầu trang">
             <svg class="rg" viewBox="0 0 44 44" aria-hidden="true">
@@ -1827,7 +2234,7 @@
         </button>
 
         <div class="u450-fab">
-            <button type="button" id="ssAiLauncherBtn" class="u450-open" aria-label="Mở Trợ lý SmartStay" aria-expanded="false" aria-controls="ssAiChatPopup" title="Trợ lý SmartStay">
+            <button type="button" id="ssAiLauncherBtn" class="u450-open" aria-label="Mở Trợ lý SmartStay AI Copilot" aria-expanded="false" aria-controls="ssAiChatPopup" title="Trợ lý SmartStay AI Copilot">
                 <svg viewBox="0 0 26 26" aria-hidden="true">
                     <path d="M13 3.5c5.8 0 10.5 3.9 10.5 8.8s-4.7 8.8-10.5 8.8c-1.2 0-2.4-.2-3.5-.5L4.6 22.4l1.3-4.3C4 16.5 2.5 14.5 2.5 12.3 2.5 7.4 7.2 3.5 13 3.5z" />
                     <circle cx="8.6" cy="12.4" r="1.4" />
@@ -1836,37 +2243,40 @@
                 </svg>
             </button>
 
-            <section id="ssAiChatPopup" class="u450-p" role="dialog" aria-label="Hộp thoại Trợ lý SmartStay">
+            <section id="ssAiChatPopup" class="u450-p" role="complementary" aria-label="Ngăn Trợ lý SmartStay AI Copilot">
                 <div class="ss-ai-popup-header" style="--i:0">
                     <div class="d-flex align-items-center justify-content-between gap-2">
                         <div class="d-flex align-items-center gap-2 min-width-0">
-                            <div class="rounded-2 bg-white bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;">
-                                <i class="bi bi-chat-left-text"></i>
+                            <div class="ss-ai-header-icon" aria-hidden="true">
+                                <i class="bi bi-stars"></i>
                             </div>
                             <div class="min-width-0">
-                                <div class="fw-semibold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">Trợ lý SmartStay</div>
-                                <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11.5px; opacity: 0.8;">Hỗ trợ vận hành &amp; tra cứu cư dân</div>
+                                <div class="fw-semibold text-truncate" id="ssAiHeaderTitle" style="font-size: 13.5px; line-height: 1.2;">SmartStay AI Copilot</div>
+                                <div class="text-truncate" id="ssAiHeaderSub" style="font-size: 11.5px; color: var(--ss-ink-muted);">Hỗ trợ vận hành theo ngữ cảnh trang</div>
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                            <button type="button" id="ssAiClearBtn" class="btn btn-sm text-white p-1" title="Làm mới hội thoại">
+                            <button type="button" id="ssAiDockToggleBtn" class="ss-ai-icon-btn d-none d-lg-inline-flex" aria-label="Chuyển giữa ngăn trượt bên phải và cửa sổ nổi" title="Chuyển sang dạng cửa sổ nổi">
+                                <i id="ssAiDockToggleIcon" class="bi bi-pip"></i>
+                            </button>
+                            <button type="button" id="ssAiClearBtn" class="ss-ai-icon-btn" aria-label="Làm mới hội thoại" title="Làm mới hội thoại">
                                 <i class="bi bi-arrow-clockwise"></i>
                             </button>
-                            <button type="button" id="ssAiCloseBtn" class="btn btn-sm text-white p-1" title="Thu gọn">
+                            <button type="button" id="ssAiCloseBtn" class="ss-ai-icon-btn" aria-label="Đóng Trợ lý AI" title="Đóng">
                                 <i class="bi bi-x-lg"></i>
                             </button>
                         </div>
                     </div>
                     <div class="ss-ai-role-lock-bar">
                         <span class="ss-ai-role-lock-badge" id="ssAiLockedRoleBadge">
-                            <i class="bi bi-shield-lock-fill"></i>
+                            <i class="bi bi-shield-check"></i>
                             @(role == "Admin"
-                                ? "AI Quản Trị Hệ Thống (Admin)"
+                                ? "Admin Hệ Thống"
                                 : (role == "QuanLy"
-                                    ? "AI Điều Hành Ban Quản Lý"
+                                    ? "Ban Quản Lý"
                                     : (role == "KyThuat"
-                                        ? "AI Kỹ Thuật Viên (Chỉ Bảo Trì)"
-                                        : $"AI Hỗ Trợ Cư Dân ({(string.IsNullOrWhiteSpace(roomCode) ? "Chưa có phòng" : roomCode)})")))
+                                        ? "Kỹ Thuật Viên (Bảo trì)"
+                                        : $"Cư Dân ({(string.IsNullOrWhiteSpace(roomCode) ? "Chưa có phòng" : roomCode)})")))
                         </span>
                         @if (role == "CuDan")
                         {
@@ -1877,14 +2287,41 @@
                     </div>
                 </div>
 
-                <div id="ssAiMessages" class="ss-ai-popup-messages" style="--i:1"></div>
+                <div id="ssAiMessages" class="ss-ai-popup-messages" aria-live="polite" style="--i:1"></div>
+
                 <div id="ssAiChipsBar" class="ss-ai-chips-bar" style="--i:2"></div>
 
-                <div class="ss-ai-input-bar" style="--i:3">
-                    <input type="text" id="ssAiInput" class="form-control form-control-sm rounded-3" placeholder="Hỏi AI về vận hành, doanh thu, hóa đơn, sự cố..." />
-                    <button type="button" id="ssAiSendBtn" class="btn btn-primary btn-sm px-3 rounded-3" aria-label="Gửi tin nhắn">
-                        <i class="bi bi-send-fill"></i>
-                    </button>
+                <div class="ss-ai-composer-wrap" style="--i:3">
+                    <div id="ssAiMentionMenu" class="ss-ai-mention-menu d-none" role="listbox" aria-label="Gắn thẻ ngữ cảnh nhanh"></div>
+
+                    <div class="ss-ai-composer">
+                        <div class="ss-ai-context-row" id="ssAiContextRow"></div>
+                        <div class="ss-ai-mentions-bar" id="ssAiSelectedMentions"></div>
+
+                        <textarea id="ssAiInput"
+                                  class="ss-ai-textarea"
+                                  rows="1"
+                                  aria-label="Nhập câu hỏi cho Trợ lý SmartStay AI"
+                                  placeholder="Nhập câu hỏi hoặc gõ @@ để thêm thẻ ngữ cảnh..."></textarea>
+
+                        <div class="ss-ai-composer-footer">
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" id="ssAiMentionTriggerBtn" class="ss-ai-icon-btn" style="width:34px;height:34px;" aria-label="Gắn thẻ ngữ cảnh nhanh" title="Gắn thẻ ngữ cảnh (@@)">
+                                    <i class="bi bi-at"></i>
+                                </button>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <select id="ssAiModeSelect" class="form-select form-select-sm ss-ai-mode-select" aria-label="Chế độ trả lời AI">
+                                    <option value="auto">Tự động</option>
+                                    <option value="deep">Phân tích sâu</option>
+                                    <option value="quick">Chỉ tóm tắt nhanh</option>
+                                </select>
+                                <button type="button" id="ssAiSendBtn" class="ss-ai-send-btn" aria-label="Gửi tin nhắn" title="Gửi">
+                                    <i class="bi bi-send-fill"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
         </div>
@@ -2016,17 +2453,28 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="~/js/smartstay-rtc.js" asp-append-version="true"></script>
+    <script src="~/js/smartstay-page-context.js" asp-append-version="true"></script>
     <script>
         (function () {
             var root = document.getElementById('ssAiBubbleRoot');
             if (!root) return;
 
+            var AT = String.fromCharCode(64);
             var launcherBtn = document.getElementById('ssAiLauncherBtn');
+            var topbarAiBtn = document.getElementById('ssTopbarAiToggleBtn');
+            var backdropEl = document.getElementById('ssAiBackdrop');
             var popup = document.getElementById('ssAiChatPopup');
+            var dockToggleBtn = document.getElementById('ssAiDockToggleBtn');
+            var dockToggleIcon = document.getElementById('ssAiDockToggleIcon');
             var closeBtn = document.getElementById('ssAiCloseBtn');
             var clearBtn = document.getElementById('ssAiClearBtn');
             var messagesEl = document.getElementById('ssAiMessages');
             var chipsBar = document.getElementById('ssAiChipsBar');
+            var contextRow = document.getElementById('ssAiContextRow');
+            var selectedMentionsEl = document.getElementById('ssAiSelectedMentions');
+            var mentionMenuEl = document.getElementById('ssAiMentionMenu');
+            var mentionTriggerBtn = document.getElementById('ssAiMentionTriggerBtn');
+            var modeSelectEl = document.getElementById('ssAiModeSelect');
             var inputEl = document.getElementById('ssAiInput');
             var sendBtn = document.getElementById('ssAiSendBtn');
             var headerTitle = document.getElementById('ssAiHeaderTitle');
@@ -2038,69 +2486,62 @@
             var roomCode = root.getAttribute('data-room') || 'Chưa có phòng';
             var activeMode = serverRole === 'Admin' ? 'admin' : (serverRole === 'QuanLy' ? 'manager' : (serverRole === 'KyThuat' ? 'technician' : 'resident'));
             var currentGreeting = '';
-            var currentChips = [];
 
-            var defaultChipsByMode = {
-                admin: [
-                    'Báo cáo doanh thu & công nợ tháng này',
-                    'Kiểm tra cấu hình VietQR & ngân hàng',
-                    'Thống kê phòng trống & tỷ lệ lấp đầy',
-                    'Danh sách sự cố Kanban & gán kỹ thuật viên',
-                    'Phát thông báo nhắc đóng phí toàn tòa nhà'
-                ],
-                manager: [
-                    'Tra cứu công nợ hóa đơn chưa thu',
-                    'Kiểm tra cấu hình VietQR tòa nhà',
-                    'Danh sách sự cố Kanban & gán kỹ thuật viên',
-                    'Phát thông báo nhắc đóng phí toàn tòa nhà',
-                    'Thống kê phòng trống & hợp đồng sắp hết hạn'
-                ],
-                technician: [
-                    'Danh sách phiếu sự cố được giao cho tôi',
-                    'Lịch sử bảo trì các phòng đang mở sự cố',
-                    'Cập nhật phiếu sự cố sang Đang xử lý',
-                    'Báo cáo hoàn thành sửa chữa phiếu sự cố'
-                ],
-                resident: [
-                    'Giải thích chi tiết hóa đơn điện nước tháng này',
-                    'Trạng thái các phiếu sự cố phòng tôi',
-                    'Thông tin hợp đồng thuê phòng của tôi',
-                    'Tạo phiếu báo sự cố mới cho phòng tôi'
-                ]
-            };
+            var PANEL_MODE_KEY = 'ss_ai_panel_mode_v1';
+            var AI_MODE_KEY = 'ss_ai_answer_mode_v1';
+            var panelMode = (function () {
+                try {
+                    var saved = localStorage.getItem(PANEL_MODE_KEY);
+                    if (saved === 'floating' || saved === 'sidepanel') return saved;
+                } catch (_) { }
+                return 'sidepanel';
+            })();
+            var sharePageContext = true;
+            var answerMode = (function () {
+                try {
+                    var saved = localStorage.getItem(AI_MODE_KEY);
+                    if (saved === 'auto' || saved === 'deep' || saved === 'quick') return saved;
+                } catch (_) { }
+                return 'auto';
+            })();
+            if (modeSelectEl) modeSelectEl.value = answerMode;
 
-            function renderHeaderAndChips(overrideChips) {
-                var chips = Array.isArray(overrideChips) && overrideChips.length ? overrideChips : (defaultChipsByMode[activeMode] || defaultChipsByMode.resident);
-                currentChips = chips;
-                if (activeMode === 'admin') {
-                    headerTitle.innerText = 'AI Copilot Admin Hệ Thống';
-                    headerSub.innerText = fullName + ' • Quyền Admin Hệ thống';
-                } else if (activeMode === 'manager') {
-                    headerTitle.innerText = 'AI Điều Hành Ban Quản Lý';
-                    headerSub.innerText = fullName + ' • Ban Quản Lý Tòa Nhà';
-                } else if (activeMode === 'technician') {
-                    headerTitle.innerText = 'AI Hỗ Trợ Kỹ Thuật Viên';
-                    headerSub.innerText = fullName + ' • Phạm vi Bảo trì & Sự cố';
-                } else {
-                    headerTitle.innerText = 'SmartStay AI Cư Dân';
-                    headerSub.innerText = fullName + ' (' + roomCode + ') • Hỗ trợ Cư dân';
+            var attachedMentions = [];
+            var mentionMenuItems = [];
+            var mentionActiveIdx = 0;
+
+            function isDesktopViewport() {
+                return (window.innerWidth || 1280) >= 992;
+            }
+
+            function getPageCtxTracker() {
+                return window.SmartStayPageContext || null;
+            }
+
+            function getCurrentContextSnapshot() {
+                var tracker = getPageCtxTracker();
+                if (!tracker) {
+                    return {
+                        route: window.location.pathname || '/Home/Index',
+                        pageTitle: document.title || 'SmartStay',
+                        activeTab: '',
+                        activeFilters: {},
+                        selectedEntity: null,
+                        visibleMetrics: [],
+                        sharePageContext: sharePageContext,
+                        mode: answerMode,
+                        mentions: attachedMentions.slice()
+                    };
                 }
-
-                chipsBar.innerHTML = '';
-                chips.forEach(function (label) {
-                    var b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'ss-ai-chip';
-                    b.innerText = label;
-                    b.addEventListener('click', function () {
-                        sendMessage(label);
-                    });
-                    chipsBar.appendChild(b);
+                return tracker.collect({
+                    sharePageContext: sharePageContext,
+                    mode: answerMode,
+                    mentions: attachedMentions.slice()
                 });
             }
 
             function escapeAiHtml(s) {
-                return String(s ?? '')
+                return String(s == null ? '' : s)
                     .replace(/&/g, '&amp;')
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;')
@@ -2112,8 +2553,200 @@
                 var safe = escapeAiHtml(text);
                 safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
                 safe = safe.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+                safe = safe.replace(/`([^`\n]+)`/g, '<code style="padding:1px 4px;border-radius:4px;background:var(--ss-input-bg);font-size:11.5px;">$1</code>');
                 safe = safe.replace(/\r?\n/g, '<br>');
                 return safe;
+            }
+
+            function renderContextPill() {
+                if (!contextRow) return;
+                var tracker = getPageCtxTracker();
+                var title = tracker ? tracker.getPageTitle() : (document.title || 'Trang hiện tại');
+                var entity = tracker ? tracker.getSelectedEntity() : null;
+                contextRow.innerHTML = '';
+
+                if (sharePageContext) {
+                    var pill = document.createElement('span');
+                    pill.className = 'ss-ai-context-pill';
+                    pill.innerHTML =
+                        '<i class="bi bi-window-sidebar" aria-hidden="true"></i>' +
+                        '<span class="ss-ai-context-pill-text">Đang chia sẻ: "' + escapeAiHtml(title) + '"</span>';
+
+                    var offBtn = document.createElement('button');
+                    offBtn.type = 'button';
+                    offBtn.className = 'ss-ai-pill-close';
+                    offBtn.setAttribute('aria-label', 'Tắt chia sẻ ngữ cảnh trang hiện tại');
+                    offBtn.title = 'Tắt chia sẻ trang hiện tại để hỏi chung';
+                    offBtn.innerHTML = '<i class="bi bi-x"></i>';
+                    offBtn.addEventListener('click', function () {
+                        sharePageContext = false;
+                        renderContextPill();
+                    });
+                    pill.appendChild(offBtn);
+                    contextRow.appendChild(pill);
+
+                    if (entity && entity.code) {
+                        var eTag = document.createElement('span');
+                        eTag.className = 'ss-ai-entity-tag';
+                        eTag.innerHTML = '<i class="bi bi-crosshair"></i> ' + escapeAiHtml(entity.code);
+                        contextRow.appendChild(eTag);
+                    }
+                } else {
+                    var onBtn = document.createElement('button');
+                    onBtn.type = 'button';
+                    onBtn.className = 'ss-ai-context-pill is-off';
+                    onBtn.setAttribute('aria-label', 'Bật lại chia sẻ ngữ cảnh trang hiện tại');
+                    onBtn.innerHTML = '<i class="bi bi-plus-circle"></i><span>Chia sẻ trang "' + escapeAiHtml(title) + '"</span>';
+                    onBtn.addEventListener('click', function () {
+                        sharePageContext = true;
+                        renderContextPill();
+                    });
+                    contextRow.appendChild(onBtn);
+                }
+            }
+
+            function renderAttachedMentions() {
+                if (!selectedMentionsEl) return;
+                selectedMentionsEl.innerHTML = '';
+                attachedMentions.forEach(function (tag) {
+                    var chip = document.createElement('span');
+                    chip.className = 'ss-ai-mention-chip';
+                    chip.innerHTML = '<span>' + escapeAiHtml(tag) + '</span>';
+                    var rm = document.createElement('button');
+                    rm.type = 'button';
+                    rm.className = 'ss-ai-pill-close';
+                    rm.setAttribute('aria-label', 'Gỡ thẻ ' + tag);
+                    rm.innerHTML = '<i class="bi bi-x"></i>';
+                    rm.addEventListener('click', function () {
+                        attachedMentions = attachedMentions.filter(function (x) { return x !== tag; });
+                        renderAttachedMentions();
+                    });
+                    chip.appendChild(rm);
+                    selectedMentionsEl.appendChild(chip);
+                });
+            }
+
+            function renderHeaderAndChips(overrideChips) {
+                var tracker = getPageCtxTracker();
+                var pageChips = tracker ? tracker.getPageQuickSuggestions(serverRole) : [];
+                var chips = (Array.isArray(pageChips) && pageChips.length)
+                    ? pageChips.slice(0, 3)
+                    : (Array.isArray(overrideChips) && overrideChips.length ? overrideChips.slice(0, 3) : []);
+
+                if (activeMode === 'admin') {
+                    headerTitle.innerText = 'SmartStay AI Copilot';
+                    headerSub.innerText = fullName + ' · Admin Hệ thống';
+                } else if (activeMode === 'manager') {
+                    headerTitle.innerText = 'SmartStay AI Copilot';
+                    headerSub.innerText = fullName + ' · Ban Quản lý';
+                } else if (activeMode === 'technician') {
+                    headerTitle.innerText = 'SmartStay AI Kỹ Thuật';
+                    headerSub.innerText = fullName + ' · Bảo trì & SLA';
+                } else {
+                    headerTitle.innerText = 'SmartStay AI Cư Dân';
+                    headerSub.innerText = fullName + ' (' + roomCode + ')';
+                }
+
+                chipsBar.innerHTML = '';
+                if (!chips.length) return;
+
+                var heading = document.createElement('div');
+                heading.className = 'ss-ai-chips-heading';
+                var pageLabel = tracker ? tracker.getPageTitle() : 'Trang hiện tại';
+                heading.innerHTML = '<span>Gợi ý cho "' + escapeAiHtml(pageLabel) + '"</span>';
+                chipsBar.appendChild(heading);
+
+                chips.forEach(function (label) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'ss-ai-chip';
+                    b.innerHTML = '<span>' + escapeAiHtml(label) + '</span><i class="bi bi-arrow-up-right" aria-hidden="true"></i>';
+                    b.addEventListener('click', function () {
+                        sendMessage(label);
+                    });
+                    chipsBar.appendChild(b);
+                });
+            }
+
+            function hideMentionMenu() {
+                if (!mentionMenuEl) return;
+                mentionMenuEl.classList.add('d-none');
+                mentionMenuEl.innerHTML = '';
+                mentionMenuItems = [];
+                mentionActiveIdx = 0;
+            }
+
+            function selectMention(item, replaceCurrentQuery) {
+                if (!item || !item.tag) return;
+                if (attachedMentions.indexOf(item.tag) < 0 && attachedMentions.length < 6) {
+                    attachedMentions.push(item.tag);
+                    renderAttachedMentions();
+                }
+                if (replaceCurrentQuery && inputEl) {
+                    var pos = inputEl.selectionStart || inputEl.value.length;
+                    var before = inputEl.value.slice(0, pos);
+                    var after = inputEl.value.slice(pos);
+                    var atIdx = before.lastIndexOf(AT);
+                    if (atIdx >= 0) {
+                        inputEl.value = before.slice(0, atIdx) + item.tag + ' ' + after;
+                        var nextPos = atIdx + item.tag.length + 1;
+                        inputEl.setSelectionRange(nextPos, nextPos);
+                    }
+                } else if (inputEl) {
+                    if (inputEl.value.indexOf(item.tag) < 0) {
+                        inputEl.value = (inputEl.value ? (inputEl.value.trimEnd() + ' ') : '') + item.tag + ' ';
+                    }
+                }
+                hideMentionMenu();
+                if (inputEl) {
+                    autoGrowTextarea();
+                    inputEl.focus();
+                }
+            }
+
+            function openMentionMenu(filterQuery, replaceCurrentQuery) {
+                if (!mentionMenuEl) return;
+                var tracker = getPageCtxTracker();
+                var catalog = tracker ? tracker.getMentionCatalog(serverRole, roomCode) : [];
+                var qLower = String(filterQuery || '').toLowerCase();
+                mentionMenuItems = catalog.filter(function (it) {
+                    if (!qLower) return true;
+                    return it.tag.toLowerCase().indexOf(qLower) >= 0 || it.label.toLowerCase().indexOf(qLower) >= 0;
+                }).slice(0, 7);
+
+                if (!mentionMenuItems.length) {
+                    hideMentionMenu();
+                    return;
+                }
+                mentionActiveIdx = 0;
+                renderMentionMenuList(replaceCurrentQuery);
+                mentionMenuEl.classList.remove('d-none');
+            }
+
+            function renderMentionMenuList(replaceCurrentQuery) {
+                if (!mentionMenuEl) return;
+                mentionMenuEl.innerHTML = '';
+                mentionMenuItems.forEach(function (it, idx) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.setAttribute('role', 'option');
+                    btn.setAttribute('aria-selected', idx === mentionActiveIdx ? 'true' : 'false');
+                    btn.className = 'ss-ai-mention-item' + (idx === mentionActiveIdx ? ' is-active' : '');
+                    btn.innerHTML =
+                        '<span class="ss-ai-mention-tag">' + escapeAiHtml(it.tag) + '</span>' +
+                        '<span class="ss-ai-mention-desc">' + escapeAiHtml(it.label) + '</span>';
+                    btn.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        selectMention(it, replaceCurrentQuery);
+                    });
+                    mentionMenuEl.appendChild(btn);
+                });
+            }
+
+            function autoGrowTextarea() {
+                if (!inputEl) return;
+                inputEl.style.height = 'auto';
+                inputEl.style.height = Math.min(92, Math.max(36, inputEl.scrollHeight)) + 'px';
             }
 
             function buildAiCardsHtml(cards) {
@@ -2123,10 +2756,10 @@
                     var titleHtml = '<div style="font-weight:700;font-size:11.5px;color:var(--ss-ink);margin-bottom:6px;">' + escapeAiHtml(c.title || '') + '</div>';
                     if (c.type === 'metrics' && Array.isArray(c.metrics)) {
                         var grid = c.metrics.map(function (m) {
-                            var color = m.tone === 'success' ? (isDark ? '#6EE7B7' : '#15803D') : (m.tone === 'danger' ? (isDark ? '#FDA4AF' : '#DC2626') : (m.tone === 'warning' ? (isDark ? '#FCD34D' : '#B45309') : (m.tone === 'primary' ? (isDark ? '#A5B4FC' : '#4338CA') : 'var(--ss-ink)')));
+                            var color = m.tone === 'success' ? (isDark ? '#6EE7B7' : '#15803D') : (m.tone === 'danger' ? (isDark ? '#FDA4AF' : '#BE123C') : (m.tone === 'warning' ? (isDark ? '#FCD34D' : '#B45309') : (m.tone === 'primary' ? (isDark ? '#A5B4FC' : '#4338CA') : 'var(--ss-ink)')));
                             return '<div style="background:var(--ss-input-bg);border:1px solid var(--ss-border);border-radius:8px;padding:6px 8px;">' +
                                 '<div style="font-size:10px;color:var(--ss-ink-muted);">' + escapeAiHtml(m.label) + '</div>' +
-                                '<div style="font-size:12px;font-weight:700;color:' + color + ';">' + escapeAiHtml(m.value) + '</div>' +
+                                '<div class="ss-tabular" style="font-size:12px;font-weight:700;color:' + color + ';">' + escapeAiHtml(m.value) + '</div>' +
                                 '</div>';
                         }).join('');
                         return '<div style="margin-top:8px;background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:10px;padding:8px;">' + titleHtml +
@@ -2135,7 +2768,7 @@
                     if (c.type === 'table' && Array.isArray(c.columns) && Array.isArray(c.rows)) {
                         var ths = c.columns.map(function (col) { return '<th style="padding:4px 6px;background:var(--ss-input-bg);color:var(--ss-ink);font-size:10.5px;white-space:nowrap;">' + escapeAiHtml(col) + '</th>'; }).join('');
                         var trs = c.rows.map(function (r) {
-                            return '<tr>' + r.map(function (cell) { return '<td style="padding:4px 6px;border-top:1px solid var(--ss-border);color:var(--ss-ink);font-size:11px;">' + escapeAiHtml(cell) + '</td>'; }).join('') + '</tr>';
+                            return '<tr>' + r.map(function (cell) { return '<td class="ss-tabular" style="padding:4px 6px;border-top:1px solid var(--ss-border);color:var(--ss-ink);font-size:11px;">' + escapeAiHtml(cell) + '</td>'; }).join('') + '</tr>';
                         }).join('');
                         return '<div style="margin-top:8px;background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:10px;padding:8px;">' + titleHtml +
                             '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></div></div>';
@@ -2179,13 +2812,13 @@
                         });
                         var body = await res.json();
                         if (res.ok && body && body.success) {
-                            btnRow.innerHTML = '<span class="badge bg-success-subtle text-success px-2 py-1">✅ Đã xác nhận &amp; thực thi</span>';
+                            btnRow.innerHTML = '<span class="badge bg-success-subtle text-success px-2 py-1"><i class="bi bi-check-circle me-1"></i>Đã xác nhận &amp; thực thi</span>';
                             appendBubble('bot', body.traLoi || body.message || 'Đã thực thi thành công.');
                         } else {
-                            btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">⚠️ ' + escapeAiHtml((body && body.message) || 'Không thể thực thi') + '</span>';
+                            btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">' + escapeAiHtml((body && body.message) || 'Không thể thực thi') + '</span>';
                         }
                     } catch (_) {
-                        btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">⚠️ Lỗi kết nối máy chủ</span>';
+                        btnRow.innerHTML = '<span class="badge bg-danger-subtle text-danger px-2 py-1">Lỗi kết nối máy chủ</span>';
                     }
                 });
 
@@ -2199,7 +2832,7 @@
                 bubble.appendChild(box);
             }
 
-            function appendBubble(sender, text, cards, pendingAction) {
+            function appendBubble(sender, text, cards, pendingAction, metaInfo) {
                 var row = document.createElement('div');
                 row.className = 'ss-ai-msg-row ' + (sender === 'user' ? 'user' : 'bot');
                 var bubble = document.createElement('div');
@@ -2209,6 +2842,12 @@
                 } else {
                     bubble.innerHTML = formatSafeAiMarkdown(text) + buildAiCardsHtml(cards);
                     if (pendingAction) appendPendingActionCard(bubble, pendingAction);
+                    if (metaInfo) {
+                        var meta = document.createElement('div');
+                        meta.className = 'ss-ai-msg-meta';
+                        meta.innerText = metaInfo;
+                        bubble.appendChild(meta);
+                    }
                 }
                 row.appendChild(bubble);
                 messagesEl.appendChild(row);
@@ -2220,22 +2859,25 @@
                 messagesEl.innerHTML = '';
                 var msg = currentGreeting || (
                     activeMode === 'admin'
-                        ? 'Xin chào ' + fullName + '! Tôi là AI Copilot Admin Hệ Thống.'
+                        ? 'Xin chào ' + fullName + '! Tôi là SmartStay AI Copilot [Admin Hệ Thống]. Tôi tự nhận biết trang bạn đang mở để hỗ trợ phân tích số liệu và điều phối vận hành.'
                         : activeMode === 'manager'
-                            ? 'Xin chào ' + fullName + '! Tôi là AI Điều Hành Ban Quản Lý.'
+                            ? 'Xin chào ' + fullName + '! Tôi là SmartStay AI Copilot [Ban Quản Lý].'
                             : activeMode === 'technician'
-                                ? 'Xin chào ' + fullName + '! Tôi là AI Hỗ Trợ Kỹ Thuật Viên (chỉ hiển thị sự cố & bảo trì).'
+                                ? 'Xin chào ' + fullName + '! Tôi là SmartStay AI Kỹ Thuật (phạm vi sự cố & SLA bảo trì).'
                                 : 'Xin chào ' + fullName + ' (' + roomCode + ')! Tôi là SmartStay AI Concierge cho Cư dân.'
                 );
                 appendBubble('bot', msg);
             }
 
             async function bootstrapAiCopilot() {
+                renderContextPill();
                 renderHeaderAndChips();
                 renderDefaultGreeting();
                 if (serverUserId <= 0) return;
                 try {
-                    var res = await fetch('/api/tro-ly/bootstrap', { credentials: 'same-origin' });
+                    var snap = getCurrentContextSnapshot();
+                    var qs = '?route=' + encodeURIComponent(snap.route || '') + '&activeTab=' + encodeURIComponent(snap.activeTab || '');
+                    var res = await fetch('/api/tro-ly/bootstrap' + qs, { credentials: 'same-origin' });
                     if (!res.ok) return;
                     var payload = await res.json();
                     var d = payload && payload.data;
@@ -2257,32 +2899,49 @@
                 } catch (_) { }
             }
 
+            function modeLabelOf(m) {
+                if (m === 'deep') return 'Phân tích sâu';
+                if (m === 'quick') return 'Tóm tắt nhanh';
+                return 'Tự động';
+            }
+
             async function sendMessage(overrideText) {
                 var text = (typeof overrideText === 'string' ? overrideText : inputEl.value).trim();
                 if (!text) return;
 
+                hideMentionMenu();
                 appendBubble('user', text);
                 if (typeof overrideText !== 'string') {
                     inputEl.value = '';
+                    autoGrowTextarea();
                 }
 
-                var typingBubble = appendBubble('bot', '⏳ AI đang phân tích ngữ cảnh & truy xuất dữ liệu...');
+                var pageContext = getCurrentContextSnapshot();
+                if (sendBtn) sendBtn.disabled = true;
+                var typingBubble = appendBubble('bot', 'Đang đối chiếu ngữ cảnh trang & dữ liệu Supabase...');
                 try {
                     var apiRes = await fetch('/api/tro-ly/chat', {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ TinNhan: text })
+                        body: JSON.stringify({
+                            TinNhan: text,
+                            PageContext: pageContext
+                        })
                     });
 
-                    var replyText = 'Trợ lý AI SmartStay sẵn sàng hỗ trợ bạn!';
+                    var replyText = 'Trợ lý AI SmartStay sẵn sàng hỗ trợ bạn.';
                     var cards = [];
                     var pendingAction = null;
+                    var metaLabel = '';
                     if (apiRes.ok) {
                         var data = await apiRes.json();
                         replyText = (data && (data.traLoi || data.TraLoi)) || replyText;
                         cards = (data && data.cards) || [];
                         pendingAction = (data && data.pendingAction) || null;
+                        var appliedModeLabel = modeLabelOf((data && data.appliedMode) || answerMode);
+                        var sharedLabel = (data && data.sharedPageTitle) ? (' · Ngữ cảnh: ' + data.sharedPageTitle) : '';
+                        metaLabel = appliedModeLabel + sharedLabel;
                         if (data && Array.isArray(data.quickChips) && data.quickChips.length) {
                             renderHeaderAndChips(data.quickChips);
                         }
@@ -2292,8 +2951,16 @@
                     }
                     typingBubble.innerHTML = formatSafeAiMarkdown(replyText) + buildAiCardsHtml(cards);
                     if (pendingAction) appendPendingActionCard(typingBubble, pendingAction);
+                    if (metaLabel) {
+                        var meta = document.createElement('div');
+                        meta.className = 'ss-ai-msg-meta';
+                        meta.innerText = metaLabel;
+                        typingBubble.appendChild(meta);
+                    }
                 } catch (err) {
                     typingBubble.innerText = 'Không kết nối được máy chủ AI lúc này, vui lòng thử lại sau.';
+                } finally {
+                    if (sendBtn) sendBtn.disabled = false;
                 }
                 messagesEl.scrollTop = messagesEl.scrollHeight;
             }
@@ -2302,37 +2969,148 @@
             var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (popup) popup.inert = true;
 
+            function syncPanelLayoutClasses(isOpen) {
+                var effectiveSidePanel = isOpen && (panelMode === 'sidepanel' || !isDesktopViewport());
+                var effectiveFloating = isOpen && panelMode === 'floating' && isDesktopViewport();
+                root.classList.toggle('is-open', isOpen);
+                root.classList.toggle('is-sidepanel', effectiveSidePanel);
+                root.classList.toggle('is-floating', effectiveFloating);
+                document.body.classList.toggle('ss-ai-sidepanel-open', effectiveSidePanel);
+
+                launcherBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                if (topbarAiBtn) topbarAiBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                if (dockToggleIcon && dockToggleBtn) {
+                    var inSide = panelMode === 'sidepanel';
+                    dockToggleIcon.className = inSide ? 'bi bi-pip' : 'bi bi-layout-sidebar-inset-reverse';
+                    dockToggleBtn.title = inSide ? 'Chuyển sang dạng cửa sổ nổi' : 'Gắn thành ngăn trượt bên phải';
+                }
+
+                // Kích hoạt sự kiện resize sau animation để biểu đồ canvas/SVG vẽ lại khớp chiều rộng mới
+                setTimeout(function () {
+                    window.dispatchEvent(new Event('resize'));
+                }, reducedMotion ? 20 : 340);
+            }
+
             function openAiMorph() {
-                root.classList.add('is-open');
-                launcherBtn.setAttribute('aria-expanded', 'true');
+                renderContextPill();
+                renderHeaderAndChips();
+                syncPanelLayoutClasses(true);
                 if (popup) popup.inert = false;
                 setTimeout(function () {
                     if (root.classList.contains('is-open')) {
                         inputEl.focus({ preventScroll: true });
                         messagesEl.scrollTop = messagesEl.scrollHeight;
                     }
-                }, reducedMotion ? 0 : 280);
+                }, reducedMotion ? 0 : 260);
             }
 
             function closeAiMorph() {
-                root.classList.remove('is-open');
-                launcherBtn.setAttribute('aria-expanded', 'false');
+                hideMentionMenu();
+                syncPanelLayoutClasses(false);
                 if (popup) popup.inert = true;
-                launcherBtn.focus({ preventScroll: true });
             }
 
-            launcherBtn.addEventListener('click', function () {
+            function toggleAiPanel() {
                 if (root.classList.contains('is-open')) closeAiMorph();
                 else openAiMorph();
-            });
+            }
 
+            launcherBtn.addEventListener('click', toggleAiPanel);
+            if (topbarAiBtn) topbarAiBtn.addEventListener('click', toggleAiPanel);
+            if (backdropEl) backdropEl.addEventListener('click', closeAiMorph);
             closeBtn.addEventListener('click', closeAiMorph);
+
+            if (dockToggleBtn) {
+                dockToggleBtn.addEventListener('click', function () {
+                    panelMode = panelMode === 'sidepanel' ? 'floating' : 'sidepanel';
+                    try { localStorage.setItem(PANEL_MODE_KEY, panelMode); } catch (_) { }
+                    if (root.classList.contains('is-open')) {
+                        syncPanelLayoutClasses(true);
+                    }
+                });
+            }
+
+            window.addEventListener('resize', function () {
+                if (root.classList.contains('is-open')) {
+                    syncPanelLayoutClasses(true);
+                }
+            }, { passive: true });
+
+            if (modeSelectEl) {
+                modeSelectEl.addEventListener('change', function () {
+                    answerMode = modeSelectEl.value || 'auto';
+                    try { localStorage.setItem(AI_MODE_KEY, answerMode); } catch (_) { }
+                });
+            }
+
+            if (mentionTriggerBtn) {
+                mentionTriggerBtn.addEventListener('click', function () {
+                    if (mentionMenuEl && !mentionMenuEl.classList.contains('d-none')) {
+                        hideMentionMenu();
+                    } else {
+                        openMentionMenu('', false);
+                    }
+                });
+            }
+
             popup.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape') {
+                    if (mentionMenuEl && !mentionMenuEl.classList.contains('d-none')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        hideMentionMenu();
+                        return;
+                    }
                     e.preventDefault();
                     e.stopPropagation();
                     closeAiMorph();
                 }
+            });
+
+            inputEl.addEventListener('input', function () {
+                autoGrowTextarea();
+                var pos = inputEl.selectionStart || inputEl.value.length;
+                var before = inputEl.value.slice(0, pos);
+                var atIdx = before.lastIndexOf(AT);
+                if (atIdx >= 0 && (atIdx === 0 || /\s/.test(before.charAt(atIdx - 1)))) {
+                    var query = before.slice(atIdx + 1);
+                    if (query.indexOf(' ') < 0 && query.length <= 24) {
+                        openMentionMenu(query, true);
+                        return;
+                    }
+                }
+                hideMentionMenu();
+            });
+
+            inputEl.addEventListener('keydown', function (e) {
+                if (mentionMenuEl && !mentionMenuEl.classList.contains('d-none') && mentionMenuItems.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        mentionActiveIdx = (mentionActiveIdx + 1) % mentionMenuItems.length;
+                        renderMentionMenuList(true);
+                        return;
+                    }
+                    if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        mentionActiveIdx = (mentionActiveIdx - 1 + mentionMenuItems.length) % mentionMenuItems.length;
+                        renderMentionMenuList(true);
+                        return;
+                    }
+                    if (e.key === 'Enter' || e.key === 'Tab') {
+                        e.preventDefault();
+                        selectMention(mentionMenuItems[mentionActiveIdx], true);
+                        return;
+                    }
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            window.addEventListener('smartstay:page-context-changed', function () {
+                renderContextPill();
+                renderHeaderAndChips();
             });
 
             // Back-to-top Progress Ring gắn trực tiếp vào sự kiện cuộn thật (window.scrollY)
@@ -2363,16 +3141,12 @@
 
             clearBtn.addEventListener('click', async function () {
                 try { await fetch('/api/tro-ly/history', { method: 'DELETE', credentials: 'same-origin' }); } catch (_) { }
+                attachedMentions = [];
+                renderAttachedMentions();
                 renderDefaultGreeting();
             });
 
             sendBtn.addEventListener('click', function () { sendMessage(); });
-            inputEl.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    sendMessage();
-                }
-            });
 
             bootstrapAiCopilot();
 

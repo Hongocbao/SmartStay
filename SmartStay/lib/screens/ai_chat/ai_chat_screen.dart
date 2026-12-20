@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../providers/ai_chat_provider.dart';
+import '../../providers/ai_page_context_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
@@ -72,6 +73,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     final auth = context.read<AuthProvider>();
     final prov = context.read<AiChatProvider>();
+    final pageCtx = context.maybeRead<AiPageContextProvider>();
 
     if (textToSend == null) {
       _inputController.clear();
@@ -82,6 +84,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       currentUser: auth.user,
       forceAdminMode: auth.effectiveAiRoleMode != 'resident',
       roleMode: auth.effectiveAiRoleMode,
+      pageContext: pageCtx?.buildApiPayload(),
     );
     if (!mounted) return;
 
@@ -302,16 +305,31 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Widget _buildChatPanel(AiChatProvider aiProv, AuthProvider auth) {
-    final quickCommands = aiProv.quickChips;
+    final pageCtx = context.maybeWatch<AiPageContextProvider>();
     final roleMode = auth.effectiveAiRoleMode;
+    final quickCommands = pageCtx != null
+        ? pageCtx.quickSuggestionsForCurrentPage(
+            roleMode,
+            hasRoom: auth.isAdmin || auth.hasAssignedRoom,
+          )
+        : aiProv.quickChips.take(3).toList();
+    final currentMode = pageCtx?.mode ?? 'auto';
+    final surface = SmartStayColors.surfaceOf(context);
+    final subtle = SmartStayColors.surfaceSubtleOf(context);
+    final border = SmartStayColors.borderOf(context);
+    final ink = SmartStayColors.inkOf(context);
+    final mutedInk = SmartStayColors.mutedInkOf(context);
+    final accent = SmartStayColors.accentOf(context);
+    final accentSoft = SmartStayColors.accentSoftOf(context);
+    final isDark = SmartStayColors.isDark(context);
 
     return Container(
-      height: 560,
+      height: 580,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SmartStayColors.surfaceOf(context),
+        color: surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: SmartStayColors.borderOf(context)),
+        border: Border.all(color: border),
       ),
       child: Column(
         children: [
@@ -321,13 +339,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
               Container(
                 width: 38,
                 height: 38,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
-                  ),
+                  color: accentSoft,
                 ),
-                child: const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
+                child: Icon(Icons.auto_awesome_outlined, color: accent, size: 19),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -336,9 +352,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   children: [
                     Text(
                       'SmartStay AI Copilot (${aiProv.activeRoleLabel})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
+                        color: ink,
                       ),
                     ),
                     Row(
@@ -349,7 +366,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           child: Text(
                             roleMode == 'resident'
                                 ? 'Phiên bảo mật Cư dân ${auth.user?.fullName ?? ""} (${auth.user?.effectiveRoomCode ?? "Chưa có phòng"})'
-                                : 'Phiên bảo mật ${aiProv.activeRoleLabel} • ${auth.user?.fullName ?? ""}',
+                                : 'Phiên bảo mật ${aiProv.activeRoleLabel} · ${auth.user?.fullName ?? ""}',
                             style: TextStyle(fontSize: 11, color: SmartStayColors.successOf(context)),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -370,33 +387,37 @@ class _AiChatScreenState extends State<AiChatScreen> {
               itemCount: aiProv.messages.length + (aiProv.isTyping ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index == aiProv.messages.length && aiProv.isTyping) {
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: SmartStayColors.surfaceSubtleOf(context),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: SmartStayColors.borderOf(context)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF8B5CF6),
+                  return Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: subtle,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: accent,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Agentic AI đang phân tích & gọi công cụ tự hành...',
-                            style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              'AI đang đối chiếu ngữ cảnh & dữ liệu Supabase...',
+                              style: TextStyle(fontSize: 12, color: mutedInk),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -412,9 +433,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     constraints: const BoxConstraints(maxWidth: 520),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                     decoration: BoxDecoration(
-                      color: isMe ? const Color(0xFF4F46E5) : const Color(0xFFF8FAFC),
+                      color: isMe
+                          ? (isDark
+                              ? SmartStayColors.accentFillDark
+                              : SmartStayColors.accent)
+                          : subtle,
                       borderRadius: BorderRadius.circular(14),
-                      border: isMe ? null : Border.all(color: SmartStayColors.borderOf(context)),
+                      border: isMe ? null : Border.all(color: border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,7 +448,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           msg.content,
                           style: TextStyle(
                             fontSize: 13,
-                            color: isMe ? Colors.white : const Color(0xFF1E293B),
+                            color: isMe ? Colors.white : ink,
                             height: 1.45,
                           ),
                         ),
@@ -437,15 +462,25 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                 aiProv.cancelPendingAction(msg.id),
                           ),
                         const SizedBox(height: 4),
-                        Align(
-                          alignment: Alignment.bottomRight,
-                          child: Text(
-                            AppFormatters.dateTime(msg.timestamp),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: isMe ? Colors.white70 : const Color(0xFF94A3B8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!isMe &&
+                                msg.metaLabel != null &&
+                                msg.metaLabel!.isNotEmpty) ...[
+                              Text(
+                                '${msg.metaLabel} · ',
+                                style: TextStyle(fontSize: 10, color: mutedInk),
+                              ),
+                            ],
+                            Text(
+                              AppFormatters.dateTime(msg.timestamp),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: isMe ? Colors.white70 : mutedInk,
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -457,7 +492,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
           const Divider(height: 16),
 
-          // Các chip gợi ý theo đúng vai trò đang đăng nhập (touch target >= 44dp)
+          // 3 chip gợi ý theo đúng vai trò & màn hình (touch target >= 44dp)
           SizedBox(
             height: 44,
             child: ListView.separated(
@@ -471,11 +506,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    side: BorderSide(color: SmartStayColors.borderOf(context)),
+                    side: BorderSide(color: border),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
                   ),
                   child: Text(
-                    '⚡ $cmd',
+                    cmd,
                     style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
                   ),
                 );
@@ -484,40 +519,75 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Ô nhập tin nhắn
+          // Ô nhập tin nhắn + Dropdown chế độ (Tự động / Phân tích sâu / Chỉ tóm tắt nhanh)
           Row(
             children: [
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: SmartStayColors.inputFillOf(context),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: border),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: currentMode,
+                    dropdownColor: surface,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                      fontFamily: SmartStayTypography.fontFamily,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'auto', child: Text('Tự động')),
+                      DropdownMenuItem(value: 'deep', child: Text('Phân tích sâu')),
+                      DropdownMenuItem(value: 'quick', child: Text('Chỉ tóm tắt nhanh')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) pageCtx?.setMode(v);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                   controller: _inputController,
                   onSubmitted: (_) => _sendMessage(),
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: 13, color: ink),
                   decoration: InputDecoration(
-                    hintText: 'Hỏi AI bất kỳ điều gì hoặc ra lệnh báo hỏng thiết bị...',
+                    hintText: 'Hỏi AI hoặc gõ @ để gắn thẻ ngữ cảnh...',
                     filled: true,
                     fillColor: SmartStayColors.inputFillOf(context),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
+                      borderSide: BorderSide(color: border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: SmartStayColors.borderOf(context)),
+                      borderSide: BorderSide(color: border),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: () => _sendMessage(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              SizedBox(
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () => _sendMessage(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark
+                        ? SmartStayColors.accentFillDark
+                        : SmartStayColors.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Icon(Icons.send_rounded, size: 18, semanticLabel: 'Gửi tin nhắn'),
                 ),
-                child: const Icon(Icons.send_rounded, size: 18),
               ),
             ],
           ),

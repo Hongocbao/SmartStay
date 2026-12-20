@@ -8,6 +8,7 @@ import 'providers/invoice_provider.dart';
 import 'providers/ticket_provider.dart';
 import 'providers/community_provider.dart';
 import 'providers/ai_chat_provider.dart';
+import 'providers/ai_page_context_provider.dart';
 import 'providers/admin_provider.dart';
 import 'providers/room_discovery_provider.dart';
 import 'providers/social_chat_provider.dart';
@@ -45,6 +46,9 @@ class SmartStayApp extends StatelessWidget {
           create: (_) => CommunityProvider(),
         ),
         ChangeNotifierProvider<AiChatProvider>(create: (_) => AiChatProvider()),
+        ChangeNotifierProvider<AiPageContextProvider>(
+          create: (_) => AiPageContextProvider(),
+        ),
         ChangeNotifierProvider<AdminProvider>(create: (_) => AdminProvider()),
         ChangeNotifierProvider<RoomDiscoveryProvider>(
           create: (_) => RoomDiscoveryProvider(),

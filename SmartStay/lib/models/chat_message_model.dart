@@ -90,7 +90,7 @@ class AiPendingActionModel {
       actionId: (json['actionId'] ?? '').toString(),
       toolName: (json['toolName'] ?? '').toString(),
       title: (json['title'] ?? 'Xác nhận thao tác').toString(),
-      summary: (json['summary'] ?? '').toString(),
+      summary: (json['description'] ?? json['summary'] ?? '').toString(),
       confirmLabel: (json['confirmLabel'] ?? 'Xác nhận').toString(),
       isDestructive: json['isDestructive'] == true,
       status: (json['status'] ?? 'pending').toString(),
@@ -123,6 +123,7 @@ class ChatMessageModel {
   final bool isPending;
   final List<AiCardModel> cards;
   final AiPendingActionModel? pendingAction;
+  final String? metaLabel;
 
   ChatMessageModel({
     required this.id,
@@ -132,6 +133,7 @@ class ChatMessageModel {
     this.isPending = false,
     this.cards = const [],
     this.pendingAction,
+    this.metaLabel,
   });
 
   ChatMessageModel copyWith({
@@ -139,6 +141,7 @@ class ChatMessageModel {
     bool? isPending,
     List<AiCardModel>? cards,
     AiPendingActionModel? pendingAction,
+    String? metaLabel,
   }) {
     return ChatMessageModel(
       id: id,
@@ -148,6 +151,7 @@ class ChatMessageModel {
       isPending: isPending ?? this.isPending,
       cards: cards ?? this.cards,
       pendingAction: pendingAction ?? this.pendingAction,
+      metaLabel: metaLabel ?? this.metaLabel,
     );
   }
 

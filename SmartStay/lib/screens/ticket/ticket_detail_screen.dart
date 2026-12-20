@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../../models/ticket_model.dart';
+import '../../providers/ai_page_context_provider.dart';
 import '../../providers/ticket_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/social_chat_provider.dart';
@@ -30,6 +31,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Timer? _commentsPollTimer;
   bool _isPollingComments = false;
   bool _isSendingComment = false;
+  AiPageContextProvider? _aiPageCtx;
 
   bool _isStaffRole(BuildContext ctx) {
     final roleLower = ctx.read<AuthProvider>().currentRole.toLowerCase();
@@ -59,6 +61,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _aiPageCtx = context.maybeRead<AiPageContextProvider>();
+      _aiPageCtx?.setSelectedEntity(
+        AiSelectedEntity(
+          type: 'incident',
+          code: widget.ticket.ticketCode,
+          label: widget.ticket.title,
+        ),
+      );
       _refreshComments(silent: false);
       _commentsPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
         if (mounted) {
@@ -70,6 +80,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   @override
   void dispose() {
+    _aiPageCtx?.clearSelectedEntity(widget.ticket.ticketCode);
     _commentsPollTimer?.cancel();
     _scrollController.dispose();
     _commentController.dispose();

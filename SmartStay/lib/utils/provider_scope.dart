@@ -50,26 +50,31 @@ class ChangeNotifierProvider<T extends ChangeNotifier> extends SingleChildWidget
     super.child,
   }) : create = null;
 
-  static T of<T extends ChangeNotifier>(
+  static T? maybeOf<T extends ChangeNotifier>(
     BuildContext context, {
     bool listen = true,
   }) {
     if (listen) {
       final scope = context
           .dependOnInheritedWidgetOfExactType<_InheritedNotifierScope<T>>();
-      if (scope == null || scope.notifier == null) {
-        throw FlutterError('ChangeNotifierProvider<$T> not found in context.');
-      }
-      return scope.notifier!;
+      return scope?.notifier;
     } else {
       final element = context
           .getElementForInheritedWidgetOfExactType<_InheritedNotifierScope<T>>();
       final widget = element?.widget as _InheritedNotifierScope<T>?;
-      if (widget == null || widget.notifier == null) {
-        throw FlutterError('ChangeNotifierProvider<$T> not found in context.');
-      }
-      return widget.notifier!;
+      return widget?.notifier;
     }
+  }
+
+  static T of<T extends ChangeNotifier>(
+    BuildContext context, {
+    bool listen = true,
+  }) {
+    final notifier = maybeOf<T>(context, listen: listen);
+    if (notifier == null) {
+      throw FlutterError('ChangeNotifierProvider<$T> not found in context.');
+    }
+    return notifier;
   }
 
   @override
@@ -158,4 +163,10 @@ extension ProviderContextExtension on BuildContext {
 
   T read<T extends ChangeNotifier>() =>
       ChangeNotifierProvider.of<T>(this, listen: false);
+
+  T? maybeWatch<T extends ChangeNotifier>() =>
+      ChangeNotifierProvider.maybeOf<T>(this, listen: true);
+
+  T? maybeRead<T extends ChangeNotifier>() =>
+      ChangeNotifierProvider.maybeOf<T>(this, listen: false);
 }

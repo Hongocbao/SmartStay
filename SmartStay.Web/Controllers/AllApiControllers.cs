@@ -1189,11 +1189,14 @@ public class TroLyAiController : ControllerBase
     }
 
     [HttpGet("bootstrap")]
-    public async Task<IActionResult> Bootstrap(CancellationToken ct)
+    public async Task<IActionResult> Bootstrap(
+        [FromQuery] string? route = null,
+        [FromQuery] string? activeTab = null,
+        CancellationToken ct = default)
     {
         try
         {
-            var dto = await _copilot.GetBootstrapAsync(User, ct);
+            var dto = await _copilot.GetBootstrapAsync(User, route, activeTab, ct);
             if (dto == null) return Unauthorized(new { success = false, message = "Phiên đăng nhập không hợp lệ." });
             return Ok(new { success = true, data = dto });
         }

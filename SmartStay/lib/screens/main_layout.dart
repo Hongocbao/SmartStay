@@ -6,11 +6,13 @@ import '../services/local_storage_service.dart';
 import '../theme/smartstay_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/admin_provider.dart';
+import '../providers/ai_page_context_provider.dart';
 import '../providers/invoice_provider.dart';
 import '../providers/room_discovery_provider.dart';
 import '../providers/social_chat_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../providers/community_provider.dart';
+import '../utils/formatters.dart';
 import 'home/home_screen.dart';
 import 'invoice/invoice_list_screen.dart';
 import 'ticket/ticket_list_screen.dart';
@@ -334,6 +336,157 @@ class _MainLayoutState extends State<MainLayout> {
       }
     }
     return 'Tổng quan';
+  }
+
+  void _syncAiPageContext(AuthProvider auth, int safeIndex) {
+    final pageCtx = context.maybeRead<AiPageContextProvider>();
+    if (pageCtx == null) return;
+
+    final isSocialPrivate = !auth.isAdmin && safeIndex == 8;
+    if (isSocialPrivate) {
+      pageCtx.updateScreenContext(
+        route: '/resident/social_chat',
+        pageTitle: '',
+        isPrivateScreen: true,
+      );
+      return;
+    }
+
+    final title = _getCurrentPageTitle(auth.isAdmin, auth.hasAssignedRoom, safeIndex);
+    final adminProv = context.read<AdminProvider>();
+    final invoiceProv = context.read<InvoiceProvider>();
+    final ticketProv = context.read<TicketProvider>();
+    final discoveryProv = context.read<RoomDiscoveryProvider>();
+
+    if (auth.isAdmin) {
+      final summary = adminProv.summary;
+      final route = switch (safeIndex) {
+        0 => '/Home/Index',
+        1 => '/Phong/SoDo',
+        2 => '/SuCo/Kanban',
+        3 => '/Admin/IoT',
+        4 => '/HoaDon/Index',
+        5 => '/HopDong/Index',
+        6 => '/ThongBao/Index',
+        7 => '/CauHinh/Index',
+        8 => '/Admin/AiCopilot',
+        9 => '/resident/discovery',
+        10 => '/Phong/QuanLyDangPhong',
+        _ => '/Home/Index',
+      };
+      final metrics = switch (safeIndex) {
+        0 => [
+            AiVisibleMetric(
+              label: 'Tỷ lệ lấp đầy',
+              value: '${summary.occupancyRate.toStringAsFixed(1)}% (${summary.occupiedRooms}/${summary.totalRooms})',
+            ),
+            AiVisibleMetric(
+              label: 'Doanh thu kỳ',
+              value: AppFormatters.currency(summary.monthlyRevenue),
+            ),
+            AiVisibleMetric(
+              label: 'Công nợ chưa thu',
+              value: '${AppFormatters.currency(summary.uncollectedAmount)} (${summary.uncollectedInvoices} HĐ)',
+            ),
+            AiVisibleMetric(
+              label: 'Sự cố mở',
+              value: '${ticketProv.tickets.where((t) => t.status != "Hoàn thành").length} phiếu',
+            ),
+          ],
+        1 || 10 => [
+            AiVisibleMetric(label: 'Phòng trống', value: '${summary.emptyRooms}'),
+            AiVisibleMetric(label: 'Đang ở', value: '${summary.occupiedRooms}/${summary.totalRooms}'),
+            AiVisibleMetric(label: 'Bảo trì', value: '${summary.maintenanceRooms}'),
+            AiVisibleMetric(
+              label: 'Phiếu ĐK chờ duyệt',
+              value: '${discoveryProv.pendingRegistrationsCount} phiếu',
+            ),
+          ],
+        2 => [
+            AiVisibleMetric(
+              label: 'Chờ xử lý',
+              value: '${ticketProv.tickets.where((t) => t.status == "Chờ xử lý").length}',
+            ),
+            AiVisibleMetric(
+              label: 'Đang sửa',
+              value: '${ticketProv.tickets.where((t) => t.status == "Đang sửa" || t.status == "Đang xử lý").length}',
+            ),
+            AiVisibleMetric(
+              label: 'Hoàn thành',
+              value: '${ticketProv.tickets.where((t) => t.status == "Hoàn thành").length}',
+            ),
+          ],
+        4 => [
+            AiVisibleMetric(
+              label: 'Doanh thu',
+              value: AppFormatters.currency(summary.monthlyRevenue),
+            ),
+            AiVisibleMetric(
+              label: 'Chưa thu',
+              value: '${summary.uncollectedInvoices} hóa đơn (${AppFormatters.currency(summary.uncollectedAmount)})',
+            ),
+          ],
+        _ => const <AiVisibleMetric>[],
+      };
+
+      pageCtx.updateScreenContext(
+        route: route,
+        pageTitle: title,
+        visibleMetrics: metrics,
+      );
+      return;
+    }
+
+    // Cư dân (chỉ số liệu thuộc đúng phòng của chính cư dân hoặc phòng trống công khai ở Khám phá)
+    final roomCode = auth.assignedRoomCode;
+    final hasRoom = auth.hasAssignedRoom && roomCode != null && roomCode.isNotEmpty;
+    final route = switch (safeIndex) {
+      0 => '/resident/home',
+      1 => '/resident/invoices',
+      2 => _residentServiceTab == 0
+          ? '/resident/services/split'
+          : '/resident/services/meter',
+      3 => '/CuDan/AiConcierge',
+      4 => '/resident/tickets',
+      5 => '/ThongBao/Index',
+      6 => '/resident/profile',
+      7 => '/resident/discovery',
+      _ => '/resident/home',
+    };
+    final activeTab = safeIndex == 2
+        ? (_residentServiceTab == 0 ? 'Chia tiền phòng' : 'Ghi chỉ số điện nước')
+        : '';
+
+    final unpaidInv = hasRoom ? invoiceProv.currentUnpaidInvoice : null;
+    final openMyTickets = hasRoom
+        ? ticketProv.tickets.where((t) => t.status != 'Hoàn thành').length
+        : 0;
+    final openDiscoveryCount = discoveryProv.listings
+        .where((r) => r.status == 'Trống' && r.isOpenForRent)
+        .length;
+
+    final metrics = <AiVisibleMetric>[
+      if (hasRoom) AiVisibleMetric(label: 'Phòng của bạn', value: roomCode),
+      if (safeIndex == 1 && unpaidInv != null)
+        AiVisibleMetric(
+          label: 'Hóa đơn ${unpaidInv.invoiceCode}',
+          value: '${AppFormatters.currency(unpaidInv.totalAmount)} (${unpaidInv.status})',
+        ),
+      if ((safeIndex == 0 || safeIndex == 4) && hasRoom)
+        AiVisibleMetric(label: 'Sự cố đang mở', value: '$openMyTickets phiếu'),
+      if (safeIndex == 7)
+        AiVisibleMetric(label: 'Phòng trống mở thuê', value: '$openDiscoveryCount phòng'),
+    ];
+
+    pageCtx.updateScreenContext(
+      route: route,
+      pageTitle: title,
+      activeTab: activeTab,
+      selectedEntity: hasRoom
+          ? AiSelectedEntity(type: 'room', code: roomCode, label: 'Phòng $roomCode')
+          : null,
+      visibleMetrics: metrics,
+    );
   }
 
   Widget _buildEditorialSidebar(
@@ -834,6 +987,11 @@ class _MainLayoutState extends State<MainLayout> {
       safeIndex,
     );
 
+    final isHiddenAiTopbar = (auth.isAdmin && safeIndex == 8) ||
+        (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8));
+    final aiPageCtx = context.maybeWatch<AiPageContextProvider>();
+    final isAiPanelOpen = aiPageCtx?.isPanelOpen ?? false;
+
     return Container(
       height: 60,
       padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 24),
@@ -864,6 +1022,53 @@ class _MainLayoutState extends State<MainLayout> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (!isHiddenAiTopbar && aiPageCtx != null) ...[
+            Semantics(
+              button: true,
+              label: isAiPanelOpen
+                  ? 'Đóng ngăn Trợ lý AI Copilot'
+                  : 'Mở ngăn Trợ lý AI Copilot',
+              child: OutlinedButton.icon(
+                key: const Key('topbar_ai_copilot_btn'),
+                onPressed: aiPageCtx.togglePanelOpen,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(40, 38),
+                  padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 12),
+                  backgroundColor: isAiPanelOpen
+                      ? SmartStayColors.accentSoftOf(context)
+                      : Colors.transparent,
+                  foregroundColor: isAiPanelOpen
+                      ? SmartStayColors.accentOf(context)
+                      : inkColor,
+                  side: BorderSide(
+                    color: isAiPanelOpen
+                        ? SmartStayColors.accentOf(context)
+                        : topbarBorder,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: Icon(
+                  Icons.view_sidebar_outlined,
+                  size: 17,
+                  color: isAiPanelOpen
+                      ? SmartStayColors.accentOf(context)
+                      : mutedColor,
+                ),
+                label: isCompact
+                    ? const SizedBox.shrink()
+                    : const Text(
+                        'AI Copilot',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           IconButton(
             tooltip: 'Làm mới dữ liệu',
             onPressed: _isSyncing ? null : () => _triggerRealtimeSync(silent: false),
@@ -1061,6 +1266,18 @@ class _MainLayoutState extends State<MainLayout> {
         : rawSafeIndex;
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
+    final isDesktopWide = screenWidth >= 1024;
+    final aiPageCtx = context.maybeWatch<AiPageContextProvider>();
+    final hideAiOverlay = (auth.isAdmin && safeIndex == 8) ||
+        (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8));
+    final showDockedSidePanel = isDesktopWide &&
+        !hideAiOverlay &&
+        (aiPageCtx?.isPanelOpen ?? false) &&
+        (aiPageCtx?.useDockedSidePanel ?? true);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncAiPageContext(auth, safeIndex);
+    });
 
     final List<int> mobileScreenMap = auth.isAdmin
         ? const [0, 1, 10, 2]
@@ -1207,10 +1424,10 @@ class _MainLayoutState extends State<MainLayout> {
                           ),
                         ),
                       ),
-                      if (!((auth.isAdmin && safeIndex == 8) ||
-                          (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8))))
+                      if (!hideAiOverlay)
                         Positioned.fill(
                           child: _DraggableAiOverlay(
+                            isDesktopWide: isDesktopWide,
                             scrollProgress: _scrollProgress,
                             showBackToTop: _showBackToTop,
                             onBackToTop: () {
@@ -1233,6 +1450,18 @@ class _MainLayoutState extends State<MainLayout> {
               ],
             ),
           ),
+          if (showDockedSidePanel && aiPageCtx != null)
+            SizedBox(
+              key: const Key('flutter_ai_docked_sidepanel'),
+              width: 372,
+              child: AiCopilotPanel(
+                isDockedSidePanel: true,
+                canToggleDockMode: true,
+                onClose: () => aiPageCtx.setPanelOpen(false),
+                onToggleDockMode: () => aiPageCtx.setUseDockedSidePanel(false),
+                onOpenFullScreen: () => _onTabSelected(auth.isAdmin ? 8 : 3),
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: isDesktop
@@ -1285,12 +1514,14 @@ class _DraggableAiOverlay extends StatefulWidget {
   final double scrollProgress;
   final bool showBackToTop;
   final VoidCallback? onBackToTop;
+  final bool isDesktopWide;
 
   const _DraggableAiOverlay({
     required this.onOpenFullScreen,
     this.scrollProgress = 0.0,
     this.showBackToTop = false,
     this.onBackToTop,
+    this.isDesktopWide = false,
   });
 
   @override
@@ -1329,6 +1560,7 @@ class _DraggableAiOverlayState extends State<_DraggableAiOverlay> {
                   scrollProgress: widget.scrollProgress,
                   showBackToTop: widget.showBackToTop,
                   onBackToTop: widget.onBackToTop,
+                  isDesktopWide: widget.isDesktopWide,
                 ),
               ),
             ),

@@ -3,10 +3,42 @@ using System.Collections.Generic;
 
 namespace SmartStay.Web.Dtos;
 
+public sealed class AiSelectedEntityDto
+{
+    public string? Type { get; set; } // room | invoice | incident | booking | contract
+    public string? Code { get; set; } // P.305 | HD-... | SC-... | DKP-...
+    public string? Label { get; set; }
+}
+
+public sealed class AiVisibleMetricDto
+{
+    public string? Label { get; set; }
+    public string? Value { get; set; }
+}
+
+public sealed class AiPageContextDto
+{
+    public string? Route { get; set; }
+    public string? PageTitle { get; set; }
+    public string? ActiveTab { get; set; }
+    public Dictionary<string, string>? ActiveFilters { get; set; }
+    public AiSelectedEntityDto? SelectedEntity { get; set; }
+    public List<AiVisibleMetricDto>? VisibleMetrics { get; set; }
+    public bool? SharePageContext { get; set; } = true;
+    public string? Mode { get; set; } // auto | deep | quick
+    public List<string>? Mentions { get; set; }
+    public string? Model { get; set; } // optional quick model preference: auto | flash | pro
+}
+
 public sealed class AiCopilotChatRequestDto
 {
     public string? TinNhan { get; set; }
     public string? ImageBase64 { get; set; }
+    public AiPageContextDto? PageContext { get; set; }
+    // Top-level convenience mirrors (optional; PageContext takes precedence if both absent)
+    public bool? SharePageContext { get; set; }
+    public string? Mode { get; set; }
+    public List<string>? Mentions { get; set; }
     // Các trường legacy giữ lại để tương thích ngược; server tuyệt đối KHÔNG tin VaiTro/SoPhong từ client.
     public string? VaiTro { get; set; }
     public string? SoPhong { get; set; }
@@ -67,6 +99,9 @@ public sealed class AiCopilotChatResponseDto
     public string RoleLabel { get; set; } = "Cư Dân";
     public string Phong { get; set; } = string.Empty;
     public string Provider { get; set; } = "SmartStay Copilot + Supabase RAG";
+    public string AppliedMode { get; set; } = "auto";
+    public string? SharedPageTitle { get; set; }
+    public bool FallbackUsed { get; set; }
     public List<AiCopilotCardDto> Cards { get; set; } = new();
     public AiCopilotPendingActionDto? PendingAction { get; set; }
     public List<string> QuickChips { get; set; } = new();
