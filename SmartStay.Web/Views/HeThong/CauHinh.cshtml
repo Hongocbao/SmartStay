@@ -399,16 +399,70 @@
         }
     }
 
+    const SS_TAB_KEY_BY_BTN = {
+        'tab-general-btn': 'general',
+        'tab-finance-btn': 'finance',
+        'tab-ops-btn': 'ops',
+        'tab-health-btn': 'health'
+    };
+    const SS_BTN_BY_TAB_KEY = {
+        general: 'tab-general-btn',
+        finance: 'tab-finance-btn',
+        ops: 'tab-ops-btn',
+        health: 'tab-health-btn'
+    };
+
+    function resolveInitialSettingsTabKey() {
+        const params = new URLSearchParams(window.location.search);
+        const qTab = (params.get('tab') || '').trim().toLowerCase();
+        if (SS_BTN_BY_TAB_KEY[qTab]) return qTab;
+        const hash = (window.location.hash || '').replace(/^#/, '').replace(/^tab-/, '').trim().toLowerCase();
+        if (SS_BTN_BY_TAB_KEY[hash]) return hash;
+        return 'general';
+    }
+
+    function syncSettingsTabToUrl(tabKey) {
+        if (!SS_BTN_BY_TAB_KEY[tabKey]) return;
+        try {
+            const url = new URL(window.location.href);
+            if (tabKey === 'general') {
+                url.searchParams.delete('tab');
+            } else {
+                url.searchParams.set('tab', tabKey);
+            }
+            url.hash = tabKey === 'general' ? '' : tabKey;
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (_) { }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         refreshQrPreview();
-        const healthTab = document.getElementById('tab-health-btn');
-        if (healthTab) {
-            healthTab.addEventListener('shown.bs.tab', () => {
+
+        const tabButtons = document.querySelectorAll('#ssSettingsTabs button[data-bs-toggle="pill"]');
+        tabButtons.forEach(btn => {
+            btn.addEventListener('shown.bs.tab', () => {
+                const key = SS_TAB_KEY_BY_BTN[btn.id];
+                if (key) syncSettingsTabToUrl(key);
+                if (btn.id === 'tab-health-btn') {
+                    const grid = document.getElementById('ssHealthGrid');
+                    if (grid && !grid.querySelector('.ss-health-tile')) {
+                        runHealthCheck();
+                    }
+                }
+            });
+        });
+
+        const initialKey = resolveInitialSettingsTabKey();
+        const targetBtnId = SS_BTN_BY_TAB_KEY[initialKey];
+        const targetBtn = targetBtnId ? document.getElementById(targetBtnId) : null;
+        if (targetBtn && initialKey !== 'general' && window.bootstrap && bootstrap.Tab) {
+            bootstrap.Tab.getOrCreateInstance(targetBtn).show();
+            if (initialKey === 'health') {
                 const grid = document.getElementById('ssHealthGrid');
                 if (grid && !grid.querySelector('.ss-health-tile')) {
                     runHealthCheck();
                 }
-            });
+            }
         }
     });
 </script>

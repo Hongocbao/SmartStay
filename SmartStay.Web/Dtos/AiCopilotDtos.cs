@@ -89,6 +89,8 @@ public sealed class AiCopilotBootstrapDto
     public string Greeting { get; set; } = string.Empty;
     public List<string> QuickChips { get; set; } = new();
     public List<AiCopilotHistoryItemDto> History { get; set; } = new();
+    public bool LlmOnline { get; set; }
+    public string LlmModel { get; set; } = string.Empty;
 }
 
 public sealed class AiCopilotChatResponseDto

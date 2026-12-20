@@ -1,5 +1,9 @@
 @{
-    ViewData["Title"] = "Sơ đồ Phòng theo Tầng (Room Matrix) - SmartStay";
+    var isTechReadOnly = (ViewBag.IsTechReadOnly as bool?)
+        ?? (User.IsInRole("KyThuat") && !User.IsInRole("Admin") && !User.IsInRole("QuanLy"));
+    ViewData["Title"] = isTechReadOnly
+        ? "Thiết bị theo Phòng (Chế độ chỉ xem - Kỹ thuật) - SmartStay"
+        : "Sơ đồ Phòng theo Tầng (Room Matrix) - SmartStay";
 }
 
 <style>
@@ -77,6 +81,15 @@
         color: var(--ss-price-color) !important;
         font-variant-numeric: tabular-nums;
     }
+    @if (isTechReadOnly)
+    {
+        <text>
+        .room-price-label,
+        .ss-admin-only-pricing {
+            display: none !important;
+        }
+        </text>
+    }
 
     /* Dark Mode Overrides cho chip lọc trạng thái & thẻ phòng ở ghép */
     body.ss-dark-mode .status-filter-btn {
@@ -144,18 +157,30 @@
         </div>
 
         <!-- Bộ lọc Tòa nhà & Nút thêm phòng -->
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <select id="buildingFilter" class="form-select form-select-sm rounded-3 fw-semibold" style="width:auto;" onchange="filterBuilding(this.value)">
                 <option value="all" selected>Tất cả tòa nhà (A &amp; B)</option>
                 <option value="A">Tòa nhà A - Co-Living SmartStay</option>
                 <option value="B">Tòa nhà B - Boutique Apartments</option>
             </select>
-            <a href="/Phong/QuanLyDangPhong" class="btn btn-sm btn-outline-primary rounded-3 text-nowrap">
-                <i class="bi bi-camera-reels-fill me-1"></i> Đăng Phòng &amp; Video Tour
-            </a>
-            <button type="button" class="btn btn-sm btn-primary rounded-3 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddRoom">
-                <i class="bi bi-plus-lg me-1"></i> Thêm phòng mới
-            </button>
+            @if (isTechReadOnly)
+            {
+                <span class="badge bg-info-subtle text-info border px-3 py-2 rounded-pill">
+                    <i class="bi bi-eye me-1"></i>Kỹ thuật viên (Chỉ xem thiết bị &amp; trạng thái)
+                </span>
+                <a href="/SuCo/Kanban" class="btn btn-sm btn-outline-primary rounded-3 text-nowrap">
+                    <i class="bi bi-kanban me-1"></i> Về Kanban sự cố
+                </a>
+            }
+            else
+            {
+                <a href="/Phong/QuanLyDangPhong" class="btn btn-sm btn-outline-primary rounded-3 text-nowrap">
+                    <i class="bi bi-camera-reels-fill me-1"></i> Đăng Phòng &amp; Video Tour
+                </a>
+                <button type="button" class="btn btn-sm btn-primary rounded-3 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAddRoom">
+                    <i class="bi bi-plus-lg me-1"></i> Thêm phòng mới
+                </button>
+            }
         </div>
     </div>
 </div>
@@ -181,7 +206,10 @@
                     <th>Phòng</th>
                     <th>Tòa / Tầng</th>
                     <th>Thông tin chi tiết / Cư dân</th>
-                    <th>Giá thuê/tháng</th>
+                    @if (!isTechReadOnly)
+                    {
+                        <th>Giá thuê/tháng</th>
+                    }
                     <th class="text-end">Thao tác</th>
                 </tr>
             </thead>
@@ -402,38 +430,47 @@
                             <div id="mBedListContainer" class="mb-3">
                                 <!-- Rendered dynamically -->
                             </div>
-                            <div class="pt-2 border-top fs-8">
-                                <p class="mb-1 text-muted"><i class="bi bi-calendar-event me-1"></i> Kỳ hợp đồng hiện tại: <strong>01/08/2026 - 31/07/2027</strong></p>
-                                <p class="mb-2 text-muted"><i class="bi bi-cash-stack me-1"></i> Giá thuê trọn phòng: <strong class="text-danger ss-tabular" id="mRentPrice">3.500.000 đ</strong>/tháng</p>
-                            </div>
+                            @if (!isTechReadOnly)
+                            {
+                                <div class="pt-2 border-top fs-8 ss-admin-only-pricing">
+                                    <p class="mb-1 text-muted"><i class="bi bi-calendar-event me-1"></i> Kỳ hợp đồng hiện tại: <strong>01/08/2026 - 31/07/2027</strong></p>
+                                    <p class="mb-2 text-muted"><i class="bi bi-cash-stack me-1"></i> Giá thuê trọn phòng: <strong class="text-danger ss-tabular" id="mRentPrice">3.500.000 đ</strong>/tháng</p>
+                                </div>
 
-                            <!-- Sửa nhanh Trạng thái & Giá thuê (lưu trực tiếp bảng Phong) -->
-                            <form id="roomQuickEditForm" class="mt-2 pt-3 border-top" onsubmit="saveQuickRoomEdit(event)">
-                                <div class="fw-semibold fs-8 text-slate-900 mb-2">
-                                    <i class="bi bi-pencil-square text-primary me-1"></i>Cập nhật nhanh Trạng thái &amp; Giá thuê
+                                <!-- Sửa nhanh Trạng thái & Giá thuê (lưu trực tiếp bảng Phong) -->
+                                <form id="roomQuickEditForm" class="mt-2 pt-3 border-top" onsubmit="saveQuickRoomEdit(event)">
+                                    <div class="fw-semibold fs-8 text-slate-900 mb-2">
+                                        <i class="bi bi-pencil-square text-primary me-1"></i>Cập nhật nhanh Trạng thái &amp; Giá thuê
+                                    </div>
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-6">
+                                            <label class="form-label fs-9 text-muted mb-1" for="mEditStatus">Trạng thái phòng</label>
+                                            <select id="mEditStatus" class="form-select form-select-sm rounded-3">
+                                                <option value="Trống">Trống</option>
+                                                <option value="Đang ở">Đang ở</option>
+                                                <option value="Ở ghép còn chỗ">Ở ghép còn chỗ</option>
+                                                <option value="Bảo trì">Bảo trì</option>
+                                                <option value="Đã đặt">Đã đặt</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label fs-9 text-muted mb-1" for="mEditPrice">Giá thuê / tháng (VNĐ)</label>
+                                            <input type="number" id="mEditPrice" class="form-control form-control-sm rounded-3 ss-tabular" min="500000" step="50000" required />
+                                        </div>
+                                        <div class="col-12 mt-2">
+                                            <button type="submit" id="btnSaveQuickRoomEdit" class="btn btn-sm btn-primary w-100 rounded-3 fw-semibold">
+                                                <i class="bi bi-check2-circle me-1"></i>Lưu Trạng thái &amp; Giá thuê vào CSDL
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                            }
+                            else
+                            {
+                                <div class="pt-2 border-top fs-8 text-muted">
+                                    <i class="bi bi-shield-lock me-1"></i>Thông tin giá thuê, hợp đồng và chỉnh sửa phòng được ẩn trong chế độ Kỹ thuật viên (chỉ xem).
                                 </div>
-                                <div class="row g-2 align-items-end">
-                                    <div class="col-6">
-                                        <label class="form-label fs-9 text-muted mb-1" for="mEditStatus">Trạng thái phòng</label>
-                                        <select id="mEditStatus" class="form-select form-select-sm rounded-3">
-                                            <option value="Trống">Trống</option>
-                                            <option value="Đang ở">Đang ở</option>
-                                            <option value="Ở ghép còn chỗ">Ở ghép còn chỗ</option>
-                                            <option value="Bảo trì">Bảo trì</option>
-                                            <option value="Đã đặt">Đã đặt</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label fs-9 text-muted mb-1" for="mEditPrice">Giá thuê / tháng (VNĐ)</label>
-                                        <input type="number" id="mEditPrice" class="form-control form-control-sm rounded-3 ss-tabular" min="500000" step="50000" required />
-                                    </div>
-                                    <div class="col-12 mt-2">
-                                        <button type="submit" id="btnSaveQuickRoomEdit" class="btn btn-sm btn-primary w-100 rounded-3 fw-semibold">
-                                            <i class="bi bi-check2-circle me-1"></i>Lưu Trạng thái &amp; Giá thuê vào CSDL
-                                        </button>
-                                    </div>
-                                </div>
-                            </form>
+                            }
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -444,54 +481,76 @@
                                 <span class="fs-8 text-muted">Pin: <strong class="text-dark" id="mLockBattery">92%</strong></span>
                                 <span class="badge bg-light text-dark border">RFID + Mã PIN Cá Nhân</span>
                             </div>
-                            <div class="fs-8 text-muted mb-3">Mã khóa: <strong>LOCK-A-305</strong> • Mật mã master: <code>305888</code></div>
+                            <div class="fs-8 text-muted mb-3">Mã khóa: <strong>LOCK-A-305</strong>@if (!isTechReadOnly) { <text> • Mật mã master: <code>305888</code></text> }</div>
                             
-                            <button class="btn btn-sm btn-outline-success w-100 rounded-3 mb-2" onclick="unlockDoorRemote()">
-                                <i class="bi bi-unlock-fill me-1"></i> Gửi Lệnh Mở Khóa Từ Xa (Remote Unlock)
-                            </button>
+                            @if (!isTechReadOnly)
+                            {
+                                <button class="btn btn-sm btn-outline-success w-100 rounded-3 mb-2" onclick="unlockDoorRemote()">
+                                    <i class="bi bi-unlock-fill me-1"></i> Gửi Lệnh Mở Khóa Từ Xa (Remote Unlock)
+                                </button>
 
-                            <!-- Khu vực duyệt bạn cùng phòng mới (Roommate Consent) -->
-                            <div id="mMatchingBox" class="mt-3 p-3 rounded-3 bg-white border border-warning shadow-sm">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="badge bg-warning text-dark fs-9"><i class="bi bi-person-plus-fill me-1"></i> ĐƠN XIN VÀO Ở GHÉP MỚI</span>
-                                    <span class="fs-9 text-muted">Chờ duyệt</span>
+                                <!-- Khu vực duyệt bạn cùng phòng mới (Roommate Consent) -->
+                                <div id="mMatchingBox" class="mt-3 p-3 rounded-3 bg-white border border-warning shadow-sm">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-warning text-dark fs-9"><i class="bi bi-person-plus-fill me-1"></i> ĐƠN XIN VÀO Ở GHÉP MỚI</span>
+                                        <span class="fs-9 text-muted">Chờ duyệt</span>
+                                    </div>
+                                    <div class="fw-bold fs-8 text-slate-900 mt-1">Trần Hoàng Gia Bảo (MSSV: 2380600178)</div>
+                                    <div class="fs-9 text-muted">Xin vào Giường C • ĐH Văn Lang • 🚭 Không hút thuốc • 🌙 Ngủ trước 23h</div>
+                                    <div class="p-2 rounded bg-light border mt-2 fs-9">
+                                        <span class="text-success fw-bold"><i class="bi bi-check-circle-fill"></i> Hồ Ngọc Bảo & Nguyễn Dương Bảo</span> đã biểu quyết: <strong class="text-success">ĐỒNG Ý (100%)</strong>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button class="btn btn-xs btn-success flex-fill rounded-2" onclick="approveRoommate()">
+                                            <i class="bi bi-check-lg"></i> Duyệt Ký Hợp Đồng Giường C
+                                        </button>
+                                        <button class="btn btn-xs btn-outline-secondary rounded-2" onclick="rejectRoommate()">
+                                            <i class="bi bi-x-lg"></i> Từ chối
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="fw-bold fs-8 text-slate-900 mt-1">Trần Hoàng Gia Bảo (MSSV: 2380600178)</div>
-                                <div class="fs-9 text-muted">Xin vào Giường C • ĐH Văn Lang • 🚭 Không hút thuốc • 🌙 Ngủ trước 23h</div>
-                                <div class="p-2 rounded bg-light border mt-2 fs-9">
-                                    <span class="text-success fw-bold"><i class="bi bi-check-circle-fill"></i> Hồ Ngọc Bảo & Nguyễn Dương Bảo</span> đã biểu quyết: <strong class="text-success">ĐỒNG Ý (100%)</strong>
+                            }
+                            else
+                            {
+                                <div class="alert alert-light border fs-8 mb-0">
+                                    <i class="bi bi-cpu text-primary me-1"></i>Trạng thái thiết bị IoT &amp; cảm biến cửa chỉ hiển thị để kiểm tra kỹ thuật. Liên hệ Ban Quản lý nếu cần mở khóa khẩn cấp.
                                 </div>
-                                <div class="d-flex gap-2 mt-2">
-                                    <button class="btn btn-xs btn-success flex-fill rounded-2" onclick="approveRoommate()">
-                                        <i class="bi bi-check-lg"></i> Duyệt Ký Hợp Đồng Giường C
-                                    </button>
-                                    <button class="btn btn-xs btn-outline-secondary rounded-2" onclick="rejectRoommate()">
-                                        <i class="bi bi-x-lg"></i> Từ chối
-                                    </button>
-                                </div>
-                            </div>
+                            }
                         </div>
                     </div>
                 </div>
             </div>
             <div class="modal-footer px-4 pb-4 pt-0 border-0 d-flex flex-wrap gap-2 justify-content-between">
-                <div>
-                    <button type="button" class="btn btn-outline-primary rounded-3 btn-sm" onclick="promptElectricWater()">
-                        <i class="bi bi-speedometer2 me-1"></i> Ghi chỉ số điện nước
-                    </button>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <a href="/HoaDon/Index" class="btn btn-outline-secondary rounded-3 btn-sm"><i class="bi bi-receipt me-1"></i> Lập hóa đơn</a>
-                    <a href="/SuCo/Kanban" class="btn btn-outline-warning rounded-3 btn-sm"><i class="bi bi-tools me-1"></i> Báo sự cố</a>
-                    <button type="button" class="btn btn-danger rounded-3 btn-sm shadow-sm" onclick="performCheckout()">
-                        <i class="bi bi-box-arrow-right me-1"></i> Thực hiện Check-out
-                    </button>
-                </div>
+                @if (isTechReadOnly)
+                {
+                    <span class="fs-8 text-muted"><i class="bi bi-eye me-1"></i>Chế độ chỉ xem dành cho Kỹ thuật viên</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="/SuCo/Kanban" class="btn btn-primary rounded-3 btn-sm"><i class="bi bi-kanban me-1"></i> Mở Kanban sự cố</a>
+                        <button type="button" class="btn btn-outline-secondary rounded-3 btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        <button type="button" class="btn btn-outline-primary rounded-3 btn-sm" onclick="promptElectricWater()">
+                            <i class="bi bi-speedometer2 me-1"></i> Ghi chỉ số điện nước
+                        </button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="/HoaDon/Index" class="btn btn-outline-secondary rounded-3 btn-sm"><i class="bi bi-receipt me-1"></i> Lập hóa đơn</a>
+                        <a href="/SuCo/Kanban" class="btn btn-outline-warning rounded-3 btn-sm"><i class="bi bi-tools me-1"></i> Báo sự cố</a>
+                        <button type="button" class="btn btn-danger rounded-3 btn-sm shadow-sm" onclick="performCheckout()">
+                            <i class="bi bi-box-arrow-right me-1"></i> Thực hiện Check-out
+                        </button>
+                    </div>
+                }
             </div>
         </div>
     </div>
 </div>
 
+@if (!isTechReadOnly)
+{
 <!-- ================= MODAL THÊM PHÒNG MỚI (CHUẨN CO-LIVING & Ở GHÉP) ================= -->
 <div class="modal fade" id="modalAddRoom" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -584,8 +643,10 @@
         </div>
     </div>
 </div>
+}
 
 <script>
+    const SS_IS_TECH_READONLY = @(isTechReadOnly ? "true" : "false");
     let currentSelectedRoom = 'P.305';
 
     function toggleCapacityOptions(val) {
@@ -619,7 +680,8 @@
 
         document.getElementById('mRoomTitle').innerText = `Chi tiết Phòng ${roomCode} - ${liveFloorLabel}`;
         document.getElementById('mRoomSub').innerText = sub;
-        document.getElementById('mRentPrice').innerText = livePriceText;
+        const mRentEl = document.getElementById('mRentPrice');
+        if (mRentEl && !SS_IS_TECH_READONLY) mRentEl.innerText = livePriceText;
         document.getElementById('mLockBattery').innerText = battery;
         document.getElementById('mRoomBadgeType').innerText = liveStatusLabel || badgeText || status;
         document.getElementById('mRoomGender').innerText = genderText || 'Tự do';
@@ -660,10 +722,12 @@
         }
 
         const matchBox = document.getElementById('mMatchingBox');
-        if (hasPendingMatching) {
-            matchBox.classList.remove('d-none');
-        } else {
-            matchBox.classList.add('d-none');
+        if (matchBox) {
+            if (hasPendingMatching && !SS_IS_TECH_READONLY) {
+                matchBox.classList.remove('d-none');
+            } else {
+                matchBox.classList.add('d-none');
+            }
         }
 
         new bootstrap.Modal(document.getElementById('roomModal')).show();
@@ -800,7 +864,7 @@
 
         if (metaEl) {
             const countText = `${matchingCards.length} phòng phù hợp`;
-            const rentText = totalRent > 0 ? ` • Tổng giá niêm yết: ${totalRent.toLocaleString('vi-VN')} đ/tháng` : '';
+            const rentText = (!SS_IS_TECH_READONLY && totalRent > 0) ? ` • Tổng giá niêm yết: ${totalRent.toLocaleString('vi-VN')} đ/tháng` : '';
             metaEl.innerText = `${countText}${rentText} — ${meta.hint}`;
         }
 
@@ -808,7 +872,7 @@
         if (matchingCards.length === 0) {
             const emptyTr = document.createElement('tr');
             const emptyTd = document.createElement('td');
-            emptyTd.colSpan = 5;
+            emptyTd.colSpan = SS_IS_TECH_READONLY ? 4 : 5;
             emptyTd.className = 'text-center text-muted py-3 fs-8';
             emptyTd.textContent = 'Không có phòng nào ở trạng thái này trong phạm vi tòa nhà đã chọn.';
             emptyTr.appendChild(emptyTd);
@@ -832,18 +896,16 @@
 
                 const tdSummary = document.createElement('td');
                 tdSummary.className = 'fs-8 text-slate-800';
-                tdSummary.textContent = summary;
-
-                const tdPrice = document.createElement('td');
-                tdPrice.className = 'fs-8 fw-bold text-primary text-nowrap';
-                tdPrice.textContent = price;
+                tdSummary.textContent = SS_IS_TECH_READONLY ? summary.replace(/\s*•\s*Cọc[^•]*/gi, '') : summary;
 
                 const tdAction = document.createElement('td');
                 tdAction.className = 'text-end text-nowrap';
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'btn btn-sm btn-outline-primary rounded-3 text-nowrap';
-                btn.innerHTML = '<i class="bi bi-eye me-1"></i>Xem &amp; Điều phối';
+                btn.innerHTML = SS_IS_TECH_READONLY
+                    ? '<i class="bi bi-eye me-1"></i>Xem thiết bị'
+                    : '<i class="bi bi-eye me-1"></i>Xem &amp; Điều phối';
                 btn.addEventListener('click', () => {
                     const inner = card.querySelector('.room-inner-card') || card;
                     inner.click();
@@ -853,7 +915,12 @@
                 tr.appendChild(tdRoom);
                 tr.appendChild(tdFloor);
                 tr.appendChild(tdSummary);
-                tr.appendChild(tdPrice);
+                if (!SS_IS_TECH_READONLY) {
+                    const tdPrice = document.createElement('td');
+                    tdPrice.className = 'fs-8 fw-bold text-primary text-nowrap';
+                    tdPrice.textContent = price;
+                    tr.appendChild(tdPrice);
+                }
                 tr.appendChild(tdAction);
                 body.appendChild(tr);
             });
@@ -1186,10 +1253,13 @@
                 if (!r.kyHieuPhong) return;
                 const applied = applyRoomStatusToDom(r.kyHieuPhong, r.trangThai, { preserveColiving: true, giaThue: r.giaThue });
                 if (!applied) {
-                    const priceTxt = ((r.giaThue || 3500000)).toLocaleString('vi-VN') + ' đ';
+                    const priceTxt = SS_IS_TECH_READONLY ? '' : (((r.giaThue || 3500000)).toLocaleString('vi-VN') + ' đ');
                     const slug = r.kyHieuPhong.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
                     const tang = r.soTang || 3;
                     const dt = r.dienTich || 24;
+                    const footerHtml = SS_IS_TECH_READONLY
+                        ? `<div class="pt-2 border-top"><div class="fs-8 text-muted"><i class="bi bi-cpu me-1"></i>Thiết bị &amp; Khóa IoT</div></div>`
+                        : `<div class="pt-2 border-top"><div class="fs-8 room-price-label fw-bold">${priceTxt}/tháng</div></div>`;
                     const html = `
                         <div class="col-xl-3 col-md-4 col-sm-6 room-card-col" id="card-${slug}" data-room="${r.kyHieuPhong}" data-status="dango" data-floor-label="Tòa A - Tầng ${tang}" data-summary="Đồng bộ từ App • ${dt} m²" data-price="${priceTxt}">
                             <div class="card rounded-4 p-3 h-100 room-inner-card room-dango" onclick="openRoomModal('${r.kyHieuPhong}', 'Đồng bộ App', '', '${priceTxt}', '${r.trangThai}', 'Tầng ${tang} • ${dt} m²', '95%')">
@@ -1198,9 +1268,7 @@
                                     <span class="badge badge-status badge-dango" id="badge-${slug}">${r.trangThai || 'Đang ở'}</span>
                                 </div>
                                 <p class="text-muted fs-8 mb-2">Đồng bộ từ App • ${dt} m²</p>
-                                <div class="pt-2 border-top">
-                                    <div class="fs-8 room-price-label fw-bold">${priceTxt}/tháng</div>
-                                </div>
+                                ${footerHtml}
                             </div>
                         </div>`;
                     document.getElementById('tang3Rooms').insertAdjacentHTML('beforeend', html);

@@ -1286,7 +1286,7 @@ class _RoomDiscoveryScreenState extends State<RoomDiscoveryScreen> {
     final phoneCtrl = TextEditingController(text: auth.user?.phone ?? '');
     final cccdCtrl = TextEditingController(text: '');
     final noteCtrl = TextEditingController();
-    final canRequestTransfer = auth.isAuthenticated && !auth.isAdmin && auth.hasAssignedRoom;
+    final canRequestTransfer = auth.isAuthenticated && !auth.isStaff && auth.hasAssignedRoom;
     String requestType = canRequestTransfer ? 'ChuyenPhong' : 'ThueMoi';
     DateTime moveInDate = DateTime.now().add(const Duration(days: 3));
     bool submitting = false;

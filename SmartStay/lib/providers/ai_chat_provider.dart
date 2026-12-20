@@ -12,6 +12,9 @@ class AiChatProvider extends ChangeNotifier {
   List<String> _quickChips = [];
   bool _isTyping = false;
   bool _isBootstrapping = false;
+  bool? _llmOnline;
+  bool _fallbackUsed = false;
+  String _llmModel = '';
   String _lastInitializedRoleMode = 'resident';
   String _lastInitializedUserKey = '';
   String _activeRoleLabel = 'Cư dân';
@@ -21,6 +24,20 @@ class AiChatProvider extends ChangeNotifier {
       _quickChips.isNotEmpty ? _quickChips : defaultChipsForMode(_lastInitializedRoleMode);
   bool get isTyping => _isTyping;
   bool get isBootstrapping => _isBootstrapping;
+  bool get isLlmOnline => _llmOnline == true && !_fallbackUsed;
+  bool get fallbackUsed => _fallbackUsed;
+  String get llmModel => _llmModel;
+  String get llmStatusBadgeLabel {
+    if (_llmOnline == null) {
+      return 'Chế độ RAG dự phòng';
+    }
+    if (isLlmOnline) {
+      return _llmModel.isNotEmpty
+          ? 'Gemini Online · $_llmModel'
+          : 'Gemini Online';
+    }
+    return 'Chế độ RAG dự phòng';
+  }
   String get activeRoleMode => _lastInitializedRoleMode;
   String get activeRoleLabel => _activeRoleLabel;
 
@@ -197,6 +214,14 @@ class AiChatProvider extends ChangeNotifier {
           (data['roleLabel']?.toString().trim().isNotEmpty ?? false)
               ? data['roleLabel'].toString()
               : roleLabelForMode(serverMode);
+      if (data['llmOnline'] is bool) {
+        _llmOnline = data['llmOnline'] as bool;
+        _fallbackUsed = !_llmOnline!;
+      }
+      final bootModel = (data['llmModel'] ?? '').toString().trim();
+      if (bootModel.isNotEmpty) {
+        _llmModel = bootModel;
+      }
 
       final rawChips = data['quickChips'];
       if (rawChips is List && rawChips.isNotEmpty) {
@@ -317,6 +342,20 @@ class AiChatProvider extends ChangeNotifier {
           if (res['quickChips'] is List && (res['quickChips'] as List).isNotEmpty) {
             _quickChips = (res['quickChips'] as List).map((e) => e.toString()).toList();
           }
+          final providerText = (res['provider'] ?? '').toString().trim();
+          final usedFallback = res['fallbackUsed'] == true ||
+              providerText.toLowerCase().contains('fallback') ||
+              (providerText.isNotEmpty &&
+                  !providerText.toLowerCase().contains('gemini'));
+          _fallbackUsed = usedFallback;
+          _llmOnline = !usedFallback;
+          if (!usedFallback && providerText.isNotEmpty) {
+            final match = RegExp(r'gemini-[a-z0-9.\-]+', caseSensitive: false)
+                .firstMatch(providerText);
+            if (match != null) {
+              _llmModel = match.group(0)!;
+            }
+          }
 
           final rawCards = res['cards'];
           final parsedCards = rawCards is List
@@ -360,6 +399,8 @@ class AiChatProvider extends ChangeNotifier {
     }
 
     // Fallback cục bộ theo đúng 4 vai trò khi không kết nối được server
+    _fallbackUsed = true;
+    _llmOnline = false;
     await Future.delayed(const Duration(milliseconds: 350));
 
     final reply = switch (mode) {

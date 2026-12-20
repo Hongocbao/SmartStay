@@ -1,0 +1,104 @@
+@model SmartStay.Web.Controllers.ThongBaoPageViewModel
+@{
+    ViewData["Title"] = "Thông báo & Nội quy Cư dân - SmartStay";
+    var notices = Model?.Notices ?? new List<SmartStay.Web.Models.ThongBao>();
+    var events = Model?.Events ?? new List<SmartStay.Web.Models.CommunityEvent>();
+    var rsvpCounts = Model?.EventRsvpCounts ?? new Dictionary<long, int>();
+    var hasRoom = ViewBag.HasRoom as bool? ?? false;
+    var roomCode = ViewBag.RoomCode as string;
+}
+
+<div class="card-custom mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h6 class="fw-bold mb-0 text-slate-800">
+                <i class="bi bi-megaphone me-2 text-primary"></i>BẢNG TIN CƯ DÂN &amp; SỰ KIỆN NỘI KHU
+            </h6>
+            <span class="badge bg-primary-subtle text-primary border px-3 py-2 rounded-pill">
+                @(hasRoom && !string.IsNullOrWhiteSpace(roomCode) ? $"Phòng {roomCode}" : "Tài khoản chưa gán phòng")
+            </span>
+        </div>
+        <div class="text-muted fs-8">
+            <i class="bi bi-shield-check text-success me-1"></i>Chỉ hiển thị thông báo công khai &amp; bản tin dành riêng cho tài khoản của bạn
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Cột Thông báo nội khu -->
+    <div class="col-lg-7">
+        <div class="card-custom h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-bell-fill text-warning me-2"></i>Thông báo &amp; Nội quy</h6>
+                <span class="badge bg-primary-subtle text-primary rounded-pill">@notices.Count bản tin</span>
+            </div>
+            <div class="list-group list-group-flush">
+                @if (!notices.Any())
+                {
+                    <div class="text-center text-muted py-4 fs-8">
+                        Hiện chưa có thông báo mới nào từ Ban Quản lý.
+                    </div>
+                }
+                else
+                {
+                    foreach (var n in notices)
+                    {
+                        var isUrgent = n.TieuDe.Contains("Khẩn", StringComparison.OrdinalIgnoreCase)
+                                       || n.TieuDe.Contains("Quan trọng", StringComparison.OrdinalIgnoreCase)
+                                       || n.TieuDe.Contains("PCCC", StringComparison.OrdinalIgnoreCase);
+                        var isPersonal = SmartStay.Web.Controllers.ThongBaoController.IsPersonalScope(n.PhamViNhan);
+                        var createdLocal = (n.ThoiDiemCongBo ?? n.ThoiDiemTao).ToLocalTime();
+                        <div class="list-group-item px-0 py-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="badge @(isUrgent ? "bg-danger text-white" : isPersonal ? "bg-info-subtle text-info border" : "bg-primary-subtle text-primary") fs-9">
+                                        @(isUrgent ? "Quan trọng" : isPersonal ? "Cá nhân" : "Thông báo")
+                                    </span>
+                                    <span class="badge bg-light text-muted border fs-9">@n.PhamViNhan</span>
+                                </div>
+                                <span class="fs-8 text-muted ss-tabular">@createdLocal.ToString("dd/MM/yyyy HH:mm")</span>
+                            </div>
+                            <h6 class="fw-bold fs-7 mb-1">@n.TieuDe</h6>
+                            <p class="text-muted fs-8 mb-0">@n.NoiDung</p>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Cột Sự kiện cộng đồng -->
+    <div class="col-lg-5">
+        <div class="card-custom h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-calendar-check-fill text-success me-2"></i>Sự kiện cộng đồng</h6>
+                <span class="badge bg-success-subtle text-success rounded-pill">@events.Count sự kiện</span>
+            </div>
+            <div>
+                @if (!events.Any())
+                {
+                    <div class="p-4 rounded-3 bg-light border text-center text-muted fs-8">
+                        Hiện chưa có sự kiện cộng đồng nào được mở đăng ký.
+                    </div>
+                }
+                else
+                {
+                    foreach (var ev in events)
+                    {
+                        var joined = rsvpCounts.TryGetValue(ev.Id, out var c) ? c : 0;
+                        <div class="p-3 rounded-3 bg-light border mb-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                <span class="badge bg-success text-white">Đang mở đăng ký</span>
+                                <span class="fw-bold text-primary fs-8 ss-tabular">@joined / @ev.MaxParticipants người</span>
+                            </div>
+                            <h6 class="fw-bold fs-6 mb-1 text-slate-900">@ev.Title</h6>
+                            <p class="text-muted fs-8 mb-2">@ev.Description</p>
+                            <div class="fs-8 text-muted mb-1"><i class="bi bi-geo-alt me-1"></i>@ev.Location</div>
+                            <div class="fs-8 text-muted ss-tabular"><i class="bi bi-calendar3 me-1"></i>@ev.StartTime.ToLocalTime().ToString("HH:mm - dd/MM/yyyy")</div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>

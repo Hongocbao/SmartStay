@@ -114,7 +114,7 @@ class CommunityScreen extends StatelessWidget {
                           isStaff: isAdmin,
                         ),
                         child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                           itemCount: visibleAnnouncements.length,
                           itemBuilder: (context, index) {
                             final a = visibleAnnouncements[index];
@@ -250,7 +250,7 @@ class CommunityScreen extends StatelessWidget {
                       isStaff: isAdmin,
                     ),
                     child: ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                       itemCount: commProv.events.length,
                       itemBuilder: (context, index) {
                         final ev = commProv.events[index];

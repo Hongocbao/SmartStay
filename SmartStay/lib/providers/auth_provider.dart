@@ -5,6 +5,7 @@ import '../models/user_model.dart';
 import '../models/contract_model.dart';
 import '../services/mock_data_service.dart';
 import '../services/api_service.dart';
+import '../services/api_transport.dart' as transport;
 import '../services/invoice_data_service.dart';
 import '../services/local_storage_service.dart';
 
@@ -31,12 +32,16 @@ class _FallbackAccount {
 }
 
 class AuthProvider extends ChangeNotifier {
+  static const String persistedSessionKey = 'smartstay_auth_session_v1';
+  static const String persistedRouteKey = 'smartstay_active_route_v1';
+
   final MockDataService _mock = MockDataService();
   final ApiService _api = ApiService();
 
   UserModel? _user;
   ContractModel? _contract;
   String? _token;
+  bool _rememberSession = true;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -96,8 +101,8 @@ class AuthProvider extends ChangeNotifier {
       userId: 2,
       username: 'quanly',
       password: '123456',
-      fullName: 'Ban Quản Lý & Kỹ Thuật SmartStay',
-      role: 'Ban Quản lý & Kỹ thuật',
+      fullName: 'Ban Quản Lý SmartStay',
+      role: 'Quản lý vận hành',
       roomCode: null,
       phone: '0909999888',
       email: 'quanly@smartstay.vn',
@@ -106,18 +111,18 @@ class AuthProvider extends ChangeNotifier {
       userId: 3,
       username: 'kythuat',
       password: '123456',
-      fullName: 'Kỹ Thuật & Vận Hành SmartStay',
-      role: 'Ban Quản lý & Kỹ thuật',
+      fullName: 'Kỹ Thuật Viên SmartStay',
+      role: 'Kỹ thuật viên',
       roomCode: null,
       phone: '0909999777',
       email: 'kythuat@smartstay.vn',
     ),
     'tech': const _FallbackAccount(
-      userId: 2,
+      userId: 3,
       username: 'tech',
       password: '123456',
-      fullName: 'Kỹ Thuật & Vận Hành SmartStay',
-      role: 'Ban Quản lý & Kỹ thuật',
+      fullName: 'Kỹ Thuật Viên SmartStay',
+      role: 'Kỹ thuật viên',
       roomCode: null,
       phone: '0909999777',
       email: 'tech@smartstay.vn',
@@ -148,58 +153,149 @@ class AuthProvider extends ChangeNotifier {
     required UserModel? user,
     ContractModel? contract,
     List<RoommateInfoModel> roommates = const [],
+    String? token,
+    bool rememberMe = false,
   }) {
     _user = user;
     _contract = contract;
     _roommates = List<RoommateInfoModel>.from(roommates);
+    if (token != null) {
+      _token = token;
+      _api.authToken = token;
+    }
+    _rememberSession = rememberMe;
+    if (rememberMe && _token != null && _token!.isNotEmpty && _user != null) {
+      _persistSession();
+    }
     notifyListeners();
   }
 
   String get currentRole => _user?.role ?? 'Cư dân';
-  bool get isAdmin =>
-      currentRole == 'Ban Quản lý & Kỹ thuật' ||
-      currentRole == 'Quản lý vận hành' ||
-      currentRole == 'Quản trị viên' ||
-      currentRole == 'Kỹ thuật viên';
-  bool get isTechnician => isAdmin;
-  bool get isResident => currentRole == 'Cư dân';
+
+  /// Tách biệt chặt chẽ Kỹ thuật viên (`KyThuat`) khỏi Quản trị/Quản lý (`Admin`/`QuanLy`).
+  bool get isTechnician {
+    if (_user == null) return false;
+    final backend = _user!.effectiveBackendRole;
+    if (backend == 'KyThuat') return true;
+    final roleLower = currentRole.toLowerCase();
+    return roleLower == 'kỹ thuật viên' || roleLower == 'kythuat';
+  }
+
+  /// CHỈ trả true cho Admin / Quản lý vận hành — tuyệt đối KHÔNG bao gồm Kỹ thuật viên.
+  bool get isAdmin {
+    if (_user == null || isTechnician) return false;
+    final backend = _user!.effectiveBackendRole;
+    if (backend == 'Admin' || backend == 'QuanLy') return true;
+    return currentRole == 'Quản trị viên' ||
+        currentRole == 'Quản lý vận hành' ||
+        currentRole == 'Ban Quản lý' ||
+        currentRole == 'Ban Quản lý & Kỹ thuật';
+  }
+
+  /// Nhân sự nội bộ (Admin, Quản lý hoặc Kỹ thuật viên).
+  bool get isStaff => isAdmin || isTechnician;
+
+  bool get isResident => _user != null && !isStaff;
 
   /// Khóa cứng chế độ AI theo đúng Role thực tế của tài khoản đang đăng nhập (4 vai trò)
   String get effectiveAiRoleMode {
-    final roleLower = currentRole.toLowerCase();
-    final userLower = (_user?.username ?? '').toLowerCase();
-    if (roleLower == 'quản trị viên' ||
-        roleLower == 'admin' ||
-        userLower == 'admin') {
-      return 'admin';
-    }
-    if (roleLower == 'kỹ thuật viên' ||
-        roleLower == 'kythuat' ||
-        roleLower.contains('kỹ thuật') && !roleLower.contains('quản lý') ||
-        userLower == 'tech') {
-      return 'technician';
-    }
-    if (isAdmin) {
-      return 'manager';
-    }
+    final backend = _user?.effectiveBackendRole;
+    if (backend == 'Admin') return 'admin';
+    if (backend == 'KyThuat' || isTechnician) return 'technician';
+    if (backend == 'QuanLy' || isAdmin) return 'manager';
     return 'resident';
   }
 
   StreamSubscription<String>? _authEventSub;
 
-  AuthProvider() {
+  AuthProvider({bool autoRestoreSession = true}) {
+    if (autoRestoreSession) {
+      restoreSession(notify: false);
+    }
     _authEventSub = _api.authEventStream.listen((event) {
       if (event == 'session_expired' && _user != null && _token != null) {
         _user = null;
         _contract = null;
         _roommates = [];
         _token = null;
+        _api.authToken = null;
+        _clearPersistedSession();
         InvoiceDataService().clear();
         _errorMessage =
             'Phiên đăng nhập đã hết hạn (401). Vui lòng đăng nhập lại.';
         notifyListeners();
       }
     });
+  }
+
+  /// Khôi phục phiên đăng nhập đã lưu (tránh bị đá về LoginScreen khi nhấn F5 trên Web).
+  bool restoreSession({bool notify = true}) {
+    final raw = LocalStorageService.getString(persistedSessionKey);
+    if (raw == null || raw.trim().isEmpty) return false;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return false;
+      final token = (decoded['token'] ?? '').toString().trim();
+      final rawUser = decoded['user'];
+      if (token.isEmpty || rawUser is! Map) return false;
+
+      final restoredUser = UserModel.fromJson(
+        Map<String, dynamic>.from(rawUser),
+      );
+      if (restoredUser.username.trim().isEmpty) return false;
+
+      _token = token;
+      _api.authToken = token;
+      _user = restoredUser;
+      _rememberSession = true;
+
+      final rawContract = decoded['contract'];
+      if (rawContract is Map) {
+        _contract = ContractModel.fromJson(
+          Map<String, dynamic>.from(rawContract),
+        );
+      } else {
+        _contract = null;
+      }
+
+      final rawRoommates = decoded['roommates'];
+      if (rawRoommates is List) {
+        _roommates = rawRoommates
+            .whereType<Map>()
+            .map(
+              (m) => RoommateInfoModel.fromJson(Map<String, dynamic>.from(m)),
+            )
+            .toList();
+      } else {
+        _roommates = [];
+      }
+
+      if (notify) notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _persistSession() {
+    if (!_rememberSession || _user == null || _token == null || _token!.isEmpty) {
+      return;
+    }
+    final payload = <String, dynamic>{
+      'token': _token,
+      'user': _user!.toJson(),
+      if (_contract != null) 'contract': _contract!.toJson(),
+      if (_roommates.isNotEmpty)
+        'roommates': _roommates.map((r) => r.toJson()).toList(),
+      'savedAt': DateTime.now().toIso8601String(),
+    };
+    LocalStorageService.writeSync(persistedSessionKey, jsonEncode(payload));
+  }
+
+  void _clearPersistedSession() {
+    unawaited(LocalStorageService.remove(persistedSessionKey));
+    unawaited(LocalStorageService.remove(persistedRouteKey));
+    transport.writeUrlHash('');
   }
 
   @override
@@ -347,6 +443,7 @@ class AuthProvider extends ChangeNotifier {
       residentProfile: hydratedResident,
     );
     _persistSavedProfile(_user!);
+    _persistSession();
   }
 
   /// Tải avatar lên Storage và lưu URL trên hồ sơ; offline mới dùng cache cục bộ.
@@ -387,6 +484,7 @@ class AuthProvider extends ChangeNotifier {
       clearAvatar: clear || savedUrl == null,
     );
     _persistSavedProfile(_user!);
+    _persistSession();
     notifyListeners();
     return true;
   }
@@ -500,6 +598,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     _persistSavedProfile(_user!);
+    _persistSession();
     notifyListeners();
     return true;
   }
@@ -509,8 +608,10 @@ class AuthProvider extends ChangeNotifier {
     String username,
     String password, {
     bool deferNavigation = false,
+    bool rememberMe = true,
   }) async {
     _holdLoginTransition = deferNavigation;
+    _rememberSession = rememberMe;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -533,10 +634,8 @@ class AuthProvider extends ChangeNotifier {
       final rawRole = (apiResult['vaiTro'] as String?) ?? 'CuDan';
       final role = switch (rawRole) {
         'Admin' => 'Quản trị viên',
-        'QuanLy' ||
-        'Quản lý' ||
-        'KyThuat' ||
-        'Kỹ thuật' => 'Ban Quản lý & Kỹ thuật',
+        'QuanLy' || 'Quản lý' => 'Quản lý vận hành',
+        'KyThuat' || 'Kỹ thuật' => 'Kỹ thuật viên',
         _ => 'Cư dân',
       };
       final fullName = (apiResult['hoTen'] as String?) ?? cleanUser;
@@ -563,6 +662,11 @@ class AuthProvider extends ChangeNotifier {
             : null,
       );
       await _hydrateProfileFromServer();
+      if (_rememberSession) {
+        _persistSession();
+      } else {
+        _clearPersistedSession();
+      }
 
       _isLoading = false;
       notifyListeners();
@@ -579,6 +683,7 @@ class AuthProvider extends ChangeNotifier {
           ? localAcc.roomCode!.trim()
           : null;
       _token = 'offline-jwt-token-${localAcc.username}';
+      _api.authToken = _token;
       _user = _applySavedProfile(
         UserModel(
           userId: localAcc.userId,
@@ -589,7 +694,8 @@ class AuthProvider extends ChangeNotifier {
           role: localAcc.role,
           backendRole: localAcc.role == 'Quản trị viên'
               ? 'Admin'
-              : (localAcc.username.toLowerCase().contains('kythuat') ||
+              : (localAcc.role == 'Kỹ thuật viên' ||
+                        localAcc.username.toLowerCase().contains('kythuat') ||
                         localAcc.username.toLowerCase() == 'tech'
                     ? 'KyThuat'
                     : (localAcc.role == 'Cư dân' ? 'CuDan' : 'QuanLy')),
@@ -606,6 +712,11 @@ class AuthProvider extends ChangeNotifier {
       } else {
         _contract = null;
       }
+      if (_rememberSession) {
+        _persistSession();
+      } else {
+        _clearPersistedSession();
+      }
       _isLoading = false;
       notifyListeners();
       return true;
@@ -614,41 +725,48 @@ class AuthProvider extends ChangeNotifier {
     // Nếu Backend tắt và user nhập tài khoản mới chưa có trong danh sách -> khởi tạo SẠCH ở trạng thái CHUA_CO_PHONG
     if (!_api.isConnectedToBackend && cleanPass.length >= 6) {
       final isSystemAdmin = key == 'admin' || key.startsWith('admin.');
-      final isManagementUser =
+      final isTechUser =
           !isSystemAdmin &&
-          (key.contains('quanly') ||
-              key.contains('kythuat') ||
-              key.contains('tech'));
+          (key.contains('kythuat') || key == 'tech' || key.startsWith('ktv'));
+      final isManagementUser = !isSystemAdmin && !isTechUser && key.contains('quanly');
       final role = isSystemAdmin
           ? 'Quản trị viên'
-          : (isManagementUser ? 'Ban Quản lý & Kỹ thuật' : 'Cư dân');
+          : (isTechUser
+                ? 'Kỹ thuật viên'
+                : (isManagementUser ? 'Quản lý vận hành' : 'Cư dân'));
       _token = 'offline-jwt-token-$cleanUser';
+      _api.authToken = _token;
       _user = _applySavedProfile(
         UserModel(
-          userId: isSystemAdmin ? 1 : (isManagementUser ? 2 : 105),
+          userId: isSystemAdmin ? 1 : (isTechUser ? 3 : (isManagementUser ? 2 : 105)),
           username: cleanUser,
           email: '',
           phone: '',
           fullName: isSystemAdmin
               ? 'Nguyễn Hoàng Nam (Admin)'
-              : (isManagementUser
-                    ? 'Ban Quản Lý & Kỹ Thuật SmartStay'
-                    : cleanUser),
+              : (isTechUser
+                    ? 'Kỹ Thuật Viên SmartStay'
+                    : (isManagementUser ? 'Ban Quản Lý SmartStay' : cleanUser)),
           role: role,
           backendRole: isSystemAdmin
               ? 'Admin'
-              : (key.contains('kythuat') || key.contains('tech')
+              : (isTechUser
                     ? 'KyThuat'
                     : (isManagementUser ? 'QuanLy' : 'CuDan')),
           roomCode: null,
           mustChangePassword: false,
-          residentProfile: (isSystemAdmin || isManagementUser)
+          residentProfile: (isSystemAdmin || isTechUser || isManagementUser)
               ? null
               : _buildEmptyResidentProfile(),
         ),
       );
       _contract = null;
       _roommates = [];
+      if (_rememberSession) {
+        _persistSession();
+      } else {
+        _clearPersistedSession();
+      }
       _isLoading = false;
       notifyListeners();
       return true;
@@ -733,7 +851,7 @@ class AuthProvider extends ChangeNotifier {
           : null;
       final serverRole = (apiResult['vaiTro'] as String?)?.trim() ?? cleanRole;
       final displayRole = serverRole == 'QuanLy'
-          ? 'Ban Quản lý'
+          ? 'Quản lý vận hành'
           : serverRole == 'KyThuat'
               ? 'Kỹ thuật viên'
               : 'Cư dân';
@@ -762,6 +880,8 @@ class AuthProvider extends ChangeNotifier {
       if (serverRole == 'CuDan') {
         await _hydrateProfileFromServer();
       }
+      _rememberSession = true;
+      _persistSession();
       _isLoading = false;
       notifyListeners();
       return true;
@@ -809,6 +929,8 @@ class AuthProvider extends ChangeNotifier {
       ),
     );
     _persistSavedProfile(_user!);
+    _rememberSession = true;
+    _persistSession();
     _isLoading = false;
     notifyListeners();
     return true;
@@ -843,6 +965,7 @@ class AuthProvider extends ChangeNotifier {
     _roommates = [];
     _token = null;
     _api.authToken = null;
+    _clearPersistedSession();
     InvoiceDataService().clear();
     notifyListeners();
   }

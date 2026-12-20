@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/system_config.dart';
+import '../services/api_transport.dart' as transport;
 import '../utils/provider_scope.dart';
 import '../services/local_storage_service.dart';
 import '../theme/smartstay_theme.dart';
@@ -56,17 +57,27 @@ class MainLayout extends StatefulWidget {
   State<MainLayout> createState() => _MainLayoutState();
 }
 
+class _ScrollOverlayState {
+  final double progress;
+  final bool showBackToTop;
+
+  const _ScrollOverlayState({
+    this.progress = 0.0,
+    this.showBackToTop = false,
+  });
+}
+
 class _MainLayoutState extends State<MainLayout> {
   static const Set<int> _roomlessAllowedIndices = {7, 0, 3, 5, 6};
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final ValueNotifier<_ScrollOverlayState> _scrollOverlayNotifier =
+      ValueNotifier(const _ScrollOverlayState());
   int _currentIndex = 0;
   int _residentServiceTab = 1; // Mặc định mở tab AI Quét Công Tơ hoặc tab được chọn
   Timer? _realtimeSyncTimer;
   bool _isSyncing = false;
   bool? _lastKnownHasRoom;
-  double _scrollProgress = 0.0;
-  bool _showBackToTop = false;
   ScrollPosition? _activeScrollPosition;
   bool _isSidebarRail = false;
   static const String _kSidebarRailKey = 'smartstay_sidebar_rail_v1';
@@ -77,10 +88,7 @@ class _MainLayoutState extends State<MainLayout> {
     _isSidebarRail = LocalStorageService.getString(_kSidebarRailKey) == '1';
     final initialAuth = context.read<AuthProvider>();
     _lastKnownHasRoom = initialAuth.hasAssignedRoom;
-    // Tài khoản CHUA_CO_PHONG mặc định mở ngay trang "Khám Phá & Thuê Phòng" (index 7)
-    if (!initialAuth.isAdmin && !initialAuth.hasAssignedRoom) {
-      _currentIndex = 7;
-    }
+    _restoreInitialRoute(initialAuth);
     // Đồng bộ thời gian thực mỗi 30 giây giữa Web Admin, Web App và Mobile App (tối ưu CPU Render Free)
     _realtimeSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _triggerRealtimeSync(silent: true);
@@ -93,7 +101,141 @@ class _MainLayoutState extends State<MainLayout> {
   @override
   void dispose() {
     _realtimeSyncTimer?.cancel();
+    _scrollOverlayNotifier.dispose();
     super.dispose();
+  }
+
+  String _routeHashFor(AuthProvider auth, int index, int serviceTab) {
+    if (auth.isAdmin) {
+      return switch (index) {
+        0 => '#/admin/tong-quan',
+        1 => '#/admin/so-do-phong',
+        2 => '#/admin/su-co',
+        3 => '#/admin/khoa-iot',
+        4 => '#/admin/tai-chinh',
+        5 => '#/admin/hop-dong',
+        6 => '#/admin/thong-bao',
+        7 => '#/admin/cau-hinh',
+        8 => '#/admin/tro-ly',
+        9 => '#/admin/kham-pha',
+        10 => '#/admin/dang-phong',
+        _ => '#/admin/tong-quan',
+      };
+    }
+    if (auth.isTechnician) {
+      return switch (index) {
+        0 => '#/kythuat/su-co',
+        1 => '#/kythuat/thiet-bi',
+        2 => '#/kythuat/thong-bao',
+        3 => '#/kythuat/tro-ly',
+        _ => '#/kythuat/su-co',
+      };
+    }
+    return switch (index) {
+      0 => '#/tong-quan',
+      1 => '#/hoadon',
+      2 => '#/tien-ich?tab=${serviceTab.clamp(0, 3)}',
+      3 => '#/tro-ly',
+      4 => '#/su-co',
+      5 => '#/thong-bao',
+      6 => '#/ho-so',
+      7 => '#/kham-pha',
+      8 => '#/nhan-tin',
+      _ => '#/tong-quan',
+    };
+  }
+
+  void _persistCurrentRoute(AuthProvider auth, int index, int serviceTab) {
+    final hash = _routeHashFor(auth, index, serviceTab);
+    transport.writeUrlHash(hash);
+    LocalStorageService.writeSync(AuthProvider.persistedRouteKey, hash);
+  }
+
+  void _restoreInitialRoute(AuthProvider auth) {
+    final rawHash = transport.readUrlHash().trim();
+    final storedRoute =
+        LocalStorageService.getString(AuthProvider.persistedRouteKey)?.trim() ??
+        '';
+    final candidate = rawHash.isNotEmpty ? rawHash : storedRoute;
+
+    int? parsedIndex;
+    int? parsedServiceTab;
+
+    if (candidate.isNotEmpty) {
+      final clean = candidate.startsWith('#') ? candidate.substring(1) : candidate;
+      final uri = Uri.tryParse(clean);
+      final path = (uri?.path ?? clean).toLowerCase();
+      final tabParam = int.tryParse(uri?.queryParameters['tab'] ?? '');
+
+      if (auth.isAdmin) {
+        parsedIndex = switch (path) {
+          '/admin/tong-quan' => 0,
+          '/admin/so-do-phong' => 1,
+          '/admin/su-co' => 2,
+          '/admin/khoa-iot' => 3,
+          '/admin/tai-chinh' => 4,
+          '/admin/hop-dong' => 5,
+          '/admin/thong-bao' => 6,
+          '/admin/cau-hinh' => 7,
+          '/admin/tro-ly' => 8,
+          '/admin/kham-pha' => 9,
+          '/admin/dang-phong' => 10,
+          _ => null,
+        };
+      } else if (auth.isTechnician) {
+        parsedIndex = switch (path) {
+          '/kythuat/su-co' => 0,
+          '/kythuat/thiet-bi' => 1,
+          '/kythuat/thong-bao' => 2,
+          '/kythuat/tro-ly' => 3,
+          _ => null,
+        };
+      } else {
+        parsedIndex = switch (path) {
+          '/tong-quan' => 0,
+          '/hoadon' => 1,
+          '/tien-ich' => 2,
+          '/tro-ly' => 3,
+          '/su-co' => 4,
+          '/thong-bao' => 5,
+          '/ho-so' => 6,
+          '/kham-pha' => 7,
+          '/nhan-tin' => 8,
+          _ => null,
+        };
+        if (parsedIndex == 2 && tabParam != null) {
+          parsedServiceTab = tabParam.clamp(0, 3);
+        }
+      }
+    }
+
+    if (parsedIndex != null) {
+      if (!auth.isStaff &&
+          !auth.hasAssignedRoom &&
+          !_roomlessAllowedIndices.contains(parsedIndex)) {
+        _currentIndex = 7;
+      } else {
+        _currentIndex = parsedIndex;
+        if (parsedServiceTab != null) {
+          _residentServiceTab = parsedServiceTab;
+        }
+      }
+    } else if (!auth.isStaff && !auth.hasAssignedRoom) {
+      // Tài khoản CHUA_CO_PHONG mặc định mở ngay trang "Khám phá phòng" (index 7)
+      _currentIndex = 7;
+    }
+
+    _persistCurrentRoute(auth, _currentIndex, _residentServiceTab);
+  }
+
+  void _handleResidentServiceTabChanged(int tabIndex) {
+    final clamped = tabIndex.clamp(0, 3);
+    if (_residentServiceTab == clamped) return;
+    final auth = context.read<AuthProvider>();
+    setState(() {
+      _residentServiceTab = clamped;
+    });
+    _persistCurrentRoute(auth, _currentIndex, _residentServiceTab);
   }
 
   Future<void> _triggerRealtimeSync({bool silent = false}) async {
@@ -114,23 +256,26 @@ class _MainLayoutState extends State<MainLayout> {
       final hasRoomNow = authProv.hasAssignedRoom;
       _lastKnownHasRoom = hasRoomNow;
 
-      final canAccessResidentRoomFeatures = authProv.isAdmin || hasRoomNow;
+      final canAccessInvoices = authProv.isAdmin || (!authProv.isTechnician && hasRoomNow);
+      final canAccessTickets = authProv.isStaff || hasRoomNow;
+      final canAccessSocial = !authProv.isStaff && hasRoomNow;
       await Future.wait([
-        if (canAccessResidentRoomFeatures)
+        if (canAccessInvoices)
           invoiceProv.syncForUser(authProv.user)
         else
           Future<void>.sync(() => invoiceProv.setActiveRoom(null)),
         adminProv.syncWithCloudSupabase(
           includeAdminEndpoints: authProv.isAdmin,
-          includeInvoices: canAccessResidentRoomFeatures,
+          includeInvoices: canAccessInvoices,
         ),
-        SystemConfig().loadFromBackend(),
-        discoveryProv.syncAll(silent: true, emitToasts: true),
-        if (canAccessResidentRoomFeatures)
+        if (!authProv.isTechnician) SystemConfig().loadFromBackend(),
+        if (!authProv.isTechnician)
+          discoveryProv.syncAll(silent: true, emitToasts: true),
+        if (canAccessSocial)
           socialProv.refreshAll(silent: true)
         else
           Future<void>.sync(socialProv.clear),
-        if (canAccessResidentRoomFeatures)
+        if (canAccessTickets)
           ticketProv.syncTicketsFromCloud()
         else
           Future<void>.sync(ticketProv.clear),
@@ -140,7 +285,7 @@ class _MainLayoutState extends State<MainLayout> {
         ),
       ]);
 
-      if (!hadRoomBefore && hasRoomNow && !authProv.isAdmin && mounted) {
+      if (!hadRoomBefore && hasRoomNow && !authProv.isStaff && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -170,23 +315,28 @@ class _MainLayoutState extends State<MainLayout> {
 
   void _onTabSelected(int index, {int? serviceTab}) {
     final auth = context.read<AuthProvider>();
-    final targetIndex = (!auth.isAdmin &&
+    final targetIndex = (!auth.isStaff &&
             !auth.hasAssignedRoom &&
             !_roomlessAllowedIndices.contains(index))
         ? 7
         : index;
+    final nextServiceTab = serviceTab ?? _residentServiceTab;
+    _scrollOverlayNotifier.value = const _ScrollOverlayState();
+    _activeScrollPosition = null;
     setState(() {
       _currentIndex = targetIndex;
-      _scrollProgress = 0.0;
-      _showBackToTop = false;
-      _activeScrollPosition = null;
       if (serviceTab != null) {
         _residentServiceTab = serviceTab;
       }
     });
+    _persistCurrentRoute(auth, targetIndex, nextServiceTab);
   }
 
-  List<_SidebarMenuItem> _getSidebarItems(bool isAdmin, {required bool hasRoom}) {
+  List<_SidebarMenuItem> _getSidebarItems(
+    bool isAdmin, {
+    bool isTechnician = false,
+    required bool hasRoom,
+  }) {
     if (isAdmin) {
       return const [
         _SidebarMenuItem(
@@ -215,6 +365,11 @@ class _MainLayoutState extends State<MainLayout> {
           screenIndex: 2,
         ),
         _SidebarMenuItem(
+          title: 'Khóa IoT',
+          icon: Icons.lock_open_outlined,
+          screenIndex: 3,
+        ),
+        _SidebarMenuItem(
           title: 'Tài chính & VietQR',
           icon: Icons.receipt_long_outlined,
           screenIndex: 4,
@@ -240,11 +395,35 @@ class _MainLayoutState extends State<MainLayout> {
           screenIndex: 8,
         ),
       ];
-    } else if (!hasRoom) {
-      // Tài khoản chưa có phòng: CHỈ hiển thị 5 mục được phép (Khám phá & Thuê phòng làm mặc định)
+    } else if (isTechnician) {
+      // Kỹ thuật viên (KyThuat): CHỈ thấy các mục bảo trì kỹ thuật, tuyệt đối không thấy Tài chính/Hợp đồng/Cấu hình
       return const [
         _SidebarMenuItem(
-          title: 'Khám phá & Thuê phòng',
+          title: 'Sự cố Kanban',
+          icon: Icons.handyman_outlined,
+          screenIndex: 0,
+        ),
+        _SidebarMenuItem(
+          title: 'Thiết bị theo phòng',
+          icon: Icons.grid_view_outlined,
+          screenIndex: 1,
+        ),
+        _SidebarMenuItem(
+          title: 'Thông báo & Nội quy',
+          icon: Icons.campaign_outlined,
+          screenIndex: 2,
+        ),
+        _SidebarMenuItem(
+          title: 'Trợ lý SmartStay',
+          icon: Icons.chat_bubble_outline_rounded,
+          screenIndex: 3,
+        ),
+      ];
+    } else if (!hasRoom) {
+      // Tài khoản chưa có phòng: CHỈ hiển thị 5 mục được phép (Khám phá phòng làm mặc định)
+      return const [
+        _SidebarMenuItem(
+          title: 'Khám phá phòng',
           icon: Icons.travel_explore_outlined,
           screenIndex: 7,
         ),
@@ -270,7 +449,7 @@ class _MainLayoutState extends State<MainLayout> {
         ),
       ];
     } else {
-      // Cư dân chính thức đã được gán phòng (đủ 10 mục)
+      // Cư dân chính thức đã được gán phòng (đưa trực tiếp Vé khách IoT & Chợ đồ cũ lên Sidebar)
       return const [
         _SidebarMenuItem(
           title: 'Tổng quan',
@@ -278,7 +457,7 @@ class _MainLayoutState extends State<MainLayout> {
           screenIndex: 0,
         ),
         _SidebarMenuItem(
-          title: 'Khám phá & Thuê phòng',
+          title: 'Khám phá phòng',
           icon: Icons.travel_explore_outlined,
           screenIndex: 7,
         ),
@@ -305,6 +484,18 @@ class _MainLayoutState extends State<MainLayout> {
           residentServiceTab: 1,
         ),
         _SidebarMenuItem(
+          title: 'Vé khách (IoT)',
+          icon: Icons.qr_code_2_outlined,
+          screenIndex: 2,
+          residentServiceTab: 2,
+        ),
+        _SidebarMenuItem(
+          title: 'Chợ đồ cũ SV',
+          icon: Icons.storefront_outlined,
+          screenIndex: 2,
+          residentServiceTab: 3,
+        ),
+        _SidebarMenuItem(
           title: 'Trợ lý SmartStay',
           icon: Icons.chat_bubble_outline_rounded,
           screenIndex: 3,
@@ -328,11 +519,21 @@ class _MainLayoutState extends State<MainLayout> {
     }
   }
 
-  String _getCurrentPageTitle(bool isAdmin, bool hasRoom, int safeIndex) {
-    final items = _getSidebarItems(isAdmin, hasRoom: hasRoom);
+  String _getCurrentPageTitle(
+    bool isAdmin,
+    bool isTechnician,
+    bool hasRoom,
+    int safeIndex,
+  ) {
+    final items = _getSidebarItems(
+      isAdmin,
+      isTechnician: isTechnician,
+      hasRoom: hasRoom,
+    );
     for (final item in items) {
       if (item.screenIndex == safeIndex) {
         if (!isAdmin &&
+            !isTechnician &&
             safeIndex == 2 &&
             item.residentServiceTab != null &&
             item.residentServiceTab != _residentServiceTab) {
@@ -341,14 +542,14 @@ class _MainLayoutState extends State<MainLayout> {
         return item.title;
       }
     }
-    return 'Tổng quan';
+    return isTechnician ? 'Sự cố Kanban' : 'Tổng quan';
   }
 
   void _syncAiPageContext(AuthProvider auth, int safeIndex) {
     final pageCtx = context.maybeRead<AiPageContextProvider>();
     if (pageCtx == null) return;
 
-    final isSocialPrivate = !auth.isAdmin && safeIndex == 8;
+    final isSocialPrivate = !auth.isStaff && safeIndex == 8;
     if (isSocialPrivate) {
       pageCtx.updateScreenContext(
         route: '/resident/social_chat',
@@ -358,11 +559,51 @@ class _MainLayoutState extends State<MainLayout> {
       return;
     }
 
-    final title = _getCurrentPageTitle(auth.isAdmin, auth.hasAssignedRoom, safeIndex);
+    final title = _getCurrentPageTitle(
+      auth.isAdmin,
+      auth.isTechnician,
+      auth.hasAssignedRoom,
+      safeIndex,
+    );
     final adminProv = context.read<AdminProvider>();
     final invoiceProv = context.read<InvoiceProvider>();
     final ticketProv = context.read<TicketProvider>();
     final discoveryProv = context.read<RoomDiscoveryProvider>();
+
+    if (auth.isTechnician) {
+      final route = switch (safeIndex) {
+        0 => '/SuCo/Kanban',
+        1 => '/Phong/SoDo',
+        2 => '/ThongBao/Index',
+        3 => '/Admin/AiCopilot',
+        _ => '/SuCo/Kanban',
+      };
+      final metrics = safeIndex == 0
+          ? [
+              AiVisibleMetric(
+                label: 'Chờ xử lý',
+                value:
+                    '${ticketProv.tickets.where((t) => t.status == "Chờ xử lý").length}',
+              ),
+              AiVisibleMetric(
+                label: 'Đang sửa',
+                value:
+                    '${ticketProv.tickets.where((t) => t.status == "Đang sửa" || t.status == "Đang xử lý").length}',
+              ),
+              AiVisibleMetric(
+                label: 'Hoàn thành',
+                value:
+                    '${ticketProv.tickets.where((t) => t.status == "Hoàn thành").length}',
+              ),
+            ]
+          : const <AiVisibleMetric>[];
+      pageCtx.updateScreenContext(
+        route: route,
+        pageTitle: title,
+        visibleMetrics: metrics,
+      );
+      return;
+    }
 
     if (auth.isAdmin) {
       final summary = adminProv.summary;
@@ -514,20 +755,26 @@ class _MainLayoutState extends State<MainLayout> {
     const sidebarMutedInk = Color(0xFF94A3B8);
     const sidebarActiveIcon = Color(0xFFA5B4FC);
 
-    final items = _getSidebarItems(auth.isAdmin, hasRoom: auth.hasAssignedRoom);
+    final items = _getSidebarItems(
+      auth.isAdmin,
+      isTechnician: auth.isTechnician,
+      hasRoom: auth.hasAssignedRoom,
+    );
     final pendingRegCount = auth.isAdmin
         ? context.watch<RoomDiscoveryProvider>().pendingRegistrationsCount
         : 0;
-    final socialProv = (!auth.isAdmin && auth.hasAssignedRoom)
+    final socialProv = (!auth.isStaff && auth.hasAssignedRoom)
         ? context.watch<SocialChatProvider>()
         : null;
     final socialBadgeCount = socialProv?.totalBadgeCount ?? 0;
     final bool isRail = !isDrawer && _isSidebarRail;
     final sectionTitle = auth.isAdmin
         ? 'Ban quản lý'
-        : (auth.hasAssignedRoom
-              ? 'Cổng cư dân · ${auth.assignedRoomCode}'
-              : 'Cổng cư dân · Chưa có phòng');
+        : (auth.isTechnician
+              ? 'Kỹ thuật & Bảo trì'
+              : (auth.hasAssignedRoom
+                    ? 'Cổng cư dân · ${auth.assignedRoomCode}'
+                    : 'Cổng cư dân · Chưa có phòng'));
     final fullName = (auth.user?.fullName.trim().isNotEmpty == true)
         ? auth.user!.fullName.trim()
         : 'Người dùng SmartStay';
@@ -763,10 +1010,10 @@ class _MainLayoutState extends State<MainLayout> {
                         final bool isSelected = idx == activeListIdx;
                         final int badgeCount = auth.isAdmin && item.screenIndex == 10
                             ? pendingRegCount
-                            : (!auth.isAdmin && item.screenIndex == 8
+                            : (!auth.isStaff && item.screenIndex == 8
                                   ? socialBadgeCount
                                   : 0);
-                        final bool isSocialBadge = !auth.isAdmin && item.screenIndex == 8;
+                        final bool isSocialBadge = !auth.isStaff && item.screenIndex == 8;
 
                         final rowWidget = Material(
                           color: Colors.transparent,
@@ -969,9 +1216,11 @@ class _MainLayoutState extends State<MainLayout> {
                               Text(
                                 auth.isAdmin
                                     ? 'Quản trị viên'
-                                    : (auth.hasAssignedRoom
-                                          ? 'Phòng ${auth.assignedRoomCode}'
-                                          : 'Chưa có phòng'),
+                                    : (auth.isTechnician
+                                          ? 'Kỹ thuật viên'
+                                          : (auth.hasAssignedRoom
+                                                ? 'Phòng ${auth.assignedRoomCode}'
+                                                : 'Chưa có phòng')),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -1026,18 +1275,22 @@ class _MainLayoutState extends State<MainLayout> {
     final initials = fullName.split(' ').first.toUpperCase();
     final roleLabel = auth.isAdmin
         ? 'Quản trị viên'
-        : (auth.hasAssignedRoom
-              ? 'Cư dân · ${auth.assignedRoomCode}'
-              : 'Chưa có phòng');
+        : (auth.isTechnician
+              ? 'Kỹ thuật viên'
+              : (auth.hasAssignedRoom
+                    ? 'Cư dân · ${auth.assignedRoomCode}'
+                    : 'Chưa có phòng'));
     final isCompact = MediaQuery.of(context).size.width < 600;
     final displayTitle = _getCurrentPageTitle(
       auth.isAdmin,
+      auth.isTechnician,
       auth.hasAssignedRoom,
       safeIndex,
     );
 
     final isHiddenAiTopbar = (auth.isAdmin && safeIndex == 8) ||
-        (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8));
+        (auth.isTechnician && safeIndex == 3) ||
+        (!auth.isStaff && (safeIndex == 3 || safeIndex == 8));
     final aiPageCtx = context.maybeWatch<AiPageContextProvider>();
     final isAiPanelOpen = aiPageCtx?.isPanelOpen ?? false;
 
@@ -1077,44 +1330,76 @@ class _MainLayoutState extends State<MainLayout> {
               label: isAiPanelOpen
                   ? 'Đóng ngăn Trợ lý AI Copilot'
                   : 'Mở ngăn Trợ lý AI Copilot',
-              child: OutlinedButton.icon(
-                key: const Key('topbar_ai_copilot_btn'),
-                onPressed: aiPageCtx.togglePanelOpen,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(40, 38),
-                  padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 12),
-                  backgroundColor: isAiPanelOpen
-                      ? SmartStayColors.accentSoftOf(context)
-                      : Colors.transparent,
-                  foregroundColor: isAiPanelOpen
-                      ? SmartStayColors.accentOf(context)
-                      : inkColor,
-                  side: BorderSide(
-                    color: isAiPanelOpen
-                        ? SmartStayColors.accentOf(context)
-                        : topbarBorder,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                icon: Icon(
-                  Icons.view_sidebar_outlined,
-                  size: 17,
-                  color: isAiPanelOpen
-                      ? SmartStayColors.accentOf(context)
-                      : mutedColor,
-                ),
-                label: isCompact
-                    ? const SizedBox.shrink()
-                    : const Text(
+              child: isCompact
+                  ? SizedBox(
+                      width: 40,
+                      height: 38,
+                      child: OutlinedButton(
+                        key: const Key('topbar_ai_copilot_btn'),
+                        onPressed: aiPageCtx.togglePanelOpen,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(40, 38),
+                          padding: EdgeInsets.zero,
+                          backgroundColor: isAiPanelOpen
+                              ? SmartStayColors.accentSoftOf(context)
+                              : Colors.transparent,
+                          foregroundColor: isAiPanelOpen
+                              ? SmartStayColors.accentOf(context)
+                              : inkColor,
+                          side: BorderSide(
+                            color: isAiPanelOpen
+                                ? SmartStayColors.accentOf(context)
+                                : topbarBorder,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.view_sidebar_outlined,
+                          size: 18,
+                          color: isAiPanelOpen
+                              ? SmartStayColors.accentOf(context)
+                              : mutedColor,
+                        ),
+                      ),
+                    )
+                  : OutlinedButton.icon(
+                      key: const Key('topbar_ai_copilot_btn'),
+                      onPressed: aiPageCtx.togglePanelOpen,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(40, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        backgroundColor: isAiPanelOpen
+                            ? SmartStayColors.accentSoftOf(context)
+                            : Colors.transparent,
+                        foregroundColor: isAiPanelOpen
+                            ? SmartStayColors.accentOf(context)
+                            : inkColor,
+                        side: BorderSide(
+                          color: isAiPanelOpen
+                              ? SmartStayColors.accentOf(context)
+                              : topbarBorder,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.view_sidebar_outlined,
+                        size: 17,
+                        color: isAiPanelOpen
+                            ? SmartStayColors.accentOf(context)
+                            : mutedColor,
+                      ),
+                      label: const Text(
                         'AI Copilot',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-              ),
+                    ),
             ),
             const SizedBox(width: 6),
           ],
@@ -1148,9 +1433,13 @@ class _MainLayoutState extends State<MainLayout> {
             fallbackInitials:
                 initials.length > 2 ? initials.substring(0, 2) : initials,
             isDarkMode: themeCtrl.isDark,
-            onOpenProfile: () => _onTabSelected(auth.isAdmin ? 5 : 6),
+            onOpenProfile: () => _onTabSelected(
+              auth.isAdmin ? 5 : (auth.isTechnician ? 0 : 6),
+            ),
             onToggleTheme: themeCtrl.toggle,
-            onOpenAssistant: () => _onTabSelected(auth.isAdmin ? 8 : 3),
+            onOpenAssistant: () => _onTabSelected(
+              auth.isAdmin ? 8 : 3,
+            ),
             onLogout: auth.logout,
           ),
         ],
@@ -1236,6 +1525,40 @@ class _MainLayoutState extends State<MainLayout> {
           label: 'Đăng phòng',
         ),
       ];
+    } else if (auth.isTechnician) {
+      screens = const [
+        AdminKanbanScreen(),
+        AdminRoomMatrixScreen(readOnly: true),
+        CommunityScreen(),
+        AiChatScreen(),
+      ];
+      navItems = const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.build_circle_outlined),
+          activeIcon: Icon(Icons.build_circle_rounded),
+          label: 'Kanban',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.grid_view_outlined),
+          activeIcon: Icon(Icons.grid_view_rounded),
+          label: 'Thiết bị',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.campaign_outlined),
+          activeIcon: Icon(Icons.campaign_rounded),
+          label: 'Thông báo',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.smart_toy_outlined),
+          activeIcon: Icon(Icons.smart_toy_rounded),
+          label: 'Trợ lý AI',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.menu_open_rounded),
+          activeIcon: Icon(Icons.menu_open_rounded),
+          label: 'Danh mục',
+        ),
+      ];
     } else {
       final isRoomless = !auth.hasAssignedRoom;
       screens = [
@@ -1248,6 +1571,7 @@ class _MainLayoutState extends State<MainLayout> {
             : ResidentServicesScreen(
                 initialTab: _residentServiceTab,
                 onNavigateTab: (idx) => _onTabSelected(idx),
+                onTabChanged: _handleResidentServiceTabChanged,
               ),
         const AiChatScreen(),
         isRoomless
@@ -1307,7 +1631,7 @@ class _MainLayoutState extends State<MainLayout> {
       ];
     }
 
-    final isRoomlessResident = !auth.isAdmin && !auth.hasAssignedRoom;
+    final isRoomlessResident = !auth.isStaff && !auth.hasAssignedRoom;
     final rawSafeIndex = _currentIndex < screens.length ? _currentIndex : 0;
     final safeIndex = (isRoomlessResident &&
             !_roomlessAllowedIndices.contains(rawSafeIndex))
@@ -1318,7 +1642,8 @@ class _MainLayoutState extends State<MainLayout> {
     final isDesktopWide = screenWidth >= 1024;
     final aiPageCtx = context.maybeWatch<AiPageContextProvider>();
     final hideAiOverlay = (auth.isAdmin && safeIndex == 8) ||
-        (!auth.isAdmin && (safeIndex == 3 || safeIndex == 8));
+        (auth.isTechnician && safeIndex == 3) ||
+        (!auth.isStaff && (safeIndex == 3 || safeIndex == 8));
     final showDockedSidePanel = isDesktopWide &&
         !hideAiOverlay &&
         (aiPageCtx?.isPanelOpen ?? false) &&
@@ -1330,7 +1655,9 @@ class _MainLayoutState extends State<MainLayout> {
 
     final List<int> mobileScreenMap = auth.isAdmin
         ? const [0, 1, 10, 2]
-        : (isRoomlessResident ? const [7, 0, 3, 6] : const [0, 7, 1, 2]);
+        : (auth.isTechnician
+              ? const [0, 1, 2, 3]
+              : (isRoomlessResident ? const [7, 0, 3, 6] : const [0, 7, 1, 2]));
     final List<BottomNavigationBarItem> mobileNavItems = auth.isAdmin
         ? const [
             BottomNavigationBarItem(
@@ -1359,7 +1686,35 @@ class _MainLayoutState extends State<MainLayout> {
               label: 'Danh mục',
             ),
           ]
-        : (isRoomlessResident
+        : (auth.isTechnician
+              ? const [
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.build_circle_outlined),
+                    activeIcon: Icon(Icons.build_circle_rounded),
+                    label: 'Kanban',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.grid_view_outlined),
+                    activeIcon: Icon(Icons.grid_view_rounded),
+                    label: 'Thiết bị',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.campaign_outlined),
+                    activeIcon: Icon(Icons.campaign_rounded),
+                    label: 'Thông báo',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.smart_toy_outlined),
+                    activeIcon: Icon(Icons.smart_toy_rounded),
+                    label: 'Trợ lý AI',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.menu_open_rounded),
+                    activeIcon: Icon(Icons.menu_open_rounded),
+                    label: 'Danh mục',
+                  ),
+                ]
+              : (isRoomlessResident
             ? const [
                 BottomNavigationBarItem(
                   icon: Icon(Icons.travel_explore_outlined),
@@ -1408,12 +1763,12 @@ class _MainLayoutState extends State<MainLayout> {
                   activeIcon: Icon(Icons.apps_rounded),
                   label: 'Tiện ích',
                 ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.menu_open_rounded),
-                  activeIcon: Icon(Icons.menu_open_rounded),
-                  label: 'Danh mục',
-                ),
-              ]);
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.menu_open_rounded),
+                    activeIcon: Icon(Icons.menu_open_rounded),
+                    label: 'Danh mục',
+                  ),
+                ]));
 
     final mappedMobileIdx = mobileScreenMap.indexOf(safeIndex);
     final mobileNavCurrentIdx = mappedMobileIdx != -1 ? mappedMobileIdx : 4;
@@ -1453,16 +1808,20 @@ class _MainLayoutState extends State<MainLayout> {
                                   ? (px / maxExt).clamp(0.0, 1.0)
                                   : 0.0;
                               final nextShow = px > 140;
-                              if ((nextProgress - _scrollProgress).abs() > 0.015 ||
-                                  nextShow != _showBackToTop) {
+                              final prev = _scrollOverlayNotifier.value;
+                              if (nextShow != prev.showBackToTop ||
+                                  (nextShow &&
+                                      (nextProgress - prev.progress).abs() >
+                                          0.04)) {
                                 final pos = Scrollable.maybeOf(
                                   notification.context ?? context,
                                 )?.position;
-                                setState(() {
-                                  _scrollProgress = nextProgress;
-                                  _showBackToTop = nextShow;
-                                  if (pos != null) _activeScrollPosition = pos;
-                                });
+                                if (pos != null) _activeScrollPosition = pos;
+                                // Cập nhật riêng ValueNotifier của nút nổi, KHÔNG setState toàn MainLayout khi cuộn
+                                _scrollOverlayNotifier.value = _ScrollOverlayState(
+                                  progress: nextProgress,
+                                  showBackToTop: nextShow,
+                                );
                               }
                             }
                             return false;
@@ -1475,22 +1834,27 @@ class _MainLayoutState extends State<MainLayout> {
                       ),
                       if (!hideAiOverlay)
                         Positioned.fill(
-                          child: _DraggableAiOverlay(
-                            isDesktopWide: isDesktopWide,
-                            scrollProgress: _scrollProgress,
-                            showBackToTop: _showBackToTop,
-                            onBackToTop: () {
-                              final pos = _activeScrollPosition;
-                              if (pos != null && pos.hasPixels) {
-                                pos.animateTo(
-                                  0,
-                                  duration: const Duration(milliseconds: 480),
-                                  curve: Curves.easeOutCubic,
-                                );
-                              }
+                          child: ValueListenableBuilder<_ScrollOverlayState>(
+                            valueListenable: _scrollOverlayNotifier,
+                            builder: (context, overlayState, _) {
+                              return _DraggableAiOverlay(
+                                isDesktopWide: isDesktopWide,
+                                scrollProgress: overlayState.progress,
+                                showBackToTop: overlayState.showBackToTop,
+                                onBackToTop: () {
+                                  final pos = _activeScrollPosition;
+                                  if (pos != null && pos.hasPixels) {
+                                    pos.animateTo(
+                                      0,
+                                      duration: const Duration(milliseconds: 480),
+                                      curve: Curves.easeOutCubic,
+                                    );
+                                  }
+                                },
+                                onOpenFullScreen: () =>
+                                    _onTabSelected(auth.isAdmin ? 8 : 3),
+                              );
                             },
-                            onOpenFullScreen: () =>
-                                _onTabSelected(auth.isAdmin ? 8 : 3),
                           ),
                         ),
                     ],

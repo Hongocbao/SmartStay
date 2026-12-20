@@ -60,6 +60,8 @@ class SocialChatProvider extends ChangeNotifier {
     _hasSearched = false;
     _lastSearchQuery = '';
     _lastError = null;
+    _callHistoryFailureCount = 0;
+    _callHistoryBackoffUntil = null;
     notifyListeners();
   }
 
@@ -99,6 +101,8 @@ class SocialChatProvider extends ChangeNotifier {
     _isSearching = false;
     _lastSearchQuery = '';
     _lastError = null;
+    _callHistoryFailureCount = 0;
+    _callHistoryBackoffUntil = null;
     notifyListeners();
   }
 
@@ -157,19 +161,42 @@ class SocialChatProvider extends ChangeNotifier {
     }
   }
 
+  int _callHistoryFailureCount = 0;
+  DateTime? _callHistoryBackoffUntil;
+
   /// Tải lịch sử cuộc gọi riêng của màn Bạn bè & Nhắn tin (cô lập theo người tham gia trên Backend).
+  /// Áp dụng backoff tăng dần nếu API lỗi để không bao giờ spam polling mỗi 12 giây.
   Future<void> loadSocialCallHistory({bool silent = true}) async {
     final token = ApiService().authToken;
     if (token == null || token.isEmpty) return;
+    if (silent &&
+        _callHistoryBackoffUntil != null &&
+        DateTime.now().isBefore(_callHistoryBackoffUntil!)) {
+      return;
+    }
     if (!silent) {
+      _callHistoryFailureCount = 0;
+      _callHistoryBackoffUntil = null;
       _isLoadingCalls = true;
       notifyListeners();
     }
     try {
-      final rows = await ApiService().getCallHistory(contextType: 'social_chat');
-      _callHistory = rows;
+      final rows = await ApiService().getCallHistoryOrNull(
+        contextType: 'social_chat',
+      );
+      if (rows != null) {
+        _callHistory = rows;
+        _callHistoryFailureCount = 0;
+        _callHistoryBackoffUntil = null;
+      } else {
+        _callHistoryFailureCount = (_callHistoryFailureCount + 1).clamp(1, 5);
+        final waitSeconds = (30 * (1 << (_callHistoryFailureCount - 1))).clamp(30, 300);
+        _callHistoryBackoffUntil = DateTime.now().add(Duration(seconds: waitSeconds));
+      }
     } catch (_) {
-      // Giữ lịch sử cũ nếu mạng tạm gián đoạn
+      _callHistoryFailureCount = (_callHistoryFailureCount + 1).clamp(1, 5);
+      final waitSeconds = (30 * (1 << (_callHistoryFailureCount - 1))).clamp(30, 300);
+      _callHistoryBackoffUntil = DateTime.now().add(Duration(seconds: waitSeconds));
     } finally {
       _isLoadingCalls = false;
       notifyListeners();

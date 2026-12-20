@@ -158,9 +158,9 @@
             color: var(--ss-ink);
         }
 
-        /* Deep Slate Collapsible Sidebar (u417: 240px <-> 68px Rail) */
+        /* Deep Slate Collapsible Sidebar (u417: 258px <-> 68px Rail để không cắt chữ menu) */
         .sidebar {
-            width: 240px;
+            width: 258px;
             height: 100vh;
             background-color: #0F172A;
             border-right: 1px solid #1E293B;
@@ -394,7 +394,7 @@
 
         /* Main Content */
         .main-wrapper {
-            margin-left: 240px;
+            margin-left: 258px;
             margin-right: 0;
             min-height: 100vh;
             display: flex;
@@ -411,7 +411,7 @@
         }
         @@media (max-width: 991.98px) {
             .u417-tg { display: none !important; }
-            body.ss-sidebar-rail .sidebar { width: 240px; }
+            body.ss-sidebar-rail .sidebar { width: 258px; }
             body.ss-sidebar-rail .main-wrapper { margin-left: 0; }
             body.ss-ai-sidepanel-open .main-wrapper { margin-right: 0; }
             body.ss-sidebar-rail .u417-lb { opacity: 1; transform: none; pointer-events: auto; }
@@ -2117,8 +2117,14 @@
                     <a href="/CuDan/SuCo" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "SuCo" ? "active" : "")" title="Báo sự cố">
                         <i class="bi bi-tools"></i><span class="u417-lb">Báo sự cố</span>
                     </a>
+                    <a href="/CuDan/GuestPass" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "GuestPass" ? "active" : "")" title="Vé khách IoT">
+                        <i class="bi bi-qr-code-scan"></i><span class="u417-lb">Vé khách IoT</span>
+                    </a>
+                    <a href="/CuDan/ChoDoCu" class="nav-link-custom @(ViewContext.RouteData.Values["Action"]?.ToString() == "ChoDoCu" ? "active" : "")" title="Chợ đồ cũ SV">
+                        <i class="bi bi-shop"></i><span class="u417-lb">Chợ đồ cũ SV</span>
+                    </a>
                 }
-                <a href="/ThongBao/Index" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ThongBao" ? "active" : "")" title="Thông báo &amp; Nội quy">
+                <a href="/CuDan/ThongBao" class="nav-link-custom @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CuDan" && ViewContext.RouteData.Values["Action"]?.ToString() == "ThongBao" ? "active" : "")" title="Thông báo &amp; Nội quy">
                     <i class="bi bi-megaphone"></i><span class="u417-lb">Thông báo &amp; Nội quy</span>
                 </a>
             }

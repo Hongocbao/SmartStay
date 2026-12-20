@@ -710,6 +710,19 @@ public sealed class AiCopilotService : IAiCopilotService
         var ctx = await _security.ResolveUserContextAsync(principal, ct);
         if (ctx == null) return null;
 
+        var configuredKey = _config["GEMINI_API_KEY"]
+                            ?? _config["Gemini:ApiKey"]
+                            ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                            ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+        var llmOnline = !string.IsNullOrWhiteSpace(configuredKey)
+                        && !configuredKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
+        var llmModel = llmOnline
+            ? ((_config["GEMINI_MODEL"]
+                ?? _config["Gemini:Model"]
+                ?? Environment.GetEnvironmentVariable("GEMINI_MODEL")
+                ?? "gemini-2.5-flash").Trim())
+            : string.Empty;
+
         return new AiCopilotBootstrapDto
         {
             UserId = ctx.UserId,
@@ -719,7 +732,9 @@ public sealed class AiCopilotService : IAiCopilotService
             RoomCode = ctx.Role == "CuDan" ? (ctx.ActiveRoomCode ?? "Chưa gán phòng") : "Toàn khu",
             Greeting = BuildGreeting(ctx),
             QuickChips = GetQuickChipsForPage(ctx.Role, route, activeTab),
-            History = await GetRecentHistoryAsync(ctx, ct)
+            History = await GetRecentHistoryAsync(ctx, ct),
+            LlmOnline = llmOnline,
+            LlmModel = llmModel
         };
     }
 
@@ -832,17 +847,21 @@ public sealed class AiCopilotService : IAiCopilotService
         var overdueInvoices = unpaidInvoices.Where(h => (h.NgayDenHan ?? h.KyTinhTien.AddDays(10)) < today).ToList();
         var pendingVietQrInvoices = recentInvoices.Where(h => h.TrangThai == "Chờ đối soát").ToList();
 
-        // Phân tích phòng có tiêu thụ điện cao bất thường từ dữ liệu DB gốc
+        // Phân tích phòng có tiêu thụ điện cao bất thường từ dữ liệu DB gốc (khử trùng ChiTietHoaDon)
         var elecUsages = recentInvoices
-            .Select(h => new RoomElectricUsage(
-                h.SoHoaDon,
-                h.MaHopDongNavigation?.MaPhongNavigation?.KyHieuPhong ?? "N/A",
-                h.ChiTietHoaDons
-                    .Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien"))
-                    .Sum(i => i.SoLuong),
-                h.ChiTietHoaDons
-                    .Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien"))
-                    .Sum(i => i.ThanhTien ?? (i.SoLuong * i.DonGia))))
+            .Select(h =>
+            {
+                var dedupItems = InvoiceItemDeduplicator.Deduplicate(h.ChiTietHoaDons);
+                return new RoomElectricUsage(
+                    h.SoHoaDon,
+                    h.MaHopDongNavigation?.MaPhongNavigation?.KyHieuPhong ?? "N/A",
+                    dedupItems
+                        .Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien"))
+                        .Sum(i => i.SoLuong),
+                    dedupItems
+                        .Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien"))
+                        .Sum(InvoiceItemDeduplicator.CalcItemTotal));
+            })
             .Where(x => x.Kwh > 0)
             .OrderByDescending(x => x.Kwh)
             .ToList();
@@ -1600,12 +1619,13 @@ public sealed class AiCopilotService : IAiCopilotService
         {
             if (latestInvoice != null)
             {
-                decimal ItemTotal(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
-                var rentAmt = latestInvoice.ChiTietHoaDons.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("phong")).Sum(ItemTotal);
-                var elecAmt = latestInvoice.ChiTietHoaDons.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien")).Sum(ItemTotal);
-                var waterAmt = latestInvoice.ChiTietHoaDons.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("nuoc")).Sum(ItemTotal);
-                var elecKwh = latestInvoice.ChiTietHoaDons.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien")).Sum(i => i.SoLuong);
-                var waterM3 = latestInvoice.ChiTietHoaDons.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("nuoc")).Sum(i => i.SoLuong);
+                var dedupItems = InvoiceItemDeduplicator.Deduplicate(latestInvoice.ChiTietHoaDons);
+                decimal ItemTotal(ChiTietHoaDon i) => InvoiceItemDeduplicator.CalcItemTotal(i);
+                var rentAmt = dedupItems.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("phong")).Sum(ItemTotal);
+                var elecAmt = dedupItems.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien")).Sum(ItemTotal);
+                var waterAmt = dedupItems.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("nuoc")).Sum(ItemTotal);
+                var elecKwh = dedupItems.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("dien")).Sum(i => i.SoLuong);
+                var waterM3 = dedupItems.Where(i => NormalizeVi(i.LoaiKhoanThu).Contains("nuoc")).Sum(i => i.SoLuong);
                 cards.Add(new AiCopilotCardDto
                 {
                     Title = $"Chi tiết Hóa đơn {latestInvoice.SoHoaDon} (Kỳ {latestInvoice.KyTinhTien:MM/yyyy})",

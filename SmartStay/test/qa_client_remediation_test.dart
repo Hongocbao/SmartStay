@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartstay/models/announcement_model.dart';
 import 'package:smartstay/models/invoice_model.dart';
@@ -97,7 +98,7 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('vietqr_local_fallback')), findsOneWidget);
-      expect(find.text('QR SmartStay (dự phòng)'), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
     });
   });
 
@@ -334,11 +335,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        // 1. Cả 4 tab đều được gắn trên TabBar
-        expect(find.text('Chia Tiền Phòng'), findsOneWidget);
-        expect(find.text('AI Quét Công Tơ'), findsOneWidget);
-        expect(find.text('Vé Khách (IoT)'), findsOneWidget);
-        expect(find.text('Chợ Đồ Cũ SV'), findsOneWidget);
+        // 1. Cả 4 tab đều được gắn trên TabBar (nhãn gọn chuẩn mobile 390x844)
+        expect(find.text('Chia tiền'), findsOneWidget);
+        expect(find.text('Quét công tơ'), findsOneWidget);
+        expect(find.text('Vé khách'), findsOneWidget);
+        expect(find.text('Chợ đồ cũ'), findsOneWidget);
 
         // 2. Trên tab AI Quét Công Tơ: cuộn xuống vùng nhập chỉ số và kiểm tra 2 ô kỳ trước bị khóa readOnly = true
         final elecOldFinder = find.byKey(const Key('meter_electric_old_field'));
@@ -366,18 +367,18 @@ void main() {
         await tester.pump();
         expect(find.byKey(const Key('meter_reverse_warning')), findsOneWidget);
 
-        // 4. Chuyển sang 2 tab khôi phục (Vé Khách IoT & Chợ Đồ Cũ SV) không lỗi overflow
-        final guestTab = find.text('Vé Khách (IoT)');
+        // 4. Chuyển sang 2 tab khôi phục (Vé khách & Chợ đồ cũ) không lỗi overflow
+        final guestTab = find.text('Vé khách');
         await tester.ensureVisible(guestTab);
         await tester.tap(guestTab);
         await tester.pumpAndSettle();
         expect(find.textContaining('Digital Guest Pass'), findsOneWidget);
 
-        final marketTab = find.text('Chợ Đồ Cũ SV');
+        final marketTab = find.text('Chợ đồ cũ');
         await tester.ensureVisible(marketTab);
         await tester.tap(marketTab);
         await tester.pumpAndSettle();
-        expect(find.textContaining('Chợ Đồ Cũ'), findsWidgets);
+        expect(find.textContaining('Eco-Marketplace'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

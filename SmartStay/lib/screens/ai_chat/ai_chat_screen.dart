@@ -244,28 +244,51 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: SmartStayColors.successOf(context).withValues(alpha: 0.40)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.sensors_rounded, color: SmartStayColors.successOf(context), size: 15),
-                        SizedBox(width: 6),
-                        Text(
-                          'LLM Online: Gemini 1.5 Pro',
-                          style: TextStyle(
-                            color: SmartStayColors.successOf(context),
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                  Builder(
+                    builder: (context) {
+                      final online = aiProv.isLlmOnline;
+                      final badgeBg = online
+                          ? SmartStayColors.successSoftOf(context)
+                          : SmartStayColors.warningSoftOf(context);
+                      final badgeFg = online
+                          ? SmartStayColors.successOf(context)
+                          : SmartStayColors.warningOf(context);
+                      return Container(
+                        key: const Key('ai_llm_status_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: badgeFg.withValues(alpha: 0.40),
                           ),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              online
+                                  ? Icons.sensors_rounded
+                                  : Icons.hub_outlined,
+                              color: badgeFg,
+                              size: 15,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              aiProv.llmStatusBadgeLabel,
+                              style: TextStyle(
+                                color: badgeFg,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -310,7 +333,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final quickCommands = pageCtx != null
         ? pageCtx.quickSuggestionsForCurrentPage(
             roleMode,
-            hasRoom: auth.isAdmin || auth.hasAssignedRoom,
+            hasRoom: auth.isStaff || auth.hasAssignedRoom,
           )
         : aiProv.quickChips.take(3).toList();
     final currentMode = pageCtx?.mode ?? 'auto';

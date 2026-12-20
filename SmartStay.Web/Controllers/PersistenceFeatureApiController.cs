@@ -25,6 +25,8 @@ public sealed class SplitBillMemberDto
     public bool IsPaid { get; set; }
     public int StayDays { get; set; } = 30;
     public double CustomRatio { get; set; } = 0.33;
+    public decimal? ShareAmount { get; set; }
+    public string? VietQrPayload { get; set; }
 }
 
 public sealed class SaveSplitBillRequestDto
@@ -156,9 +158,13 @@ public sealed class PersistenceFeatureApiController : ControllerBase
         var effectiveRoom = actor.Value.Role is "Admin" or "QuanLy"
             ? (NormalizeRoomCode(roomCode) ?? actor.Value.RoomCode)
             : actor.Value.RoomCode;
-        var billingPeriod = string.IsNullOrWhiteSpace(period)
+        var rawPeriod = (period ?? string.Empty).Trim();
+        var wantsLatestPeriod = string.IsNullOrWhiteSpace(rawPeriod)
+            || rawPeriod.Equals("latest", StringComparison.OrdinalIgnoreCase)
+            || rawPeriod.Equals("current", StringComparison.OrdinalIgnoreCase);
+        var billingPeriod = wantsLatestPeriod
             ? DateTime.UtcNow.ToString("yyyy-MM")
-            : period.Trim();
+            : rawPeriod;
 
         if (string.IsNullOrWhiteSpace(effectiveRoom))
         {
@@ -219,7 +225,7 @@ public sealed class PersistenceFeatureApiController : ControllerBase
                 .Select(g => g.First())
                 .ToList();
 
-            if (!string.IsNullOrWhiteSpace(period))
+            if (!wantsLatestPeriod)
             {
                 latestInvoice = dedupInvoices.FirstOrDefault(h => h.KyTinhTien.ToString("yyyy-MM") == billingPeriod);
             }
@@ -232,11 +238,14 @@ public sealed class PersistenceFeatureApiController : ControllerBase
 
         var bill = await _db.RoomSplitBills.AsNoTracking()
             .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == effectivePeriod, ct)
-            ?? await _db.RoomSplitBills.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == billingPeriod, ct)
+            ?? (!wantsLatestPeriod
+                ? await _db.RoomSplitBills.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == billingPeriod, ct)
+                : null)
             ?? await _db.RoomSplitBills.AsNoTracking()
                 .Where(x => x.RoomCode == effectiveRoom)
-                .OrderByDescending(x => x.UpdatedAt)
+                .OrderByDescending(x => x.BillingPeriod)
+                .ThenByDescending(x => x.UpdatedAt)
                 .FirstOrDefaultAsync(ct);
 
         if (bill == null && coTenants.Count == 0 && latestInvoice == null)
@@ -275,11 +284,8 @@ public sealed class PersistenceFeatureApiController : ControllerBase
 
         if (latestInvoice != null)
         {
-            var dedupItems = latestInvoice.ChiTietHoaDons
-                .GroupBy(i => i.MaChiTiet)
-                .Select(g => g.First())
-                .ToList();
-            decimal CalcItem(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
+            var dedupItems = InvoiceItemDeduplicator.Deduplicate(latestInvoice.ChiTietHoaDons);
+            decimal CalcItem(ChiTietHoaDon i) => InvoiceItemDeduplicator.CalcItemTotal(i);
 
             var roomAndSvc = dedupItems
                 .Where(i => i.LoaiKhoanThu.Equals("TienPhong", StringComparison.OrdinalIgnoreCase)
@@ -407,6 +413,33 @@ public sealed class PersistenceFeatureApiController : ControllerBase
                 : 0.0;
         }
 
+        var cauHinh = await _db.CauHinhToChucs.AsNoTracking().OrderBy(c => c.MaToChuc).FirstOrDefaultAsync(ct);
+        var bankBin = string.IsNullOrWhiteSpace(cauHinh?.MaNganHang) ? "970422" : cauHinh!.MaNganHang!;
+        var bankAccount = string.IsNullOrWhiteSpace(cauHinh?.SoTaiKhoanNganHang) ? "VA-SMARTSTAY-8899" : cauHinh!.SoTaiKhoanNganHang!;
+        var bankHolder = string.IsNullOrWhiteSpace(cauHinh?.TenChuTaiKhoan) ? "QUY NOI KHU SMARTSTAY (SANDBOX)" : cauHinh!.TenChuTaiKhoan!;
+        var compactRoom = effectiveRoom.Replace(".", "", StringComparison.Ordinal).Trim();
+
+        var totalRatio = members.Sum(m => m.CustomRatio > 0 ? m.CustomRatio : 0.0);
+        if (totalRatio <= 0 && members.Count > 0) totalRatio = members.Count;
+
+        foreach (var m in members)
+        {
+            var effectiveRatio = totalRatio > 0
+                ? (m.CustomRatio > 0 ? m.CustomRatio / totalRatio : 1.0 / members.Count)
+                : 0.0;
+            var share = Math.Round(resolvedTotal * (decimal)effectiveRatio, 0, MidpointRounding.AwayFromZero);
+            m.ShareAmount = share;
+            var memberRef = $"{resolvedInvoiceCode} {compactRoom} {m.Code}".Trim();
+            m.VietQrPayload = VietQrPayloadGenerator.BuildEmvCoPayload(bankBin, bankAccount, share, memberRef);
+        }
+
+        var roomRemaining = Math.Max(0m, resolvedTotal - Math.Min(resolvedTotal, confirmedPaid));
+        var roomVietQrPayload = VietQrPayloadGenerator.BuildEmvCoPayload(
+            bankBin,
+            bankAccount,
+            roomRemaining > 0 ? roomRemaining : resolvedTotal,
+            $"{resolvedInvoiceCode} {effectiveRoom}");
+
         return Ok(new
         {
             success = true,
@@ -427,6 +460,13 @@ public sealed class PersistenceFeatureApiController : ControllerBase
                 paidPercent,
                 memberCount = members.Count,
                 members,
+                vietQrPayload = roomVietQrPayload,
+                bankConfig = new
+                {
+                    bankBin = VietQrPayloadGenerator.NormalizeBankBin(bankBin),
+                    accountNumber = bankAccount,
+                    accountHolder = bankHolder
+                },
                 updatedAt = bill?.UpdatedAt ?? DateTime.UtcNow
             }
         });

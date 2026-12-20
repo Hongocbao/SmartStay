@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'api_service.dart';
 import 'tiered_utility_service.dart';
+import '../utils/vietqr_emvco.dart';
 
 class BankOption {
   final String bin;
@@ -162,12 +163,27 @@ class SystemConfig extends ChangeNotifier {
         'bin': effectiveBin,
         'account': effectiveAcc,
         'template': 'compact2',
+        'format': 'png',
         if (amount.round() > 0) 'amount': amount.round().toString(),
         if (content.trim().isNotEmpty) 'addInfo': content.trim(),
         if (accountHolder.trim().isNotEmpty) 'accountName': accountHolder.trim(),
       },
     );
     return uri.toString();
+  }
+
+  /// Sinh chuỗi EMVCo / VietQR NAPAS 247 chuẩn (kèm CRC-16/CCITT-FALSE) để vẽ trực tiếp bằng qr_flutter.
+  String buildVietQrPayload({required double amount, required String content}) {
+    final rawAcc = isSandboxMode
+        ? '000088990001'
+        : accountNumber.trim().replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final effectiveAcc = rawAcc.isEmpty ? '000088990001' : rawAcc;
+    return VietQrEmvCo.buildPayload(
+      bankBin: bankBin,
+      accountNumber: effectiveAcc,
+      amount: amount,
+      addInfo: content,
+    );
   }
 
   /// Chuẩn hóa URL QR từ hóa đơn server: giữ nguyên nếu đã là proxy `/vietqr/image`,

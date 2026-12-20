@@ -298,7 +298,7 @@ class TicketListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final ticketProv = context.watch<TicketProvider>();
-    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final hasRoom = auth.isStaff || auth.hasAssignedRoom;
     final tickets = hasRoom ? ticketProv.tickets : const <TicketModel>[];
 
     if (!hasRoom) {
@@ -340,35 +340,35 @@ class TicketListScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Báo cáo sự cố & Bảo trì'),
-        centerTitle: true,
+        centerTitle: false,
         actions: [
-          IconButton(
-            tooltip: 'Báo sự cố mới',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CreateTicketScreen()),
-              );
-            },
-            icon: Icon(
-              Icons.add_circle_outline_rounded,
-              color: SmartStayColors.accentOf(context),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              key: const Key('create_ticket_header_btn'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreateTicketScreen()),
+                );
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(44, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.add_a_photo_rounded, size: 16),
+              label: const Text(
+                'Báo sự cố mới',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
             ),
           ),
         ],
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const CreateTicketScreen()),
-          );
-        },
-        backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_a_photo_rounded),
-        label: const Text('Báo sự cố mới', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -379,7 +379,7 @@ class TicketListScreen extends StatelessWidget {
         },
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           itemCount: tickets.isEmpty ? 2 : tickets.length + 1,
           itemBuilder: (context, index) {
             if (index == 0) {

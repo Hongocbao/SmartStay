@@ -109,7 +109,7 @@ void main() {
         expect(find.byType(RoomDiscoveryScreen), findsOneWidget);
 
         // 2. Sidebar contains ONLY the 5 allowed items (editorial-utility labels)
-        expect(find.text('Khám phá & Thuê phòng'), findsAtLeastNWidgets(1));
+        expect(find.text('Khám phá phòng'), findsAtLeastNWidgets(1));
         expect(find.text('Tổng quan'), findsOneWidget);
         expect(find.text('Trợ lý SmartStay'), findsAtLeastNWidgets(1));
         expect(find.text('Thông báo & Nội quy'), findsOneWidget);
@@ -215,8 +215,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        // Switch to "Tìm & Lời mời" tab (3rd tab)
-        await tester.tap(find.text('Tìm & Lời mời'));
+        // Switch to "Lời mời" tab (3rd tab)
+        await tester.tap(find.text('Lời mời'));
         await tester.pumpAndSettle();
 
         expect(
@@ -292,10 +292,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        // Tab header displays count badge "Tìm & Lời mời (1)"
-        expect(find.text('Tìm & Lời mời (1)'), findsOneWidget);
+        // Tab header displays count badge "Lời mời (1)"
+        expect(find.text('Lời mời (1)'), findsOneWidget);
 
-        await tester.tap(find.text('Tìm & Lời mời (1)'));
+        await tester.tap(find.text('Lời mời (1)'));
         await tester.pumpAndSettle();
 
         // Both sections are visible immediately even when search is empty

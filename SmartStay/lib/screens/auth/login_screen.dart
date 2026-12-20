@@ -200,6 +200,7 @@ class _LoginScreenState extends State<LoginScreen>
       userText,
       passText,
       deferNavigation: true,
+      rememberMe: _rememberMe,
     );
 
     if (!mounted) return;

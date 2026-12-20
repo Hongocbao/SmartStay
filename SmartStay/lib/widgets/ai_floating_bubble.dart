@@ -316,7 +316,7 @@ class _AiCopilotPanelState extends State<AiCopilotPanel> {
     final pageCtx = context.maybeWatch<AiPageContextProvider>();
     final effectiveRoleMode = auth.effectiveAiRoleMode;
     final isAdminLike = effectiveRoleMode != 'resident';
-    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final hasRoom = auth.isStaff || auth.hasAssignedRoom;
 
     final sessionKey =
         '${auth.user?.userId ?? ''}|${auth.currentRole}|$effectiveRoleMode';

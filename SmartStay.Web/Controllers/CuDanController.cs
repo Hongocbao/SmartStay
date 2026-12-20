@@ -56,14 +56,19 @@ public class CuDanController : Controller
         HopDong? activeContract = null;
         if (cuDan != null)
         {
-            activeContract = await _db.CuDanHopDongs
+            var activeContractId = await _db.CuDanHopDongs.AsNoTracking()
                 .Where(ch => ch.MaCuDan == cuDan.MaCuDan
                              && ch.NgayChuyenRa == null
                              && ch.MaHopDongNavigation.TrangThai == "Đang hiệu lực")
-                .Select(ch => ch.MaHopDongNavigation)
-                .Include(h => h.MaPhongNavigation)
-                .OrderByDescending(h => h.MaHopDong)
+                .OrderByDescending(ch => ch.MaHopDong)
+                .Select(ch => (int?)ch.MaHopDong)
                 .FirstOrDefaultAsync();
+            if (activeContractId.HasValue)
+            {
+                activeContract = await _db.HopDongs.AsNoTracking()
+                    .Include(h => h.MaPhongNavigation)
+                    .FirstOrDefaultAsync(h => h.MaHopDong == activeContractId.Value);
+            }
         }
 
         string? roomCode = activeContract?.MaPhongNavigation?.KyHieuPhong;
@@ -180,6 +185,48 @@ public class CuDanController : Controller
         PopulateRoomViewBag(roomCode, contract);
         ViewData["Title"] = "Chợ Trao Đổi Đồ Cũ Sinh Viên Co-Living";
         return View();
+    }
+
+    public async Task<IActionResult> ThongBao(CancellationToken ct = default)
+    {
+        var (userId, _, roomCode, _, contract) = await ResolveResidentContextAsync();
+        PopulateRoomViewBag(roomCode, contract);
+        ViewData["Title"] = "Thông báo & Nội quy Cư dân";
+
+        var rawNotices = await _db.ThongBaos.AsNoTracking()
+            .OrderByDescending(t => t.ThoiDiemCongBo ?? t.ThoiDiemTao)
+            .ThenByDescending(t => t.MaThongBao)
+            .Take(80)
+            .ToListAsync(ct);
+
+        // Lọc cứng bảo mật P0: chỉ hiển thị thông báo công khai hoặc bản tin CaNhan đúng MaNguoiNhan == userId (JWT)
+        var notices = rawNotices
+            .Where(n => (!n.MaNguoiNhan.HasValue || (userId > 0 && n.MaNguoiNhan.Value == userId))
+                        && (!ThongBaoController.IsPersonalScope(n.PhamViNhan)
+                            || (userId > 0 && n.MaNguoiNhan.HasValue && n.MaNguoiNhan.Value == userId)))
+            .Take(50)
+            .ToList();
+
+        var events = await _db.CommunityEvents.AsNoTracking()
+            .OrderByDescending(e => e.StartTime)
+            .Take(20)
+            .ToListAsync(ct);
+
+        var evIds = events.Select(e => e.Id).ToList();
+        var rsvpCounts = evIds.Count == 0
+            ? new Dictionary<long, int>()
+            : await _db.CommunityEventRsvps.AsNoTracking()
+                .Where(r => evIds.Contains(r.EventId))
+                .GroupBy(r => r.EventId)
+                .ToDictionaryAsync(g => g.Key, g => g.Count(), ct);
+
+        return View(new ThongBaoPageViewModel
+        {
+            Notices = notices,
+            Events = events,
+            EventRsvpCounts = rsvpCounts,
+            CanManage = false
+        });
     }
 
     [HttpPost]

@@ -548,7 +548,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
   Widget build(BuildContext context) {
     final ticketProv = context.watch<TicketProvider>();
     final auth = context.watch<AuthProvider>();
-    final hasRoom = auth.isAdmin || auth.hasAssignedRoom;
+    final hasRoom = auth.isStaff || auth.hasAssignedRoom;
     final userRoom = auth.assignedRoomCode;
 
     if (!hasRoom || userRoom == null) {

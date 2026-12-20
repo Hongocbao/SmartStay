@@ -2106,34 +2106,62 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
 
         if (normalizedType == CallContextType.SocialChat)
         {
-            if (!long.TryParse(trimmedId, out var chatRoomId) || chatRoomId <= 0)
+            List<PhienGoiSuCo> socialSessions;
+            if (!string.IsNullOrEmpty(trimmedId))
             {
-                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(400, "INVALID_CONTEXT_ID",
-                    "Thiếu mã phòng chat hợp lệ.");
-            }
+                if (!long.TryParse(trimmedId, out var chatRoomId) || chatRoomId <= 0)
+                {
+                    return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(400, "INVALID_CONTEXT_ID",
+                        "Thiếu mã phòng chat hợp lệ.");
+                }
 
-            // Chặn tuyệt đối Admin / Quản lý / người ngoài xem lịch sử cuộc gọi social_chat nếu không phải thành viên phòng chat
-            var isMember = await _db.ChatRoomMembers.AsNoTracking()
-                .AnyAsync(m => m.RoomId == chatRoomId && m.UserId == user.UserId, ct);
-            if (!isMember)
+                // Chặn tuyệt đối Admin / Quản lý / người ngoài xem lịch sử cuộc gọi social_chat nếu không phải thành viên phòng chat
+                var isMember = await _db.ChatRoomMembers.AsNoTracking()
+                    .AnyAsync(m => m.RoomId == chatRoomId && m.UserId == user.UserId, ct);
+                if (!isMember)
+                {
+                    return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(403, "FORBIDDEN",
+                        "Bạn không có quyền xem lịch sử cuộc gọi của phòng chat riêng tư này.");
+                }
+
+                socialSessions = await _db.PhienGoiSuCos.AsNoTracking()
+                    .Include(c => c.MaNguoiKhoiTaoNavigation).ThenInclude(u => u.MaVaiTroNavigation)
+                    .Include(c => c.MaNguoiTiepNhanNavigation)
+                    .Where(c => c.ContextType == CallContextType.SocialChat && c.ContextId == trimmedId)
+                    .OrderByDescending(c => c.KhoiTaoLuc)
+                    .Take(30)
+                    .ToListAsync(ct);
+            }
+            else
             {
-                return ServiceOperationResult<List<CallHistoryItemDto>>.Fail(403, "FORBIDDEN",
-                    "Bạn không có quyền xem lịch sử cuộc gọi của phòng chat riêng tư này.");
-            }
+                // Khi không truyền contextId: trả toàn bộ lịch sử cuộc gọi social_chat thuộc về chính currentUserId từ JWT
+                // (vẫn cô lập chặt chẽ theo JWT — tuyệt đối không lộ cuộc gọi của người khác hay cấp quyền xem rộng cho Admin)
+                var myRoomIds = await _db.ChatRoomMembers.AsNoTracking()
+                    .Where(m => m.UserId == user.UserId)
+                    .Select(m => m.RoomId.ToString())
+                    .Distinct()
+                    .ToListAsync(ct);
 
-            var socialSessions = await _db.PhienGoiSuCos.AsNoTracking()
-                .Include(c => c.MaNguoiKhoiTaoNavigation).ThenInclude(u => u.MaVaiTroNavigation)
-                .Include(c => c.MaNguoiTiepNhanNavigation)
-                .Where(c => c.ContextType == CallContextType.SocialChat && c.ContextId == trimmedId)
-                .OrderByDescending(c => c.KhoiTaoLuc)
-                .Take(30)
-                .ToListAsync(ct);
+                socialSessions = await _db.PhienGoiSuCos.AsNoTracking()
+                    .Include(c => c.MaNguoiKhoiTaoNavigation).ThenInclude(u => u.MaVaiTroNavigation)
+                    .Include(c => c.MaNguoiTiepNhanNavigation)
+                    .Where(c => c.ContextType == CallContextType.SocialChat
+                        && (c.CallerId == user.UserId
+                            || c.MaNguoiKhoiTao == user.UserId
+                            || c.MaNguoiTiepNhan == user.UserId
+                            || c.MaNguoiNhan == user.UserId
+                            || (c.ContextId != null && myRoomIds.Contains(c.ContextId))))
+                    .OrderByDescending(c => c.KhoiTaoLuc)
+                    .Take(60)
+                    .ToListAsync(ct);
+            }
 
             var socialItems = socialSessions
                 .Where(c => (c.CallerId ?? c.MaNguoiKhoiTao) == user.UserId
                     || c.MaNguoiTiepNhan == user.UserId
                     || c.MaNguoiNhan == user.UserId
                     || ParseParticipantIds(c.ParticipantIds).Contains(user.UserId))
+                .Take(30)
                 .Select(c => new CallHistoryItemDto
                 {
                     MaCuocGoi = c.MaPhienGoi,

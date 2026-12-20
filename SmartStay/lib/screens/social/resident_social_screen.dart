@@ -586,8 +586,8 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                       Flexible(
                         child: Text(
                           incomingCount > 0
-                              ? 'Tìm & Lời mời ($incomingCount)'
-                              : 'Tìm & Lời mời',
+                              ? 'Lời mời ($incomingCount)'
+                              : 'Lời mời',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

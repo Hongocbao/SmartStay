@@ -333,7 +333,7 @@ public class SyncApiController : ControllerBase
                     KyHieuPhong = p.KyHieuPhong,
                     SoTang = p.SoTang,
                     TrangThai = p.TrangThai,
-                    GiaThue = p.GiaThue,
+                    GiaThue = isAdminOrManager ? p.GiaThue : 0m,
                     DienTich = p.DienTich,
                     SucChua = p.SucChua
                 })
@@ -348,7 +348,18 @@ public class SyncApiController : ControllerBase
             {
                 if (roomsResult.All(r => !r.KyHieuPhong.Equals(liveRoom.KyHieuPhong, StringComparison.OrdinalIgnoreCase)))
                 {
-                    roomsResult.Add(liveRoom);
+                    roomsResult.Add(isAdminOrManager
+                        ? liveRoom
+                        : new SyncRoomItem
+                        {
+                            MaPhong = liveRoom.MaPhong,
+                            KyHieuPhong = liveRoom.KyHieuPhong,
+                            SoTang = liveRoom.SoTang,
+                            TrangThai = liveRoom.TrangThai,
+                            GiaThue = 0m,
+                            DienTich = liveRoom.DienTich,
+                            SucChua = liveRoom.SucChua
+                        });
                 }
             }
 
@@ -820,7 +831,7 @@ public class SyncApiController : ControllerBase
         });
     }
 
-    [Authorize(Roles = "Admin,QuanLy,KyThuat")]
+    [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("cap-nhat-phong")]
     public async Task<IActionResult> CapNhatTrangThaiPhong([FromBody] CapNhatPhongSyncDto req)
     {

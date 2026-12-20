@@ -14,6 +14,7 @@ class InvoiceModel {
   final double paidAmount;
   final String qrContent;
   final String urlVietQr;
+  final String vietQrPayload;
   final String status; // Chờ thanh toán, Chờ đối soát, Thanh toán một phần, Đã thanh toán, Quá hạn
   final List<InvoiceItemModel> items;
   final List<PaymentModel> payments;
@@ -34,6 +35,7 @@ class InvoiceModel {
     this.paidAmount = 0.0,
     required this.qrContent,
     required this.urlVietQr,
+    this.vietQrPayload = '',
     required this.status,
     this.items = const [],
     this.payments = const [],
@@ -62,6 +64,7 @@ class InvoiceModel {
     double? paidAmount,
     String? qrContent,
     String? urlVietQr,
+    String? vietQrPayload,
     String? status,
     List<InvoiceItemModel>? items,
     List<PaymentModel>? payments,
@@ -82,6 +85,7 @@ class InvoiceModel {
       paidAmount: paidAmount ?? this.paidAmount,
       qrContent: qrContent ?? this.qrContent,
       urlVietQr: urlVietQr ?? this.urlVietQr,
+      vietQrPayload: vietQrPayload ?? this.vietQrPayload,
       status: status ?? this.status,
       items: items ?? this.items,
       payments: payments ?? this.payments,
@@ -105,6 +109,7 @@ class InvoiceModel {
       paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0.0,
       qrContent: json['qrContent'] ?? '',
       urlVietQr: json['urlVietQr'] ?? '',
+      vietQrPayload: (json['vietQrPayload'] ?? '').toString(),
       status: json['status'] ?? 'Chờ thanh toán',
       items: (json['items'] as List<dynamic>?)
               ?.map((e) => InvoiceItemModel.fromJson(e))
@@ -134,6 +139,7 @@ class InvoiceModel {
       'paidAmount': paidAmount,
       'qrContent': qrContent,
       'urlVietQr': urlVietQr,
+      'vietQrPayload': vietQrPayload,
       'status': status,
       'items': items.map((e) => e.toJson()).toList(),
       'payments': payments.map((e) => e.toJson()).toList(),

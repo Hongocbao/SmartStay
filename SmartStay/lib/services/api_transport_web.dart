@@ -220,6 +220,40 @@ String? readLocalStorage(String key) {
   }
 }
 
+void removeLocalStorage(String key) {
+  try {
+    html.window.localStorage.remove(key);
+  } catch (_) {}
+}
+
+String readUrlHash() {
+  try {
+    return html.window.location.hash;
+  } catch (_) {
+    return '';
+  }
+}
+
+void writeUrlHash(String hash) {
+  try {
+    final normalized = hash.trim();
+    final path = html.window.location.pathname ?? '/';
+    final search = html.window.location.search ?? '';
+    if (normalized.isEmpty) {
+      if (html.window.location.hash.isNotEmpty) {
+        html.window.history.replaceState(null, '', '$path$search');
+      }
+      return;
+    }
+    final target = normalized.startsWith('#') ? normalized : '#$normalized';
+    if (html.window.location.hash != target) {
+      html.window.history.replaceState(null, '', '$path$search$target');
+    }
+  } catch (_) {}
+}
+
+void resetTransportMemoryForTest() {}
+
 JSObject? _windowGlobalObj(String propName) {
   try {
     final val = globalContext.getProperty<JSAny?>(propName.toJS);

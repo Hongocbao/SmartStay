@@ -10,12 +10,23 @@ import '../../theme/smartstay_theme.dart';
 import '../../widgets/u443_payment_method_selector.dart';
 import '../../widgets/vietqr_image_box.dart';
 
-/// Mã VietQR động luôn đi qua Backend proxy `/api/vietqr/image` (vượt CORS CanvasKit).
+/// Mã VietQR động luôn đi qua Backend proxy `/api/vietqr/image?format=png` (vượt CORS CanvasKit).
 String _qrUrl(InvoiceModel invoice) => SystemConfig().resolveProxyQrUrl(
       invoice.urlVietQr,
       amount: invoice.remainingAmount > 0 ? invoice.remainingAmount : invoice.totalAmount,
       content: invoice.qrContent,
     );
+
+/// Chuỗi VietQR chuẩn EMVCo / NAPAS 247 để vẽ trực tiếp bằng `qr_flutter` (0 phụ thuộc SVG).
+String _emvQrPayload(InvoiceModel invoice) {
+  if (invoice.vietQrPayload.trim().isNotEmpty) {
+    return invoice.vietQrPayload.trim();
+  }
+  return SystemConfig().buildVietQrPayload(
+    amount: invoice.remainingAmount > 0 ? invoice.remainingAmount : invoice.totalAmount,
+    content: invoice.qrContent,
+  );
+}
 
 class InvoiceDetailScreen extends StatefulWidget {
   final int invoiceId;
@@ -284,6 +295,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                                   imageUrl: _qrUrl(invoice),
                                   qrPayload:
                                       '${invoice.qrContent}|${invoice.remainingAmount.round()}',
+                                  emvPayload: _emvQrPayload(invoice),
                                   size: 175,
                                   semanticLabel:
                                       'Mã VietQR hóa đơn ${invoice.invoiceCode}',
@@ -672,6 +684,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               imageUrl: _qrUrl(invoice),
                               qrPayload:
                                   '${invoice.qrContent}|${invoice.remainingAmount.round()}',
+                              emvPayload: _emvQrPayload(invoice),
                               size: 194,
                               semanticLabel:
                                   'Mã VietQR thanh toán hóa đơn ${invoice.invoiceCode}',

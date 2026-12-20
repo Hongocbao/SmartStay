@@ -102,12 +102,70 @@ public sealed class PersonalMeterLogsApiController : ControllerBase
 
         var latest = rows.FirstOrDefault();
         var logEntries = rows.Where(x => x.IsLogEntry).Take(50).Select(MapDto).ToList();
+        var effectiveRoom = !string.IsNullOrWhiteSpace(defaultRoom)
+            ? defaultRoom
+            : (latest?.RoomCode ?? string.Empty);
+
+        // Lấy chỉ số chốt chính thức từ bảng ChiSoSuDung / HoaDon của phòng
+        // để Flutter AI Quét Công Tơ KHÔNG bao giờ dùng nhầm bản ghi nháp cũ (VD electricOld = 1).
+        object? officialBaseline = null;
+        if (!string.IsNullOrWhiteSpace(effectiveRoom))
+        {
+            var roomEntity = await _db.Phongs.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.KyHieuPhong == effectiveRoom, ct);
+            if (roomEntity != null)
+            {
+                var latestElec = await _db.ChiSoSuDungs.AsNoTracking()
+                    .Where(c => c.MaPhong == roomEntity.MaPhong && c.MaDichVu == 1)
+                    .OrderByDescending(c => c.KyTinhTien)
+                    .ThenByDescending(c => c.NgayGhiChiSo)
+                    .ThenByDescending(c => c.MaChiSo)
+                    .FirstOrDefaultAsync(ct);
+
+                var latestWater = await _db.ChiSoSuDungs.AsNoTracking()
+                    .Where(c => c.MaPhong == roomEntity.MaPhong && c.MaDichVu == 2)
+                    .OrderByDescending(c => c.KyTinhTien)
+                    .ThenByDescending(c => c.NgayGhiChiSo)
+                    .ThenByDescending(c => c.MaChiSo)
+                    .FirstOrDefaultAsync(ct);
+
+                var latestInvoice = await _db.HoaDons.AsNoTracking()
+                    .Include(h => h.MaHopDongNavigation)
+                    .Where(h => h.MaHopDongNavigation.MaPhong == roomEntity.MaPhong)
+                    .OrderByDescending(h => h.KyTinhTien)
+                    .ThenByDescending(h => h.MaHoaDon)
+                    .FirstOrDefaultAsync(ct);
+
+                var refDate = latestElec?.NgayGhiChiSo
+                    ?? latestWater?.NgayGhiChiSo
+                    ?? latestInvoice?.NgayPhatHanh
+                    ?? latestInvoice?.KyTinhTien;
+                var periodDate = latestInvoice?.KyTinhTien
+                    ?? latestElec?.KyTinhTien
+                    ?? latestWater?.KyTinhTien;
+
+                if (latestElec != null || latestWater != null || latestInvoice != null)
+                {
+                    officialBaseline = new
+                    {
+                        roomCode = effectiveRoom,
+                        electricReading = latestElec != null ? (double?)Convert.ToDouble(latestElec.ChiSoHienTai) : null,
+                        waterReading = latestWater != null ? (double?)Convert.ToDouble(latestWater.ChiSoHienTai) : null,
+                        electricDate = latestElec?.NgayGhiChiSo.ToString("yyyy-MM-dd"),
+                        waterDate = latestWater?.NgayGhiChiSo.ToString("yyyy-MM-dd"),
+                        lastInvoiceDate = refDate?.ToString("yyyy-MM-dd"),
+                        billingPeriodLabel = periodDate != null ? $"{periodDate.Value.Month:D2}/{periodDate.Value.Year}" : null
+                    };
+                }
+            }
+        }
 
         return Ok(new
         {
             success = true,
             userId,
-            roomCode = latest?.RoomCode ?? defaultRoom,
+            roomCode = effectiveRoom,
+            officialBaseline,
             latestState = latest == null ? null : MapDto(latest),
             logs = logEntries
         });

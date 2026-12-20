@@ -1,6 +1,9 @@
 @model SmartStay.Web.Controllers.ThongBaoPageViewModel
 @{
-    ViewData["Title"] = "Quản lý Truyền thông, Bảng tin & Sự kiện - SmartStay";
+    var canManage = Model?.CanManage ?? (User.IsInRole("Admin") || User.IsInRole("QuanLy"));
+    ViewData["Title"] = canManage
+        ? "Quản lý Truyền thông, Bảng tin & Sự kiện - SmartStay"
+        : "Thông báo Tòa nhà & Lịch Sự kiện (Chỉ xem) - SmartStay";
     var notices = Model?.Notices ?? new List<SmartStay.Web.Models.ThongBao>();
     var events = Model?.Events ?? new List<SmartStay.Web.Models.CommunityEvent>();
     var rsvpCounts = Model?.EventRsvpCounts ?? new Dictionary<long, int>();
@@ -17,16 +20,26 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <h6 class="fw-bold mb-0 text-slate-800"><i class="bi bi-megaphone me-2 text-primary"></i>TRUYỀN THÔNG NỘI BỘ &amp; SỰ KIỆN CỘNG ĐỒNG</h6>
-            <span class="badge bg-success-subtle text-success border px-3 py-2 rounded-pill">Lưu trực tiếp Supabase PostgreSQL</span>
+            @if (canManage)
+            {
+                <span class="badge bg-success-subtle text-success border px-3 py-2 rounded-pill">Lưu trực tiếp Supabase PostgreSQL</span>
+            }
+            else
+            {
+                <span class="badge bg-info-subtle text-info border px-3 py-2 rounded-pill"><i class="bi bi-eye me-1"></i>Chế độ chỉ xem (Kỹ thuật viên)</span>
+            }
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button class="btn btn-sm btn-outline-success rounded-3" data-bs-toggle="modal" data-bs-target="#modalNewEvent">
-                <i class="bi bi-calendar-plus me-1"></i> Tạo sự kiện mới
-            </button>
-            <button class="btn btn-sm btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNewNotice">
-                <i class="bi bi-plus-lg me-1"></i> Soạn thông báo mới
-            </button>
-        </div>
+        @if (canManage)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-sm btn-outline-success rounded-3" data-bs-toggle="modal" data-bs-target="#modalNewEvent">
+                    <i class="bi bi-calendar-plus me-1"></i> Tạo sự kiện mới
+                </button>
+                <button class="btn btn-sm btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNewNotice">
+                    <i class="bi bi-plus-lg me-1"></i> Soạn thông báo mới
+                </button>
+            </div>
+        }
     </div>
 </div>
 
@@ -42,7 +55,14 @@
                 @if (!notices.Any())
                 {
                     <div class="text-center text-muted py-4 fs-8" id="emptyNoticePlaceholder">
-                        Chưa có thông báo nào trong cơ sở dữ liệu. Hãy bấm <strong>"Soạn thông báo mới"</strong> để phát sóng!
+                        @if (canManage)
+                        {
+                            <span>Chưa có thông báo nào trong cơ sở dữ liệu. Hãy bấm <strong>"Soạn thông báo mới"</strong> để phát sóng!</span>
+                        }
+                        else
+                        {
+                            <span>Hiện chưa có thông báo tòa nhà nào.</span>
+                        }
                     </div>
                 }
                 else
@@ -58,9 +78,12 @@
                                 <span class="badge @(isUrgent ? "bg-danger text-white" : "bg-primary-subtle text-primary") fs-9">@(isUrgent ? "Quan trọng" : "Thông báo")</span>
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="fs-8 text-muted">@createdLocal.ToString("dd/MM/yyyy HH:mm")</span>
-                                    <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0" title="Xóa thông báo" onclick="deleteNotice(@n.MaThongBao)">
-                                        <i class="bi bi-trash3"></i>
-                                    </button>
+                                    @if (canManage)
+                                    {
+                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0" title="Xóa thông báo" onclick="deleteNotice(@n.MaThongBao)">
+                                            <i class="bi bi-trash3"></i>
+                                        </button>
+                                    }
                                 </div>
                             </div>
                             <h6 class="fw-bold fs-7 mb-1">@n.TieuDe</h6>
@@ -84,7 +107,14 @@
                 @if (!events.Any())
                 {
                     <div class="p-4 rounded-3 bg-light border text-center text-muted fs-8" id="emptyEventPlaceholder">
-                        Chưa có sự kiện nào trong Supabase. Bấm <strong>"Tạo sự kiện mới"</strong> để khởi tạo sự kiện cho cư dân đăng ký!
+                        @if (canManage)
+                        {
+                            <span>Chưa có sự kiện nào trong Supabase. Bấm <strong>"Tạo sự kiện mới"</strong> để khởi tạo sự kiện cho cư dân đăng ký!</span>
+                        }
+                        else
+                        {
+                            <span>Hiện chưa có sự kiện cộng đồng nào.</span>
+                        }
                     </div>
                 }
                 else
@@ -109,6 +139,8 @@
     </div>
 </div>
 
+@if (canManage)
+{
 <!-- MODAL SOẠN THÔNG BÁO MỚI -->
 <div class="modal fade" id="modalNewNotice" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -200,7 +232,10 @@
         </div>
     </div>
 </div>
+}
 
+@if (canManage)
+{
 <script>
     function escTb(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -324,3 +359,4 @@
         }, 5000);
     }
 </script>
+}

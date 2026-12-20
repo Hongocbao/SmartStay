@@ -888,7 +888,8 @@ class ApiService {
   });
 
   /// Lấy lịch sử cuộc gọi đã cô lập theo ngữ cảnh (incident | booking | social_chat) và mã phiếu/phòng.
-  Future<List<Map<String, dynamic>>> getCallHistory({
+  /// Trả về `null` khi lỗi HTTP/mạng để caller chủ động áp dụng backoff (tránh spam polling).
+  Future<List<Map<String, dynamic>>?> getCallHistoryOrNull({
     required String contextType,
     String? contextId,
   }) async {
@@ -899,12 +900,24 @@ class ApiService {
           'contextId': contextId.trim(),
       },
     ).query;
-    final res = await _get('/calls/history?$qs');
-    final data = res?['data'];
+    final res = await _get('/calls/history?$qs', maxRetries: 0);
+    if (res == null) return null;
+    final data = res['data'];
     if (data is List) {
       return data.whereType<Map<String, dynamic>>().toList();
     }
     return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> getCallHistory({
+    required String contextType,
+    String? contextId,
+  }) async {
+    return (await getCallHistoryOrNull(
+          contextType: contextType,
+          contextId: contextId,
+        )) ??
+        const [];
   }
 
   Future<Map<String, dynamic>?> acceptIncidentCall(String sessionId) =>
@@ -1080,16 +1093,33 @@ class ApiService {
     return res != null && res['success'] == true;
   }
 
-  /// 2. Bảng chia tiền phòng ở ghép (đồng bộ Web & Flutter)
-  Future<Map<String, dynamic>?> getCurrentSplitBill({
+  /// Tạo endpoint chia tiền phòng (không hardcode `2026-10`; nếu bỏ trống `period`, backend tự chọn kỳ hóa đơn mới nhất).
+  static String buildCurrentSplitBillEndpoint({
     String? roomCode,
-    String period = '2026-10',
-  }) async {
-    final qs = <String>['period=${Uri.encodeQueryComponent(period)}'];
+    String? period,
+  }) {
+    final qs = <String>[];
+    if (period != null && period.trim().isNotEmpty) {
+      qs.add('period=${Uri.encodeQueryComponent(period.trim())}');
+    }
     if (roomCode != null && roomCode.trim().isNotEmpty) {
       qs.add('roomCode=${Uri.encodeQueryComponent(roomCode.trim())}');
     }
-    final res = await _get('/split-bills/current?${qs.join('&')}', maxRetries: 1);
+    return qs.isEmpty
+        ? '/split-bills/current'
+        : '/split-bills/current?${qs.join('&')}';
+  }
+
+  /// 2. Bảng chia tiền phòng ở ghép (đồng bộ Web & Flutter)
+  Future<Map<String, dynamic>?> getCurrentSplitBill({
+    String? roomCode,
+    String? period,
+  }) async {
+    final endpoint = buildCurrentSplitBillEndpoint(
+      roomCode: roomCode,
+      period: period,
+    );
+    final res = await _get(endpoint, maxRetries: 1);
     return res is Map<String, dynamic> ? res : null;
   }
 

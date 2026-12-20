@@ -26,11 +26,13 @@ import '../../theme/smartstay_theme.dart';
 class ResidentServicesScreen extends StatefulWidget {
   final int initialTab;
   final Function(int)? onNavigateTab;
+  final ValueChanged<int>? onTabChanged;
 
   const ResidentServicesScreen({
     super.key,
     this.initialTab = 0,
     this.onNavigateTab,
+    this.onTabChanged,
   });
 
   @override
@@ -142,7 +144,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   bool _isScanningOcr = false;
   bool _showRoiOverlay = true;
   bool _showCalculationDetail = false;
-  final int _daysSinceLastPayment = 25; // Từ kỳ thanh toán trước (05/10) đến hôm nay
+  double? _officialElectricBaseline;
+  double? _officialWaterBaseline;
+  DateTime? _lastOfficialReadingDate;
+  String? _activeSplitPeriod;
+  int _lastReportedTab = -1;
   Timer? _residentMeterSyncTimer;
   bool _isPullingMeter = false;
   DateTime? _lastLocalMeterEdit;
@@ -233,17 +239,17 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           if (mode == 'electric' || mode == 'water' || mode == 'both') {
             _ocrMode = mode;
           }
-          if (decoded['electricOld'] != null) {
-            _meterOldController.text =
-                (decoded['electricOld'] as num).round().toString();
+          final cachedElecOld = (decoded['electricOld'] as num?)?.round();
+          if (cachedElecOld != null && cachedElecOld > 10 && _officialElectricBaseline == null) {
+            _meterOldController.text = cachedElecOld.toString();
           }
           if (decoded['electricNew'] != null) {
             _meterNewController.text =
                 (decoded['electricNew'] as num).round().toString();
           }
-          if (decoded['waterOld'] != null) {
-            _waterOldController.text =
-                (decoded['waterOld'] as num).round().toString();
+          final cachedWaterOld = (decoded['waterOld'] as num?)?.round();
+          if (cachedWaterOld != null && cachedWaterOld > 1 && _officialWaterBaseline == null) {
+            _waterOldController.text = cachedWaterOld.toString();
           }
           if (decoded['waterNew'] != null) {
             _waterNewController.text =
@@ -363,11 +369,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     required double total,
     required double fixedCost,
     required double utilityCost,
+    String? billingPeriod,
   }) async {
     final room = _effectiveRoomCode();
     if (room.isEmpty) return false;
     final now = DateTime.now();
-    final period = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final period = (billingPeriod != null && billingPeriod.trim().isNotEmpty)
+        ? billingPeriod.trim()
+        : ((_activeSplitPeriod != null && _activeSplitPeriod!.trim().isNotEmpty)
+              ? _activeSplitPeriod!.trim()
+              : '${now.year}-${now.month.toString().padLeft(2, '0')}');
     final payload = {
       'roomCode': room,
       'billingPeriod': period,
@@ -391,31 +402,74 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     final recentlyEdited = _lastLocalMeterEdit != null &&
         DateTime.now().difference(_lastLocalMeterEdit!).inSeconds < 3;
 
+    final official = res['officialBaseline'];
+    if (official is Map) {
+      final officialElec = (official['electricReading'] as num?)?.toDouble();
+      final officialWater = (official['waterReading'] as num?)?.toDouble();
+      final rawDate = (official['lastInvoiceDate'] ??
+              official['electricDate'] ??
+              official['waterDate'] ??
+              '')
+          .toString()
+          .trim();
+      final parsedDate = rawDate.isNotEmpty ? DateTime.tryParse(rawDate) : null;
+      if (parsedDate != null && _lastOfficialReadingDate != parsedDate) {
+        _lastOfficialReadingDate = parsedDate;
+        changed = true;
+      }
+      if (officialElec != null && officialElec > 0) {
+        _officialElectricBaseline = officialElec;
+        final roundedElec = officialElec.round().toString();
+        if (_meterOldController.text != roundedElec) {
+          _meterOldController.text = roundedElec;
+          changed = true;
+        }
+        final currentNew = double.tryParse(_meterNewController.text) ?? 0;
+        if (!recentlyEdited && currentNew < officialElec) {
+          _meterNewController.text = (officialElec.round() + 120).toString();
+          changed = true;
+        }
+      }
+      if (officialWater != null && officialWater > 0) {
+        _officialWaterBaseline = officialWater;
+        final roundedWater = officialWater.round().toString();
+        if (_waterOldController.text != roundedWater) {
+          _waterOldController.text = roundedWater;
+          changed = true;
+        }
+        final currentNewW = double.tryParse(_waterNewController.text) ?? 0;
+        if (!recentlyEdited && currentNewW < officialWater) {
+          _waterNewController.text = (officialWater.round() + 8).toString();
+          changed = true;
+        }
+      }
+    }
+
+    // Chỉ lấy mode + chỉ số mới nhất từ sổ nháp; TUYỆT ĐỐI không ghi đè chỉ số kỳ trước
+    // (đã khóa theo chỉ số chốt chính thức ChiSoSuDung/HoaDon).
     final latest = res['latestState'];
     if (!recentlyEdited && latest is Map) {
       final mode = (latest['mode'] ?? '').toString().trim();
-      final elecOld = (latest['electricOld'] as num?)?.round();
       final elecNew = (latest['electricNew'] as num?)?.round();
-      final waterOld = (latest['waterOld'] as num?)?.round();
       final waterNew = (latest['waterNew'] as num?)?.round();
+      final lockedElecOld = _officialElectricBaseline ??
+          (double.tryParse(_meterOldController.text) ?? 0);
+      final lockedWaterOld = _officialWaterBaseline ??
+          (double.tryParse(_waterOldController.text) ?? 0);
       if ((mode == 'electric' || mode == 'water' || mode == 'both') &&
           mode != _ocrMode) {
         _ocrMode = mode;
         changed = true;
       }
-      if (elecOld != null && _meterOldController.text != '$elecOld') {
-        _meterOldController.text = '$elecOld';
-        changed = true;
-      }
-      if (elecNew != null && _meterNewController.text != '$elecNew') {
+      if (elecNew != null &&
+          elecNew >= lockedElecOld &&
+          _meterNewController.text != '$elecNew') {
         _meterNewController.text = '$elecNew';
         changed = true;
       }
-      if (waterOld != null && _waterOldController.text != '$waterOld') {
-        _waterOldController.text = '$waterOld';
-        changed = true;
-      }
-      if (waterNew != null && _waterNewController.text != '$waterNew') {
+      if (waterNew != null &&
+          waterNew >= lockedWaterOld &&
+          _waterNewController.text != '$waterNew') {
         _waterNewController.text = '$waterNew';
         changed = true;
       }
@@ -450,6 +504,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       return;
     }
     final room = _effectiveRoomCode();
+    // Không truyền cứng period=2026-10 để Backend tự trả kỳ hóa đơn mới nhất của phòng
     final res = await ApiService().getCurrentSplitBill(roomCode: room);
     if (!mounted || res == null || res['success'] != true) return;
     if (res['hasRoom'] == false) {
@@ -461,6 +516,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       _seedRoommatesFromAuthIfEmpty();
       if (mounted) setState(() {});
       return;
+    }
+    final periodFromServer =
+        (res['billingPeriod'] ?? data['billingPeriod'] ?? '').toString().trim();
+    if (periodFromServer.isNotEmpty) {
+      _activeSplitPeriod = periodFromServer;
     }
 
     var changed = false;
@@ -542,11 +602,14 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   @override
   void initState() {
     super.initState();
+    final startIdx = widget.initialTab.clamp(0, 3);
+    _lastReportedTab = startIdx;
     _tabController = TabController(
       length: 4,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 3),
+      initialIndex: startIdx,
     );
+    _tabController.addListener(_handleTabControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _hydrateLocalCaches();
@@ -556,6 +619,15 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       const Duration(seconds: 30),
       (_) => _pullResidentMeterFromCloud(),
     );
+  }
+
+  void _handleTabControllerChanged() {
+    if (_tabController.indexIsChanging) return;
+    final idx = _tabController.index;
+    if (idx != _lastReportedTab) {
+      _lastReportedTab = idx;
+      widget.onTabChanged?.call(idx);
+    }
   }
 
   Future<void> _pullResidentMeterFromCloud() async {
@@ -717,7 +789,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   void didUpdateWidget(covariant ResidentServicesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     final target = widget.initialTab.clamp(0, 3);
-    if (_tabController.index != target) {
+    if (oldWidget.initialTab != widget.initialTab &&
+        _tabController.index != target) {
+      _lastReportedTab = target;
       _tabController.animateTo(target);
     }
   }
@@ -725,6 +799,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   @override
   void dispose() {
     _residentMeterSyncTimer?.cancel();
+    _tabController.removeListener(_handleTabControllerChanged);
     _tabController.dispose();
     _guestNameController.dispose();
     _guestPhoneController.dispose();
@@ -771,27 +846,27 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
           indicatorColor: SmartStayColors.accentOf(context),
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: const [
-            Tab(icon: Icon(Icons.pie_chart_outline_rounded, size: 18), text: 'Chia Tiền Phòng'),
-            Tab(icon: Icon(Icons.speed_outlined, size: 18), text: 'AI Quét Công Tơ'),
-            Tab(icon: Icon(Icons.qr_code_2_outlined, size: 18), text: 'Vé Khách (IoT)'),
-            Tab(icon: Icon(Icons.storefront_outlined, size: 18), text: 'Chợ Đồ Cũ SV'),
+            Tab(icon: Icon(Icons.pie_chart_outline_rounded, size: 18), text: 'Chia tiền'),
+            Tab(icon: Icon(Icons.speed_outlined, size: 18), text: 'Quét công tơ'),
+            Tab(icon: Icon(Icons.qr_code_2_outlined, size: 18), text: 'Vé khách'),
+            Tab(icon: Icon(Icons.storefront_outlined, size: 18), text: 'Chợ đồ cũ'),
           ],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildSplitBill(),
-          _buildMeterReader(),
-          _buildGuestPasses(),
-          _buildMarketplace(),
+          _KeepAliveTab(child: _buildSplitBill()),
+          _KeepAliveTab(child: _buildMeterReader()),
+          _KeepAliveTab(child: _buildGuestPasses()),
+          _KeepAliveTab(child: _buildMarketplace()),
         ],
       ),
     );
   }
 
   Widget _page(List<Widget> children) => ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 100),
         children: children,
       );
 
@@ -989,9 +1064,16 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                       amount: targetAmount.toDouble(),
                       content: qrRef,
                     );
+                    final targetEmvPayload = targetMember.vietQrPayload.isNotEmpty
+                        ? targetMember.vietQrPayload
+                        : SystemConfig().buildVietQrPayload(
+                            amount: targetAmount.toDouble(),
+                            content: qrRef,
+                          );
                     _showQrScannerSimulatorDialog(
                       scannerTitle: 'Máy Quét QR Thanh Toán Sandbox Nội Khu',
                       qrImageUrl: targetQr,
+                      emvPayload: targetEmvPayload,
                       decodedHeader: 'ĐÃ GIẢI MÃ TOKEN QR THANH TOÁN SANDBOX',
                       decodedLines: [
                         '• Cổng xử lý: SmartStay FinTech Sandbox (Ẩn STK thật 100%)',
@@ -1278,6 +1360,12 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               amount: shareAmount.toDouble(),
               content: memberQrRef,
             );
+            final memberEmvPayload = m.vietQrPayload.isNotEmpty
+                ? m.vietQrPayload
+                : SystemConfig().buildVietQrPayload(
+                    amount: shareAmount.toDouble(),
+                    content: memberQrRef,
+                  );
 
             return Container(
               width: isWide
@@ -1413,6 +1501,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                         _showQrScannerSimulatorDialog(
                           scannerTitle: 'Máy Quét QR Thanh Toán — ${m.name}',
                           qrImageUrl: qrUrl,
+                          emvPayload: memberEmvPayload,
                           decodedHeader: 'ĐÃ QUÉT & GIẢI MÃ QR TOKEN CỦA ${m.name.toUpperCase()}',
                           decodedLines: [
                             '• Cổng xử lý: SmartStay FinTech Sandbox (Bảo mật STK 100%)',
@@ -1444,6 +1533,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                           VietQrImageBox(
                             imageUrl: qrUrl,
                             qrPayload: '$memberQrRef|$shareAmount',
+                            emvPayload: memberEmvPayload,
                             size: 155,
                             semanticLabel: 'Mã VietQR thanh toán của ${m.name}',
                           ),
@@ -1840,6 +1930,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
   void _showQrScannerSimulatorDialog({
     required String scannerTitle,
     required String qrImageUrl,
+    String? emvPayload,
     required String decodedHeader,
     required List<String> decodedLines,
     required String confirmButtonLabel,
@@ -1926,6 +2017,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                                 child: VietQrImageBox(
                                   imageUrl: qrImageUrl,
                                   qrPayload: '$scannerTitle|$decodedHeader',
+                                  emvPayload: emvPayload,
                                   size: 150,
                                   semanticLabel: scannerTitle,
                                 ),
@@ -2178,7 +2270,23 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
         : (includeElectric ? elecResult.totalAmount : 0.0) +
             (includeWater ? waterResult.totalAmount : 0.0);
 
-    final days = _daysSinceLastPayment.clamp(1, 31);
+    final invoiceProv = context.watch<InvoiceProvider>();
+    final latestInvoice = invoiceProv.invoices.isNotEmpty
+        ? invoiceProv.invoices.first
+        : null;
+    final baselineDate = _lastOfficialReadingDate ??
+        latestInvoice?.issueDate ??
+        latestInvoice?.billingMonth;
+    final baselineDateLabel = baselineDate != null
+        ? '${baselineDate.day.toString().padLeft(2, '0')}/${baselineDate.month.toString().padLeft(2, '0')}'
+        : 'kỳ trước';
+    final baselineFullDateLabel = baselineDate != null
+        ? '${baselineDate.day.toString().padLeft(2, '0')}/${baselineDate.month.toString().padLeft(2, '0')}/${baselineDate.year}'
+        : 'kỳ hóa đơn gần nhất';
+    final rawDiffDays = baselineDate != null
+        ? DateTime.now().difference(baselineDate).inDays
+        : DateTime.now().day;
+    final days = (rawDiffDays <= 0 ? DateTime.now().day : rawDiffDays).clamp(1, 31);
     final dailyElec = elecConsumption / days;
     final dailyWater = waterConsumption / days;
     final projected30DayElec = dailyElec * 30;
@@ -2492,9 +2600,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'THÔNG BÁO KẾT QUẢ TẠM TÍNH CHO BẠN (TỪ KỲ THANH TOÁN TRƯỚC 05/10 ĐẾN HÔM NAY)',
-                        style: TextStyle(
+                      Text(
+                        'THÔNG BÁO KẾT QUẢ TẠM TÍNH CHO BẠN (TỪ KỲ THANH TOÁN TRƯỚC $baselineDateLabel ĐẾN HÔM NAY)',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF93C5FD),
@@ -2668,7 +2776,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                'Công thức gốc: Sản lượng tiêu thụ = [Chỉ số mới trên ảnh vừa chụp/tải lên] − [Chỉ số chốt ở kỳ thanh toán hóa đơn lần trước (05/10/2026)]. Sau đó nhân theo từng bậc thang lũy tiến:',
+                'Công thức gốc: Sản lượng tiêu thụ = [Chỉ số mới trên ảnh vừa chụp/tải lên] − [Chỉ số chốt ở kỳ thanh toán hóa đơn lần trước ($baselineFullDateLabel)]. Sau đó nhân theo từng bậc thang lũy tiến:',
                 style: TextStyle(fontSize: 12, color: SmartStayColors.secondaryInkOf(context)),
               ),
               const SizedBox(height: 14),
@@ -2716,7 +2824,7 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '• Số ngày tính từ lần thanh toán trước (05/10) đến ảnh chụp hôm nay: $days ngày.\n'
+                      '• Số ngày tính từ lần thanh toán trước ($baselineDateLabel) đến ảnh chụp hôm nay: $days ngày.\n'
                       '${includeElectric ? '• Trung bình mỗi ngày phòng bạn xài: ${dailyElec.toStringAsFixed(1)} kWh/ngày → Dự kiến đủ 30 ngày sẽ hết khoảng ${projected30DayElec.toStringAsFixed(0)} kWh.\n' : ''}'
                       '${includeWater ? '• Trung bình mỗi ngày phòng bạn xài: ${dailyWater.toStringAsFixed(2)} m³/ngày → Dự kiến đủ 30 ngày sẽ hết khoảng ${projected30DayWater.toStringAsFixed(1)} m³.\n' : ''}'
                       '• Ước tính tổng tiền cuối tháng (nếu giữ nguyên thói quen sử dụng): ${AppFormatters.currency(projected30DayCost)}${ocrMemberCount > 1 ? ' (Chia $ocrMemberCount thành viên ≈ ${AppFormatters.currency(projected30DayCost / ocrMemberCount)}/người)' : ''}.\n'
@@ -4301,6 +4409,10 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 child: VietQrImageBox(
                   imageUrl: qrUrl,
                   qrPayload: '$refCode|$intAmount',
+                  emvPayload: SystemConfig().buildVietQrPayload(
+                    amount: amount,
+                    content: refCode,
+                  ),
                   size: 220,
                   semanticLabel: 'Mã VietQR động $room',
                 ),
@@ -5755,11 +5867,32 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
       );
 }
 
+class _KeepAliveTab extends StatefulWidget {
+  final Widget child;
+  const _KeepAliveTab({required this.child});
+
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 class _RoommateShare {
   final String name;
   final String roleBadge;
   final String mssv;
   final String code;
+  final String vietQrPayload;
   bool isPaid;
   int stayDays;
   double customRatio;
@@ -5769,6 +5902,7 @@ class _RoommateShare {
     required this.roleBadge,
     required this.mssv,
     required this.code,
+    this.vietQrPayload = '',
     required this.isPaid,
     this.stayDays = 30,
     this.customRatio = 0.333,
@@ -5779,6 +5913,7 @@ class _RoommateShare {
     'roleBadge': roleBadge,
     'mssv': mssv,
     'code': code,
+    if (vietQrPayload.isNotEmpty) 'vietQrPayload': vietQrPayload,
     'isPaid': isPaid,
     'stayDays': stayDays,
     'customRatio': customRatio,
@@ -5789,6 +5924,7 @@ class _RoommateShare {
     roleBadge: (json['roleBadge'] ?? 'Thành viên').toString(),
     mssv: (json['mssv'] ?? '').toString(),
     code: (json['code'] ?? 'MEM').toString(),
+    vietQrPayload: (json['vietQrPayload'] ?? '').toString(),
     isPaid: json['isPaid'] == true,
     stayDays: (json['stayDays'] as num?)?.toInt() ?? 30,
     customRatio: (json['customRatio'] as num?)?.toDouble() ?? 0.333,

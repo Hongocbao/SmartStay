@@ -134,8 +134,36 @@ void writeLocalStorage(String key, String value) {
   }
 }
 
+String _memoryUrlHash = '';
+
 String? readLocalStorage(String key) =>
     _ioPrefs?.getString(key) ?? _memoryStorage[key];
+
+void removeLocalStorage(String key) {
+  _memoryStorage.remove(key);
+  if (_ioPrefs != null) {
+    unawaited(_ioPrefs!.remove(key));
+  } else {
+    unawaited(
+      SharedPreferences.getInstance().then((p) {
+        _ioPrefs = p;
+        return p.remove(key);
+      }).catchError((_) => false),
+    );
+  }
+}
+
+String readUrlHash() => _memoryUrlHash;
+
+void writeUrlHash(String hash) {
+  _memoryUrlHash = hash.trim();
+}
+
+void resetTransportMemoryForTest() {
+  _memoryStorage.clear();
+  _ioPrefs = null;
+  _memoryUrlHash = '';
+}
 
 void rtcStartRingtone() {
   rtcStopRingtone();

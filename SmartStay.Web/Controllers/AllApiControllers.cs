@@ -669,14 +669,10 @@ public class HoaDonApiController : ControllerBase
                 var buildingName = room?.MaToaNhaNavigation?.TenToaNha ?? "";
                 var hasResident = contractResidents.TryGetValue(h.MaHopDong, out var residentInfo);
 
-                // Khử trùng ChiTietHoaDon theo MaChiTiet (và khóa dòng nếu dữ liệu seed bị nhân đôi)
-                var items = h.ChiTietHoaDons
-                    .GroupBy(i => i.MaChiTiet)
-                    .Select(g => g.First())
-                    .OrderBy(i => i.MaChiTiet)
-                    .ToList();
+                // Khử trùng phòng thủ ChiTietHoaDon theo MaChiTiet VÀ chữ ký nội dung/loại/số lượng/đơn giá/thành tiền
+                var items = InvoiceItemDeduplicator.Deduplicate(h.ChiTietHoaDons);
 
-                decimal CalcItemTotal(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
+                decimal CalcItemTotal(ChiTietHoaDon i) => InvoiceItemDeduplicator.CalcItemTotal(i);
 
                 var roomPrice = items.Where(i => i.LoaiKhoanThu.Equals("TienPhong", StringComparison.OrdinalIgnoreCase)).Sum(CalcItemTotal);
                 var electricPrice = items.Where(i => i.LoaiKhoanThu.Equals("Dien", StringComparison.OrdinalIgnoreCase)).Sum(CalcItemTotal);
@@ -706,9 +702,15 @@ public class HoaDonApiController : ControllerBase
                     confirmedPaid = h.TongTien;
                 }
 
+                var remainingAmount = Math.Max(0m, h.TongTien - Math.Min(h.TongTien, confirmedPaid));
                 var qrContent = string.IsNullOrWhiteSpace(h.NoiDungQr) ? $"{h.SoHoaDon} {roomCode}" : h.NoiDungQr!;
-                var rawQrUrl = BuildQrUrl(cauHinh, h.SoHoaDon, roomCode, Math.Max(0, h.TongTien - confirmedPaid), h.DuongDanQr);
+                var rawQrUrl = BuildQrUrl(cauHinh, h.SoHoaDon, roomCode, remainingAmount, h.DuongDanQr);
                 var qrUrl = BuildPublicQrUrl(rawQrUrl);
+                var vietQrPayload = VietQrPayloadGenerator.BuildEmvCoPayload(
+                    cauHinh?.MaNganHang ?? "970422",
+                    cauHinh?.SoTaiKhoanNganHang ?? "VA-SMARTSTAY-8899",
+                    remainingAmount > 0 ? remainingAmount : h.TongTien,
+                    qrContent);
 
                 return new
                 {
@@ -731,10 +733,11 @@ public class HoaDonApiController : ControllerBase
                     waterM3,
                     totalAmount = h.TongTien,
                     paidAmount = Math.Min(h.TongTien, confirmedPaid),
-                    remainingAmount = Math.Max(0m, h.TongTien - Math.Min(h.TongTien, confirmedPaid)),
+                    remainingAmount,
                     qrContent,
                     urlVietQr = qrUrl,
                     directVietQrUrl = rawQrUrl,
+                    vietQrPayload,
                     status = h.TrangThai,
                     items = items.Select(i => new
                     {

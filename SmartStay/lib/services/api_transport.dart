@@ -41,6 +41,14 @@ void writeLocalStorage(String key, String value) =>
 
 String? readLocalStorage(String key) => transport.readLocalStorage(key);
 
+void removeLocalStorage(String key) => transport.removeLocalStorage(key);
+
+String readUrlHash() => transport.readUrlHash();
+
+void writeUrlHash(String hash) => transport.writeUrlHash(hash);
+
+void resetTransportMemoryForTest() => transport.resetTransportMemoryForTest();
+
 void rtcStartRingtone() => transport.rtcStartRingtone();
 void rtcStopRingtone() => transport.rtcStopRingtone();
 Future<bool> rtcPrepareLocalMedia(bool isVideo, String label) =>

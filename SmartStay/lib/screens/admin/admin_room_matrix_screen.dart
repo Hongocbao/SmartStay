@@ -14,7 +14,9 @@ import 'widgets/admin_booking_approval_tab.dart';
 import 'widgets/admin_room_media_editor_dialog.dart';
 
 class AdminRoomMatrixScreen extends StatefulWidget {
-  const AdminRoomMatrixScreen({super.key});
+  final bool readOnly;
+
+  const AdminRoomMatrixScreen({super.key, this.readOnly = false});
 
   @override
   State<AdminRoomMatrixScreen> createState() => _AdminRoomMatrixScreenState();
@@ -68,6 +70,167 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           room.status == _selectedStatus;
       return matchFloor && matchStatus;
     }).toList();
+
+    final roomGridContent = Column(
+      children: [
+        // Floor Filter Bar
+        Container(
+          color: surfaceColor,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildFloorChip('Tất cả tầng', 0),
+                const SizedBox(width: 8),
+                _buildFloorChip('Tầng 1 (Studio)', 1),
+                const SizedBox(width: 8),
+                _buildFloorChip('Tầng 2 (Co-Living)', 2),
+                const SizedBox(width: 8),
+                _buildFloorChip('Tầng 3 (Co-Living)', 3),
+                const SizedBox(width: 8),
+                _buildFloorChip('Tầng 4 (Ban công)', 4),
+                const SizedBox(width: 8),
+                _buildFloorChip('Tầng 5 (Penthouse)', 5),
+              ],
+            ),
+          ),
+        ),
+
+        // Status Filter Bar (5 trạng thái trực quan)
+        Container(
+          color: surfaceColor,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildStatusChip('Tất cả', null),
+                const SizedBox(width: 8),
+                _buildStatusChip('Trống', const Color(0xFF10B981)),
+                const SizedBox(width: 8),
+                _buildStatusChip('Đang ở', const Color(0xFF2563EB)),
+                if (!widget.readOnly) ...[
+                  const SizedBox(width: 8),
+                  _buildStatusChip(
+                    'Sắp hết hạn HĐ',
+                    const Color(0xFFF59E0B),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildStatusChip(
+                    'Quá hạn thanh toán',
+                    const Color(0xFF9333EA),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                _buildStatusChip(
+                  'Đang sửa chữa',
+                  const Color(0xFFEF4444),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        Divider(height: 1, color: borderColor),
+
+        // Rooms Grid
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              final ok = await admin.syncWithCloudSupabase(
+                includeAdminEndpoints: !widget.readOnly,
+                includeInvoices: !widget.readOnly,
+              );
+              if (!context.mounted) return;
+              showSmartStayToast(
+                context,
+                ok
+                    ? 'Đã cập nhật bản đồ phòng!'
+                    : 'Không kết nối được Cloud.',
+                isSuccess: ok,
+              );
+            },
+            child: filteredRooms.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SmartStayEmptyState(
+                        icon: Icons.apartment_rounded,
+                        title: 'Không có phòng phù hợp',
+                        subtitle:
+                            'Thử chọn tầng khác hoặc đặt lại bộ lọc trạng thái phòng.',
+                        actionLabel: 'Hiện tất cả',
+                        onAction: () => setState(() {
+                          _selectedFloor = 0;
+                          _selectedStatus = 'Tất cả';
+                        }),
+                      ),
+                    ],
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final crossAxisCount = width >= 1050
+                          ? 5
+                          : (width >= 740 ? 4 : (width >= 520 ? 3 : 2));
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                        gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: crossAxisCount,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              mainAxisExtent: 158,
+                            ),
+                        itemCount: filteredRooms.length,
+                        itemBuilder: (context, index) {
+                          final room = filteredRooms[index];
+                          return _buildRoomCard(room, admin);
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+
+    if (widget.readOnly) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'Thiết Bị & Trạng Thái Phòng (Chỉ xem)',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Đồng bộ trạng thái phòng',
+              icon: Icon(
+                Icons.sync_rounded,
+                color: SmartStayColors.primary,
+              ),
+              onPressed: () async {
+                final ok = await admin.syncWithCloudSupabase(
+                  includeAdminEndpoints: false,
+                  includeInvoices: false,
+                );
+                if (!context.mounted) return;
+                showSmartStayToast(
+                  context,
+                  ok ? 'Đã đồng bộ trạng thái thiết bị phòng!' : 'Đang dùng dữ liệu cục bộ.',
+                  isSuccess: ok,
+                );
+              },
+            ),
+          ],
+        ),
+        body: roomGridContent,
+      );
+    }
 
     return DefaultTabController(
       length: 2,
@@ -162,129 +325,7 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
         ),
         body: TabBarView(
           children: [
-            // TAB 1: Sơ đồ phòng & quản lý ảnh / video tour
-            Column(
-              children: [
-                // Floor Filter Bar
-                Container(
-                  color: surfaceColor,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildFloorChip('Tất cả tầng', 0),
-                        const SizedBox(width: 8),
-                        _buildFloorChip('Tầng 1 (Studio)', 1),
-                        const SizedBox(width: 8),
-                        _buildFloorChip('Tầng 2 (Co-Living)', 2),
-                        const SizedBox(width: 8),
-                        _buildFloorChip('Tầng 3 (Co-Living)', 3),
-                        const SizedBox(width: 8),
-                        _buildFloorChip('Tầng 4 (Ban công)', 4),
-                        const SizedBox(width: 8),
-                        _buildFloorChip('Tầng 5 (Penthouse)', 5),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Status Filter Bar (5 trạng thái trực quan)
-                Container(
-                  color: surfaceColor,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildStatusChip('Tất cả', null),
-                        const SizedBox(width: 8),
-                        _buildStatusChip('Trống', const Color(0xFF10B981)),
-                        const SizedBox(width: 8),
-                        _buildStatusChip('Đang ở', const Color(0xFF2563EB)),
-                        const SizedBox(width: 8),
-                        _buildStatusChip(
-                          'Sắp hết hạn HĐ',
-                          const Color(0xFFF59E0B),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildStatusChip(
-                          'Quá hạn thanh toán',
-                          const Color(0xFF9333EA),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildStatusChip(
-                          'Đang sửa chữa',
-                          const Color(0xFFEF4444),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                Divider(height: 1, color: borderColor),
-
-                // Rooms Grid
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () async {
-                      final ok = await admin.syncWithCloudSupabase();
-                      if (!context.mounted) return;
-                      showSmartStayToast(
-                        context,
-                        ok
-                            ? 'Đã cập nhật bản đồ phòng!'
-                            : 'Không kết nối được Cloud.',
-                        isSuccess: ok,
-                      );
-                    },
-                    child: filteredRooms.isEmpty
-                        ? ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            children: [
-                              SmartStayEmptyState(
-                                icon: Icons.apartment_rounded,
-                                title: 'Không có phòng phù hợp',
-                                subtitle:
-                                    'Thử chọn tầng khác hoặc đặt lại bộ lọc trạng thái phòng.',
-                                actionLabel: 'Hiện tất cả',
-                                onAction: () => setState(() {
-                                  _selectedFloor = 0;
-                                  _selectedStatus = 'Tất cả';
-                                }),
-                              ),
-                            ],
-                          )
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final width = constraints.maxWidth;
-                              final crossAxisCount = width >= 1050
-                                  ? 5
-                                  : (width >= 740 ? 4 : (width >= 520 ? 3 : 2));
-                              return GridView.builder(
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: crossAxisCount,
-                                      crossAxisSpacing: 12,
-                                      mainAxisSpacing: 12,
-                                      mainAxisExtent: 158,
-                                    ),
-                                itemCount: filteredRooms.length,
-                                itemBuilder: (context, index) {
-                                  final room = filteredRooms[index];
-                                  return _buildRoomCard(room, admin);
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ),
-              ],
-            ),
+            roomGridContent,
 
             // TAB 2: Duyệt yêu cầu đăng ký phòng (PhieuDangKyPhong)
             const AdminBookingApprovalTab(),
@@ -415,7 +456,9 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           : SmartStayColors.surfaceLight,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        onTap: () => _showRoomDetailsModal(context, room, admin),
+        onTap: () => widget.readOnly
+            ? _showReadOnlyTechRoomSheet(context, room)
+            : _showRoomDetailsModal(context, room, admin),
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -449,7 +492,8 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                       ),
                     ),
                   ),
-                  PopupMenuButton<String>(
+                  if (!widget.readOnly)
+                    PopupMenuButton<String>(
                     padding: EdgeInsets.zero,
                     iconSize: 18,
                     tooltip: 'Thao tác nhanh 1 chạm',
@@ -554,15 +598,26 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                     ),
                   ],
                 ),
-                Text(
-                  '${Formatters.formatCurrency(room.rentPrice)}/tháng',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: SmartStayColors.mutedInkOf(context),
+                if (!widget.readOnly)
+                  Text(
+                    '${Formatters.formatCurrency(room.rentPrice)}/tháng',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: SmartStayColors.mutedInkOf(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                else
+                  Text(
+                    'Tầng ${room.floor} · ${room.area.toStringAsFixed(0)} m²',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: SmartStayColors.mutedInkOf(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
               ] else if (room.status == 'Trống') ...[
                 const Text(
                   'Sẵn sàng đón khách mới',
@@ -574,15 +629,26 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(
-                  'Giá: ${Formatters.formatCurrency(room.rentPrice)}',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: SmartStayColors.mutedInkOf(context),
+                if (!widget.readOnly)
+                  Text(
+                    'Giá: ${Formatters.formatCurrency(room.rentPrice)}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: SmartStayColors.mutedInkOf(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                else
+                  Text(
+                    'Tầng ${room.floor} · ${room.area.toStringAsFixed(0)} m²',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: SmartStayColors.mutedInkOf(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
               ] else if (room.status == 'Đã đặt') ...[
                 Text(
                   'Đã cọc: ${room.residentName ?? "Khách hẹn"}',
@@ -1673,6 +1739,91 @@ class _AdminRoomMatrixScreenState extends State<AdminRoomMatrixScreen> {
           },
         );
       },
+    );
+  }
+
+  void _showReadOnlyTechRoomSheet(BuildContext context, RoomItemModel room) {
+    final tickets = context
+        .read<TicketProvider>()
+        .tickets
+        .where((t) => t.roomCode.toUpperCase() == room.roomCode.toUpperCase())
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.handyman_outlined, color: SmartStayColors.accentOf(ctx)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Thiết bị & Bảo trì — ${room.roomCode}',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: SmartStayColors.inkOf(ctx),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Loại phòng: ${room.roomType} · Tầng ${room.floor} · ${room.area.toStringAsFixed(0)} m² · Trạng thái: ${room.status}',
+              style: TextStyle(
+                fontSize: 13,
+                color: SmartStayColors.secondaryInkOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              tickets.isEmpty
+                  ? 'Hiện không có phiếu sự cố kỹ thuật nào tại phòng ${room.roomCode}.'
+                  : 'Có ${tickets.length} phiếu sự cố liên quan tại ${room.roomCode}:',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: SmartStayColors.inkOf(ctx),
+              ),
+            ),
+            if (tickets.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...tickets.take(4).map(
+                (t) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '• [${t.status}] ${t.ticketCode}: ${t.title}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: SmartStayColors.secondaryInkOf(ctx),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Chế độ Kỹ thuật viên (chỉ xem thông tin kỹ thuật — ẩn dữ liệu tài chính/giá thuê).',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SmartStayColors.mutedInkOf(ctx),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

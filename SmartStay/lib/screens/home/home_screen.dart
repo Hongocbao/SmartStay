@@ -84,7 +84,7 @@ class HomeScreen extends StatelessWidget {
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1080),
@@ -361,6 +361,7 @@ class HomeScreen extends StatelessWidget {
                     // 4 Flat KPI Tiles (Sentence case 13px labels, tabular-nums, zero emojis)
                     LayoutBuilder(
                       builder: (context, constraints) {
+                        final isCompactGrid = constraints.maxWidth < 600;
                         final crossAxisCount = constraints.maxWidth >= 720 ? 4 : 2;
                         return GridView(
                           shrinkWrap: true,
@@ -375,7 +376,7 @@ class HomeScreen extends StatelessWidget {
                           children: [
                             _buildResidentKpiCard(
                               context,
-                              title: 'Hóa đơn hiện tại',
+                              title: isCompactGrid ? 'Hóa đơn' : 'Hóa đơn hiện tại',
                               statusLabel: !hasRoom
                                   ? 'Chưa có'
                                   : (unpaidInvoice != null
@@ -407,7 +408,7 @@ class HomeScreen extends StatelessWidget {
                             ),
                             _buildResidentKpiCard(
                               context,
-                              title: 'Hợp đồng thuê',
+                              title: isCompactGrid ? 'Hợp đồng' : 'Hợp đồng thuê',
                               statusLabel: contract != null
                                   ? 'Hiệu lực'
                                   : 'Chưa có',
@@ -424,7 +425,7 @@ class HomeScreen extends StatelessWidget {
                             if (hasRoom)
                               _buildResidentKpiCard(
                                 context,
-                                title: 'Chỉ số điện nước',
+                                title: isCompactGrid ? 'Công tơ' : 'Chỉ số điện nước',
                                 statusLabel: 'Tự kiểm tra',
                                 statusColor: accentColor,
                                 value: 'Ghi công tơ',
@@ -443,7 +444,7 @@ class HomeScreen extends StatelessWidget {
                             else
                               _buildResidentKpiCard(
                                 context,
-                                title: 'Phòng đang mở thuê',
+                                title: isCompactGrid ? 'Phòng trống' : 'Phòng đang mở thuê',
                                 statusLabel: 'Sẵn sàng',
                                 statusColor: accentColor,
                                 value: 'Xem danh sách',
@@ -453,7 +454,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                             _buildResidentKpiCard(
                               context,
-                              title: 'Sự cố phòng',
+                              title: isCompactGrid ? 'Sự cố' : 'Sự cố phòng',
                               statusLabel: !hasRoom
                                   ? 'Chưa mở'
                                   : (activeTicket != null

@@ -21,6 +21,7 @@ class LocalStorageService {
   static void resetForTest() {
     _prefs = null;
     _mirror.clear();
+    transport.resetTransportMemoryForTest();
   }
 
   static String? getString(String key) {
@@ -52,6 +53,7 @@ class LocalStorageService {
 
   static Future<void> remove(String key) async {
     _mirror.remove(key);
+    transport.removeLocalStorage(key);
     try {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs?.remove(key);
