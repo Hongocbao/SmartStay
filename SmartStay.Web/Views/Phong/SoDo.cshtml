@@ -899,6 +899,12 @@
         const st = (status || '').toLowerCase();
 
         if (preserveColiving && currentStatusKey === 'oghep' && st.includes('đang ở')) {
+            if (opts && Number(opts.giaThue) > 0) {
+                const priceTxt = Math.round(Number(opts.giaThue)).toLocaleString('vi-VN') + ' đ';
+                card.setAttribute('data-price', priceTxt);
+                const priceLabel = card.querySelector('.room-price-label');
+                if (priceLabel) priceLabel.innerText = priceTxt + '/tháng';
+            }
             return true;
         }
 
@@ -936,6 +942,12 @@
             if (inner) inner.classList.add('room-dango');
             badge.className = 'badge badge-status badge-dango';
             badge.innerText = 'Đang ở';
+        }
+        if (opts && Number(opts.giaThue) > 0) {
+            const priceTxt = Math.round(Number(opts.giaThue)).toLocaleString('vi-VN') + ' đ';
+            card.setAttribute('data-price', priceTxt);
+            const priceLabel = card.querySelector('.room-price-label');
+            if (priceLabel) priceLabel.innerText = priceTxt + '/tháng';
         }
         return true;
     }
@@ -1065,7 +1077,7 @@
 
             rooms.forEach(r => {
                 if (!r.kyHieuPhong) return;
-                const applied = applyRoomStatusToDom(r.kyHieuPhong, r.trangThai, { preserveColiving: true });
+                const applied = applyRoomStatusToDom(r.kyHieuPhong, r.trangThai, { preserveColiving: true, giaThue: r.giaThue });
                 if (!applied) {
                     const priceTxt = ((r.giaThue || 3500000)).toLocaleString('vi-VN') + ' đ';
                     const slug = r.kyHieuPhong.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();

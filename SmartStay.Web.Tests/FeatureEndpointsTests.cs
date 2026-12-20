@@ -144,15 +144,17 @@ public class FeatureEndpointsTests : IDisposable
         var mgrArr = JsonSerializer.SerializeToElement(mgrComments.Value).GetProperty("data");
         Assert.Equal(3, mgrArr.GetArrayLength());
 
-        // Cư dân B bị chặn (IDOR -> 404)
+        // Cư dân B bị chặn (IDOR -> 403 Forbidden)
         var resBCtrl = WithHttpUser(new IncidentConversationApiController(db, svc), _env.ResidentB, "CuDan");
-        Assert.IsType<NotFoundObjectResult>(await resBCtrl.GetComments(incidentId, CancellationToken.None));
+        var getByB = Assert.IsType<ObjectResult>(await resBCtrl.GetComments(incidentId, CancellationToken.None));
+        Assert.Equal(403, getByB.StatusCode);
 
-        // Hỗ trợ truy vấn theo incidentCode (SC-...) cho cư dân A và vẫn chặn cư dân B
+        // Hỗ trợ truy vấn theo incidentCode (SC-...) cho cư dân A và vẫn chặn cư dân B bằng 403
         var ticketCode = inc.Data!.TicketCode;
         var byCodeRes = Assert.IsType<OkObjectResult>(await resACtrl.GetCommentsByCode(ticketCode, CancellationToken.None));
         Assert.Equal(2, JsonSerializer.SerializeToElement(byCodeRes.Value).GetProperty("data").GetArrayLength());
-        Assert.IsType<NotFoundObjectResult>(await resBCtrl.GetCommentsByCode(ticketCode, CancellationToken.None));
+        var getByCodeB = Assert.IsType<ObjectResult>(await resBCtrl.GetCommentsByCode(ticketCode, CancellationToken.None));
+        Assert.Equal(403, getByCodeB.StatusCode);
     }
 
     [Fact]

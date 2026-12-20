@@ -33,7 +33,7 @@ public partial class HopDong
 
     public virtual ICollection<BienBanBanGiao> BienBanBanGiaos { get; set; } = new List<BienBanBanGiao>();
 
-    public virtual CuDanHopDong? CuDanHopDong { get; set; }
+    public virtual ICollection<CuDanHopDong> CuDanHopDongs { get; set; } = new List<CuDanHopDong>();
 
     public virtual ICollection<DichVuHopDong> DichVuHopDongs { get; set; } = new List<DichVuHopDong>();
 

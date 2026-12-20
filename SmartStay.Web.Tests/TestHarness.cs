@@ -100,7 +100,13 @@ public sealed class TestEnv : IDisposable
                 foreach (var check in entity.GetCheckConstraints().ToList())
                     entity.RemoveCheckConstraint(check.ModelName);
                 foreach (var index in entity.GetIndexes())
-                    index.SetFilter(null);
+                {
+                    if (!string.IsNullOrEmpty(index.GetFilter()))
+                    {
+                        index.IsUnique = false;
+                        index.SetFilter(null);
+                    }
+                }
             }
         }
     }

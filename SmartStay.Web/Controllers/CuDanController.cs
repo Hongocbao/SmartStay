@@ -205,15 +205,11 @@ public class CuDanController : Controller
             if (hoaDonId > 0)
             {
                 hoaDon = await _db.HoaDons
-                    .Include(h => h.MaHopDongNavigation)
-                        .ThenInclude(hd => hd.CuDanHopDong)
                     .FirstOrDefaultAsync(h => h.MaHoaDon == hoaDonId);
             }
             if (hoaDon == null && !string.IsNullOrWhiteSpace(maHoaDon))
             {
                 hoaDon = await _db.HoaDons
-                    .Include(h => h.MaHopDongNavigation)
-                        .ThenInclude(hd => hd.CuDanHopDong)
                     .FirstOrDefaultAsync(h => h.SoHoaDon == maHoaDon.Trim());
             }
 
@@ -223,7 +219,10 @@ public class CuDanController : Controller
                 return RedirectToAction("HoaDon");
             }
 
-            var ownsInvoice = hoaDon.MaHopDongNavigation?.CuDanHopDong?.MaCuDan == cuDan.MaCuDan;
+            var ownsInvoice = await _db.CuDanHopDongs.AsNoTracking().AnyAsync(ch =>
+                ch.MaHopDong == hoaDon.MaHopDong
+                && ch.MaCuDan == cuDan.MaCuDan
+                && ch.NgayChuyenRa == null);
             if (!ownsInvoice)
             {
                 TempData["ErrorMessage"] = "Bạn không có quyền nộp biên lai cho hóa đơn của phòng khác.";
@@ -281,8 +280,9 @@ public class CuDanController : Controller
                 return RedirectToAction("SuCo");
             }
 
-            var categoryId = await _db.DanhMucSuCos.AsNoTracking().OrderBy(d => d.MaDanhMuc).Select(d => d.MaDanhMuc).FirstOrDefaultAsync();
-            if (categoryId <= 0) categoryId = 1;
+            var allCategories = await _db.DanhMucSuCos.AsNoTracking().OrderBy(d => d.MaDanhMuc).ToListAsync();
+            var matchedCategory = SyncApiController.MatchIncidentCategory(allCategories, danhMuc, moTa, title);
+            var categoryId = matchedCategory?.MaDanhMuc ?? 1;
 
             _db.PhieuSuCos.Add(new PhieuSuCo
             {

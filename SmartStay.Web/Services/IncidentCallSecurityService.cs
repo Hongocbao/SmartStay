@@ -286,14 +286,12 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
             return user.ManagedBuildingId == buildingId;
         }
 
-        // Cư dân chỉ được truy cập sự cố do mình tạo hoặc thuộc đúng phòng đang thuê hợp lệ
-        if (user.ActiveCuDanId.HasValue && phieu.MaCuDan == user.ActiveCuDanId.Value)
-            return true;
+        // Cư dân chỉ được truy cập sự cố thuộc đúng phòng đang thuê hợp lệ (khóa chặt theo MaPhong từ JWT/DB,
+        // tránh lộ phiếu bảo trì phòng khác như P.306/C.306 khi MaCuDan seed fallback)
+        if (!user.ActiveRoomId.HasValue)
+            return await Task.FromResult(false);
 
-        if (user.ActiveRoomId.HasValue && phieu.MaPhong == user.ActiveRoomId.Value)
-            return true;
-
-        return await Task.FromResult(false);
+        return await Task.FromResult(phieu.MaPhong == user.ActiveRoomId.Value);
     }
 
     private async Task EnsureSecurityProfileExistsAsync(PhieuSuCo phieu, int buildingId, CancellationToken ct)
@@ -619,9 +617,8 @@ public class IncidentCallSecurityService : IIncidentCallSecurityService
                     "NO_ACTIVE_ROOM",
                     "Tính năng Báo hỏng hóc & Sự cố chỉ dành cho cư dân đã có phòng lưu trú hợp lệ.");
             }
-            var cuDanId = user.ActiveCuDanId ?? -1;
             var roomId = user.ActiveRoomId.Value;
-            query = query.Where(x => x.ps.MaCuDan == cuDanId || x.ps.MaPhong == roomId);
+            query = query.Where(x => x.ps.MaPhong == roomId);
         }
         else if (!user.IsAdmin)
         {

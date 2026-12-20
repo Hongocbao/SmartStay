@@ -4121,13 +4121,14 @@
                 // Fetch real open incidents count for Sự cố Kanban badge
                 var incBadge = document.getElementById('ssSidebarOpenIncidentBadge');
                 if (incBadge) {
-                    fetch('/api/suco', { credentials: 'same-origin' })
+                    fetch('/api/incidents', { credentials: 'same-origin' })
                         .then(function (r) { return r.ok ? r.json() : null; })
                         .then(function (data) {
                             var list = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
                             var openCnt = list.filter(function (x) {
                                 var st = String(x.trangThai || x.status || '').toLowerCase();
-                                return st !== 'đã hoàn thành' && st !== 'hoàn thành' && st !== 'đã đóng' && st !== 'completed' && st !== 'closed' && st !== 'spam';
+                                return st !== 'đã hoàn thành' && st !== 'hoàn thành' && st !== 'đã đóng' && st !== 'từ chối'
+                                    && st !== 'completed' && st !== 'resolved' && st !== 'closed' && st !== 'rejected' && st !== 'spam';
                             }).length;
                             incBadge.textContent = String(openCnt);
                             incBadge.classList.toggle('d-none', openCnt <= 0);

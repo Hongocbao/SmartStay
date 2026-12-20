@@ -84,29 +84,28 @@ public class DashboardSummaryService : IDashboardSummaryService
         if (!filterKey.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             var matchedBuilding = toaNhas.FirstOrDefault(t =>
-                t.TenToaNha.Contains(filterKey, StringComparison.OrdinalIgnoreCase)
-                || t.MaToaNha.ToString().Equals(filterKey, StringComparison.OrdinalIgnoreCase));
+                t.MaToaNha.ToString().Equals(filterKey, StringComparison.OrdinalIgnoreCase)
+                || t.TenToaNha.Equals(filterKey, StringComparison.OrdinalIgnoreCase)
+                || t.TenToaNha.Equals($"Tòa nhà {filterKey}", StringComparison.OrdinalIgnoreCase)
+                || t.TenToaNha.Equals($"Tòa {filterKey}", StringComparison.OrdinalIgnoreCase)
+                || t.TenToaNha.EndsWith($" {filterKey}", StringComparison.OrdinalIgnoreCase));
+
+            if (matchedBuilding == null && filterKey.Length > 1)
+            {
+                matchedBuilding = toaNhas.FirstOrDefault(t =>
+                    t.TenToaNha.Contains(filterKey, StringComparison.OrdinalIgnoreCase));
+            }
+
             if (matchedBuilding != null)
             {
                 matchedBuildingId = matchedBuilding.MaToaNha;
                 buildingLabel = matchedBuilding.TenToaNha;
             }
-            else if (filterKey.Equals("A", StringComparison.OrdinalIgnoreCase) || filterKey.Equals("B", StringComparison.OrdinalIgnoreCase))
+            else if (filterKey.Equals("A", StringComparison.OrdinalIgnoreCase) || filterKey.Equals("B", StringComparison.OrdinalIgnoreCase) || filterKey.Equals("C", StringComparison.OrdinalIgnoreCase))
             {
                 buildingLabel = $"Tòa nhà {filterKey.ToUpperInvariant()}";
-                // Match "Tòa nhà A" or fallback index 1/2
-                var byPrefix = toaNhas.FirstOrDefault(t =>
-                    t.TenToaNha.Contains($" {filterKey}", StringComparison.OrdinalIgnoreCase)
-                    || t.TenToaNha.EndsWith(filterKey, StringComparison.OrdinalIgnoreCase));
-                if (byPrefix != null)
-                {
-                    matchedBuildingId = byPrefix.MaToaNha;
-                    buildingLabel = byPrefix.TenToaNha;
-                }
-                else
-                {
-                    matchedBuildingId = filterKey.Equals("A", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
-                }
+                matchedBuildingId = filterKey.Equals("A", StringComparison.OrdinalIgnoreCase) ? 1
+                    : filterKey.Equals("B", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
             }
         }
 
@@ -127,15 +126,15 @@ public class DashboardSummaryService : IDashboardSummaryService
         var reservedRooms = rooms.Count(r => string.Equals(r.TrangThai, "Đã đặt", StringComparison.OrdinalIgnoreCase));
         var occupancyRate = totalRooms > 0 ? Math.Round((occupiedRooms + reservedRooms) * 100.0 / totalRooms, 1) : 0.0;
 
-        // Contracts (scoped to selected rooms)
-        var contracts = await _db.HopDongs
+        // Contracts (scoped to selected rooms — KHÔNG Include CuDanHopDong để tránh nhân đôi hợp đồng ở ghép)
+        var contracts = (await _db.HopDongs
             .AsNoTracking()
             .Include(h => h.MaPhongNavigation)
-            .Include(h => h.CuDanHopDong)
-                .ThenInclude(ch => ch!.MaCuDanNavigation)
-                    .ThenInclude(c => c.MaNguoiDungNavigation)
             .Where(h => roomIds.Contains(h.MaPhong))
-            .ToListAsync(ct);
+            .ToListAsync(ct))
+            .GroupBy(h => h.MaHopDong)
+            .Select(g => g.First())
+            .ToList();
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var activeContracts = contracts.Where(c => c.TrangThai == "Đang hiệu lực").ToList();
@@ -144,20 +143,45 @@ public class DashboardSummaryService : IDashboardSummaryService
             .OrderBy(c => c.NgayKetThuc)
             .ToList();
 
-        // Invoices + confirmed payments (scoped to selected rooms)
-        var invoices = await _db.HoaDons
+        // Invoices + confirmed payments (KHÔNG Include CuDanHopDong để tránh nhân đôi doanh thu/công nợ phòng ở ghép)
+        var invoices = (await _db.HoaDons
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(h => h.ThanhToans)
             .Include(h => h.MaHopDongNavigation)
                 .ThenInclude(hd => hd.MaPhongNavigation)
-            .Include(h => h.MaHopDongNavigation)
-                .ThenInclude(hd => hd.CuDanHopDong)
-                    .ThenInclude(ch => ch!.MaCuDanNavigation)
-                        .ThenInclude(c => c.MaNguoiDungNavigation)
             .Where(h => roomIds.Contains(h.MaHopDongNavigation.MaPhong))
             .OrderByDescending(h => h.KyTinhTien)
             .ThenByDescending(h => h.MaHoaDon)
-            .ToListAsync(ct);
+            .ToListAsync(ct))
+            .GroupBy(h => h.MaHoaDon)
+            .Select(g => g.First())
+            .GroupBy(h => (h.MaHopDong, h.KyTinhTien.Year, h.KyTinhTien.Month))
+            .Select(g => g
+                .OrderByDescending(x => string.Equals(x.TrangThai, "Đã thanh toán", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x.MaHoaDon)
+                .First())
+            .OrderByDescending(h => h.KyTinhTien)
+            .ThenByDescending(h => h.MaHoaDon)
+            .ToList();
+
+        // Lấy cư dân đại diện theo MaHopDong trong 1 truy vấn tách biệt
+        var allContractIds = contracts.Select(c => c.MaHopDong)
+            .Concat(invoices.Select(i => i.MaHopDong))
+            .Distinct()
+            .ToList();
+        var primaryResidentByContract = allContractIds.Count == 0
+            ? new Dictionary<int, string>()
+            : (await (
+                from ch in _db.CuDanHopDongs.AsNoTracking()
+                join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                where allContractIds.Contains(ch.MaHopDong) && ch.NgayChuyenRa == null
+                orderby ch.LaDaiDien descending, cd.MaCuDan ascending
+                select new { ch.MaHopDong, nd.HoTen }
+            ).ToListAsync(ct))
+            .GroupBy(x => x.MaHopDong)
+            .ToDictionary(g => g.Key, g => g.First().HoTen);
 
         var latestPeriod = invoices.Select(i => i.KyTinhTien).DefaultIfEmpty(new DateOnly(today.Year, today.Month, 1)).Max();
         var latestMonthInvoices = invoices.Where(i => i.KyTinhTien.Year == latestPeriod.Year && i.KyTinhTien.Month == latestPeriod.Month).ToList();
@@ -276,7 +300,9 @@ public class DashboardSummaryService : IDashboardSummaryService
         {
             var inv = item.Inv;
             var rCode = inv.MaHopDongNavigation?.MaPhongNavigation?.KyHieuPhong ?? "P.---";
-            var resName = inv.MaHopDongNavigation?.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation?.HoTen ?? "Cư dân";
+            var resName = primaryResidentByContract.TryGetValue(inv.MaHopDong, out var invResName) && !string.IsNullOrWhiteSpace(invResName)
+                ? invResName
+                : "Cư dân";
             var isPendingReview = string.Equals(inv.TrangThai, "Chờ đối soát", StringComparison.OrdinalIgnoreCase);
             urgentTasks.Add(new DashboardUrgentTaskDto
             {
@@ -295,7 +321,9 @@ public class DashboardSummaryService : IDashboardSummaryService
         foreach (var hd in expiringContracts.Take(2))
         {
             var rCode = hd.MaPhongNavigation?.KyHieuPhong ?? "P.---";
-            var resName = hd.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation?.HoTen ?? "Cư dân";
+            var resName = primaryResidentByContract.TryGetValue(hd.MaHopDong, out var hdResName) && !string.IsNullOrWhiteSpace(hdResName)
+                ? hdResName
+                : "Cư dân";
             var daysLeft = Math.Max(0, hd.NgayKetThuc.DayNumber - today.DayNumber);
             urgentTasks.Add(new DashboardUrgentTaskDto
             {

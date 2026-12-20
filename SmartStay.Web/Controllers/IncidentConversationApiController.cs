@@ -31,33 +31,33 @@ public sealed class IncidentConversationApiController : ControllerBase
         _spamPenalties = spamPenalties ?? new SpamPenaltyService(db);
     }
 
-    private async Task<(UserScopeContext? User, PhieuSuCo? Incident)> ResolveAccess(int incidentId, CancellationToken ct)
+    private async Task<(UserScopeContext? User, PhieuSuCo? Incident, bool Forbidden)> ResolveAccess(int incidentId, CancellationToken ct)
     {
         var user = await _security.ResolveUserContextAsync(User, ct);
-        if (user == null) return (null, null);
+        if (user == null) return (null, null, false);
 
         var incident = await _db.PhieuSuCos.AsNoTracking()
             .Include(x => x.MaPhongNavigation)
             .FirstOrDefaultAsync(x => x.MaPhieuSuCo == incidentId, ct);
-        if (incident == null) return (user, null);
+        if (incident == null) return (user, null, false);
 
-        return EvaluateScope(user, incident) ? (user, incident) : (user, null);
+        return EvaluateScope(user, incident) ? (user, incident, false) : (user, incident, true);
     }
 
-    private async Task<(UserScopeContext? User, PhieuSuCo? Incident)> ResolveAccessByCode(string incidentCode, CancellationToken ct)
+    private async Task<(UserScopeContext? User, PhieuSuCo? Incident, bool Forbidden)> ResolveAccessByCode(string incidentCode, CancellationToken ct)
     {
         var user = await _security.ResolveUserContextAsync(User, ct);
-        if (user == null) return (null, null);
+        if (user == null) return (null, null, false);
 
         var normalizedCode = (incidentCode ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(normalizedCode)) return (user, null);
+        if (string.IsNullOrWhiteSpace(normalizedCode)) return (user, null, false);
 
         var incident = await _db.PhieuSuCos.AsNoTracking()
             .Include(x => x.MaPhongNavigation)
             .FirstOrDefaultAsync(x => x.SoPhieuSuCo == normalizedCode, ct);
-        if (incident == null) return (user, null);
+        if (incident == null) return (user, null, false);
 
-        return EvaluateScope(user, incident) ? (user, incident) : (user, null);
+        return EvaluateScope(user, incident) ? (user, incident, false) : (user, incident, true);
     }
 
     private static bool EvaluateScope(UserScopeContext user, PhieuSuCo incident)
@@ -69,11 +69,8 @@ public sealed class IncidentConversationApiController : ControllerBase
                 || (incident.MaPhongNavigation != null && user.ManagedBuildingId == incident.MaPhongNavigation.MaToaNha);
         }
 
-        // Đồng nhất với GetIncidentsAsync & CanAccessIncidentAsync:
-        // Cư dân được phép trao đổi trên phiếu do mình báo HOẶC thuộc đúng phòng đang thuê hiện tại.
-        var isReporter = user.ActiveCuDanId.HasValue && user.ActiveCuDanId.Value == incident.MaCuDan;
-        var isSameRoom = user.ActiveRoomId.HasValue && user.ActiveRoomId.Value == incident.MaPhong;
-        return isReporter || isSameRoom;
+        // Lọc cứng theo đúng MaPhong đang lưu trú hợp lệ của cư dân trong JWT/DB
+        return user.ActiveRoomId.HasValue && user.ActiveRoomId.Value == incident.MaPhong;
     }
 
     private async Task<IActionResult> BuildCommentsResponseAsync(UserScopeContext user, PhieuSuCo incident, CancellationToken ct)
@@ -187,12 +184,21 @@ public sealed class IncidentConversationApiController : ControllerBase
         });
     }
 
+    private ObjectResult ForbiddenIncidentResult() =>
+        StatusCode(StatusCodes.Status403Forbidden, new
+        {
+            success = false,
+            errorCode = "FORBIDDEN",
+            message = "Bạn không có quyền xem hoặc bình luận trên phiếu sự cố thuộc phòng khác."
+        });
+
     [HttpGet]
     public async Task<IActionResult> GetComments(int incidentId, CancellationToken ct)
     {
-        var (user, incident) = await ResolveAccess(incidentId, ct);
+        var (user, incident, forbidden) = await ResolveAccess(incidentId, ct);
         if (user == null) return Unauthorized();
-        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy sự cố hoặc bạn không có quyền truy cập." });
+        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy phiếu sự cố." });
+        if (forbidden) return ForbiddenIncidentResult();
 
         return await BuildCommentsResponseAsync(user, incident, ct);
     }
@@ -200,9 +206,10 @@ public sealed class IncidentConversationApiController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> AddComment(int incidentId, [FromBody] AddIncidentCommentRequest request, CancellationToken ct)
     {
-        var (user, incident) = await ResolveAccess(incidentId, ct);
+        var (user, incident, forbidden) = await ResolveAccess(incidentId, ct);
         if (user == null) return Unauthorized();
-        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy sự cố hoặc bạn không có quyền truy cập." });
+        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy phiếu sự cố." });
+        if (forbidden) return ForbiddenIncidentResult();
 
         return await CreateCommentResponseAsync(user, incident, request, ct);
     }
@@ -210,9 +217,10 @@ public sealed class IncidentConversationApiController : ControllerBase
     [HttpGet("/api/incidents/by-code/{incidentCode}/comments")]
     public async Task<IActionResult> GetCommentsByCode(string incidentCode, CancellationToken ct)
     {
-        var (user, incident) = await ResolveAccessByCode(incidentCode, ct);
+        var (user, incident, forbidden) = await ResolveAccessByCode(incidentCode, ct);
         if (user == null) return Unauthorized();
-        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy sự cố hoặc bạn không có quyền truy cập." });
+        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy phiếu sự cố." });
+        if (forbidden) return ForbiddenIncidentResult();
 
         return await BuildCommentsResponseAsync(user, incident, ct);
     }
@@ -220,9 +228,10 @@ public sealed class IncidentConversationApiController : ControllerBase
     [HttpPost("/api/incidents/by-code/{incidentCode}/comments")]
     public async Task<IActionResult> AddCommentByCode(string incidentCode, [FromBody] AddIncidentCommentRequest request, CancellationToken ct)
     {
-        var (user, incident) = await ResolveAccessByCode(incidentCode, ct);
+        var (user, incident, forbidden) = await ResolveAccessByCode(incidentCode, ct);
         if (user == null) return Unauthorized();
-        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy sự cố hoặc bạn không có quyền truy cập." });
+        if (incident == null) return NotFound(new { success = false, message = "Không tìm thấy phiếu sự cố." });
+        if (forbidden) return ForbiddenIncidentResult();
 
         return await CreateCommentResponseAsync(user, incident, request, ct);
     }

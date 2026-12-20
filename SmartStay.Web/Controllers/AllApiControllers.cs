@@ -269,6 +269,87 @@ public class PhongApiController : ControllerBase
         _db = db;
     }
 
+    [HttpGet]
+    public async Task<IActionResult> LayDanhSachPhong([FromQuery] string? building = null, [FromQuery] string? status = null)
+    {
+        var query = _db.Phongs
+            .AsNoTracking()
+            .Include(p => p.MaToaNhaNavigation)
+            .Include(p => p.MaLoaiPhongNavigation)
+            .Include(p => p.Giuongs)
+            .AsSplitQuery()
+            .AsQueryable();
+
+        var rooms = await query
+            .OrderBy(p => p.MaToaNha)
+            .ThenBy(p => p.SoTang)
+            .ThenBy(p => p.KyHieuPhong)
+            .ToListAsync();
+
+        var bFilter = (building ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(bFilter) && !bFilter.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            rooms = rooms.Where(p =>
+            {
+                var bName = p.MaToaNhaNavigation?.TenToaNha ?? string.Empty;
+                if (int.TryParse(bFilter, out var bid) && p.MaToaNha == bid) return true;
+                if (bName.Equals(bFilter, StringComparison.OrdinalIgnoreCase)
+                    || bName.EndsWith($" {bFilter}", StringComparison.OrdinalIgnoreCase)
+                    || bName.Contains($"Tòa nhà {bFilter}", StringComparison.OrdinalIgnoreCase)
+                    || bName.Contains($"Tòa {bFilter}", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                var rc = p.KyHieuPhong.ToUpperInvariant();
+                if (bFilter.Equals("A", StringComparison.OrdinalIgnoreCase) && (rc.StartsWith("P.") || rc.StartsWith("A."))) return true;
+                if (bFilter.Equals("B", StringComparison.OrdinalIgnoreCase) && rc.StartsWith("B.")) return true;
+                if (bFilter.Equals("C", StringComparison.OrdinalIgnoreCase) && rc.StartsWith("C.")) return true;
+                return false;
+            }).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            rooms = rooms.Where(p => string.Equals(p.TrangThai, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        var mapped = rooms.Select(p =>
+        {
+            var hasFreeBed = p.Giuongs.Any(g => string.Equals(g.TrangThai, "Trống", StringComparison.OrdinalIgnoreCase));
+            var displayStatus = hasFreeBed && string.Equals(p.TrangThai, "Đang ở", StringComparison.OrdinalIgnoreCase)
+                ? "Ở ghép còn chỗ"
+                : p.TrangThai;
+            return new
+            {
+                roomId = p.MaPhong,
+                maPhong = p.MaPhong,
+                roomCode = p.KyHieuPhong,
+                kyHieuPhong = p.KyHieuPhong,
+                buildingId = p.MaToaNha,
+                buildingName = p.MaToaNhaNavigation?.TenToaNha ?? $"Tòa {p.MaToaNha}",
+                floor = p.SoTang,
+                soTang = p.SoTang,
+                status = displayStatus,
+                trangThai = p.TrangThai,
+                basePrice = p.GiaThue,
+                giaThueCoBan = p.GiaThue,
+                giaThue = p.GiaThue,
+                areaM2 = p.DienTich ?? 25m,
+                dienTich = p.DienTich ?? 25m,
+                maxOccupants = p.SucChua,
+                sucChuaToiDa = p.SucChua,
+                roomType = p.MaLoaiPhongNavigation?.TenLoaiPhong ?? "Studio",
+                hasAvailableSharedBed = hasFreeBed
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            success = true,
+            items = mapped,
+            data = mapped,
+            totalCount = mapped.Count
+        });
+    }
+
     [HttpGet("so-do-tang")]
     public async Task<IActionResult> LaySoDoPhongTheoTang()
     {
@@ -454,6 +535,26 @@ public class HoaDonApiController : ControllerBase
         return $"https://img.vietqr.io/image/{bin}-{stk}-compact2.png?amount={Math.Round(amount)}&addInfo={info}&accountName={holder}";
     }
 
+    private string BuildPublicQrUrl(string rawQrUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawQrUrl))
+            return rawQrUrl;
+
+        if (!VietQrProxyApiController.TryValidateVietQrUri(rawQrUrl, out _, out _))
+            return rawQrUrl;
+
+        if (Request?.Host.HasValue != true)
+            return rawQrUrl;
+
+        var forwardedProto = Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
+        var hostStr = Request.Host.Value ?? string.Empty;
+        var scheme = string.Equals(forwardedProto, "https", StringComparison.OrdinalIgnoreCase)
+            || hostStr.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
+            ? "https"
+            : Request.Scheme;
+        return $"{scheme}://{hostStr}/api/vietqr/image?url={Uri.EscapeDataString(rawQrUrl)}";
+    }
+
     [HttpGet]
     public async Task<IActionResult> LayDanhSachHoaDon([FromQuery] string? status = null)
     {
@@ -470,16 +571,16 @@ public class HoaDonApiController : ControllerBase
                     .FirstOrDefaultAsync();
             }
 
+            // KHÔNG ThenInclude(hd => hd.CuDanHopDong) trong truy vấn AsNoTracking vì hợp đồng ở ghép (P.305...)
+            // có nhiều dòng CuDanHopDong -> JOIN 1-N sẽ gây nhân đôi HoaDon và nhân đôi ChiTietHoaDon!
             var query = _db.HoaDons
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(h => h.ChiTietHoaDons)
                 .Include(h => h.ThanhToans)
                 .Include(h => h.MaHopDongNavigation)
                     .ThenInclude(hd => hd.MaPhongNavigation)
-                .Include(h => h.MaHopDongNavigation)
-                    .ThenInclude(hd => hd.CuDanHopDong)
-                        .ThenInclude(ch => ch!.MaCuDanNavigation)
-                            .ThenInclude(c => c.MaNguoiDungNavigation)
+                        .ThenInclude(p => p.MaToaNhaNavigation)
                 .AsQueryable();
 
             if (isResident)
@@ -491,6 +592,7 @@ public class HoaDonApiController : ControllerBase
                                      && ch.NgayChuyenRa == null
                                      && ch.MaHopDongNavigation.TrangThai == "Đang hiệu lực")
                         .Select(ch => ch.MaHopDong)
+                        .Distinct()
                         .ToListAsync();
 
                     if (activeContractIds.Count == 0)
@@ -526,17 +628,53 @@ public class HoaDonApiController : ControllerBase
                 query = query.Where(h => h.TrangThai == status);
             }
 
-            var rawInvoices = await query
+            var rawInvoices = (await query
                 .OrderByDescending(h => h.KyTinhTien)
                 .ThenByDescending(h => h.MaHoaDon)
-                .ToListAsync();
+                .ToListAsync())
+                .GroupBy(h => h.MaHoaDon)
+                .Select(g => g.First())
+                .ToList();
+
+            // Khử trùng thêm ở tầng nghiệp vụ nếu dữ liệu seed/DB cũ lỡ tồn tại 2 bản ghi cùng (MaHopDong, Tháng/Năm)
+            rawInvoices = rawInvoices
+                .GroupBy(h => (h.MaHopDong, h.KyTinhTien.Year, h.KyTinhTien.Month))
+                .Select(g => g
+                    .OrderByDescending(x => string.Equals(x.TrangThai, "Đã thanh toán", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(x => x.MaHoaDon)
+                    .First())
+                .OrderByDescending(h => h.KyTinhTien)
+                .ThenByDescending(h => h.MaHoaDon)
+                .ToList();
+
+            // Truy vấn tách biệt danh sách cư dân đại diện theo MaHopDong (1 lần query, không nhân bản dòng)
+            var contractIds = rawInvoices.Select(h => h.MaHopDong).Distinct().ToList();
+            var contractResidents = contractIds.Count == 0
+                ? new Dictionary<int, (string HoTen, string SoDienThoai)>()
+                : (await (
+                    from ch in _db.CuDanHopDongs.AsNoTracking()
+                    join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                    join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                    where contractIds.Contains(ch.MaHopDong) && ch.NgayChuyenRa == null
+                    orderby ch.LaDaiDien descending, cd.MaCuDan ascending
+                    select new { ch.MaHopDong, nd.HoTen, SoDienThoai = nd.SoDienThoai ?? "" }
+                ).ToListAsync())
+                .GroupBy(x => x.MaHopDong)
+                .ToDictionary(g => g.Key, g => (g.First().HoTen, g.First().SoDienThoai));
 
             var mapped = rawInvoices.Select(h =>
             {
                 var room = h.MaHopDongNavigation?.MaPhongNavigation;
                 var roomCode = room?.KyHieuPhong ?? "P.---";
-                var residentUser = h.MaHopDongNavigation?.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation;
-                var items = h.ChiTietHoaDons.OrderBy(i => i.MaChiTiet).ToList();
+                var buildingName = room?.MaToaNhaNavigation?.TenToaNha ?? "";
+                var hasResident = contractResidents.TryGetValue(h.MaHopDong, out var residentInfo);
+
+                // Khử trùng ChiTietHoaDon theo MaChiTiet (và khóa dòng nếu dữ liệu seed bị nhân đôi)
+                var items = h.ChiTietHoaDons
+                    .GroupBy(i => i.MaChiTiet)
+                    .Select(g => g.First())
+                    .OrderBy(i => i.MaChiTiet)
+                    .ToList();
 
                 decimal CalcItemTotal(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
 
@@ -554,7 +692,13 @@ public class HoaDonApiController : ControllerBase
                 var electricKwh = items.Where(i => i.LoaiKhoanThu.Equals("Dien", StringComparison.OrdinalIgnoreCase)).Sum(i => i.SoLuong);
                 var waterM3 = items.Where(i => i.LoaiKhoanThu.Equals("Nuoc", StringComparison.OrdinalIgnoreCase)).Sum(i => i.SoLuong);
 
-                var confirmedPaid = h.ThanhToans
+                var payments = h.ThanhToans
+                    .GroupBy(t => t.MaThanhToan)
+                    .Select(g => g.First())
+                    .OrderByDescending(p => p.ThoiDiemThanhToan)
+                    .ToList();
+
+                var confirmedPaid = payments
                     .Where(t => t.TrangThai == "Đã xác nhận" || t.TrangThai == "Confirmed")
                     .Sum(t => t.SoTien);
                 if (confirmedPaid == 0 && string.Equals(h.TrangThai, "Đã thanh toán", StringComparison.OrdinalIgnoreCase))
@@ -563,7 +707,8 @@ public class HoaDonApiController : ControllerBase
                 }
 
                 var qrContent = string.IsNullOrWhiteSpace(h.NoiDungQr) ? $"{h.SoHoaDon} {roomCode}" : h.NoiDungQr!;
-                var qrUrl = BuildQrUrl(cauHinh, h.SoHoaDon, roomCode, Math.Max(0, h.TongTien - confirmedPaid), h.DuongDanQr);
+                var rawQrUrl = BuildQrUrl(cauHinh, h.SoHoaDon, roomCode, Math.Max(0, h.TongTien - confirmedPaid), h.DuongDanQr);
+                var qrUrl = BuildPublicQrUrl(rawQrUrl);
 
                 return new
                 {
@@ -571,8 +716,9 @@ public class HoaDonApiController : ControllerBase
                     invoiceCode = h.SoHoaDon,
                     roomId = h.MaHopDongNavigation?.MaPhong ?? 0,
                     roomCode,
-                    residentName = residentUser?.HoTen ?? "Cư dân",
-                    residentPhone = residentUser?.SoDienThoai ?? "",
+                    buildingName,
+                    residentName = hasResident && !string.IsNullOrWhiteSpace(residentInfo.HoTen) ? residentInfo.HoTen : "Cư dân",
+                    residentPhone = hasResident ? residentInfo.SoDienThoai : "",
                     billingMonth = h.KyTinhTien.ToString("yyyy-MM-dd"),
                     issueDate = (h.NgayPhatHanh ?? h.KyTinhTien).ToString("yyyy-MM-dd"),
                     dueDate = (h.NgayDenHan ?? h.KyTinhTien.AddDays(10)).ToString("yyyy-MM-dd"),
@@ -585,8 +731,10 @@ public class HoaDonApiController : ControllerBase
                     waterM3,
                     totalAmount = h.TongTien,
                     paidAmount = Math.Min(h.TongTien, confirmedPaid),
+                    remainingAmount = Math.Max(0m, h.TongTien - Math.Min(h.TongTien, confirmedPaid)),
                     qrContent,
                     urlVietQr = qrUrl,
+                    directVietQrUrl = rawQrUrl,
                     status = h.TrangThai,
                     items = items.Select(i => new
                     {
@@ -597,7 +745,7 @@ public class HoaDonApiController : ControllerBase
                         unitPrice = i.DonGia,
                         amount = CalcItemTotal(i)
                     }),
-                    payments = h.ThanhToans.OrderByDescending(p => p.ThoiDiemThanhToan).Select(p => new
+                    payments = payments.Select(p => new
                     {
                         paymentId = p.MaThanhToan,
                         amount = p.SoTien,
@@ -675,16 +823,23 @@ public class HoaDonApiController : ControllerBase
                 : await _db.Phongs.AsNoTracking().OrderBy(p => p.MaPhong).FirstOrDefaultAsync();
             var contract = phong != null
                 ? await _db.HopDongs.AsNoTracking()
-                    .Include(h => h.CuDanHopDong)
-                        .ThenInclude(ch => ch!.MaCuDanNavigation)
-                            .ThenInclude(c => c.MaNguoiDungNavigation)
                     .Where(h => h.MaPhong == phong.MaPhong && h.TrangThai == "Đang hiệu lực")
+                    .OrderByDescending(h => h.MaHopDong)
                     .FirstOrDefaultAsync()
                 : null;
 
             var kyHieu = phong?.KyHieuPhong ?? "P.---";
             var tienPhong = contract?.TienThueHangThang ?? phong?.GiaThue ?? 3_500_000m;
-            var tenCuDan = contract?.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation?.HoTen ?? "Cư dân";
+            var tenCuDan = contract != null
+                ? await (
+                    from ch in _db.CuDanHopDongs.AsNoTracking()
+                    join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                    join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                    where ch.MaHopDong == contract.MaHopDong && ch.NgayChuyenRa == null
+                    orderby ch.LaDaiDien descending, cd.MaCuDan ascending
+                    select nd.HoTen
+                ).FirstOrDefaultAsync() ?? "Cư dân"
+                : "Cư dân";
             var cauHinh = await _db.CauHinhToChucs.AsNoTracking().OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
 
             var ketQua = _invoiceService.TinhHoaDonBacThang(
@@ -721,15 +876,15 @@ public class HoaDonApiController : ControllerBase
         try
         {
             var hoaDon = await _db.HoaDons
-                .Include(h => h.MaHopDongNavigation)
-                    .ThenInclude(h => h.CuDanHopDong)
                 .FirstOrDefaultAsync(h => h.MaHoaDon == id);
             if (hoaDon == null)
                 return NotFound(new { success = false, message = "Không tìm thấy hóa đơn." });
 
-            var cuDan = await _db.CuDans.FirstOrDefaultAsync(c => c.MaNguoiDung == userId);
-            var isOwner = cuDan != null && hoaDon.MaHopDongNavigation.CuDanHopDong != null
-                && hoaDon.MaHopDongNavigation.CuDanHopDong.MaCuDan == cuDan.MaCuDan;
+            var cuDan = await _db.CuDans.AsNoTracking().FirstOrDefaultAsync(c => c.MaNguoiDung == userId);
+            var isOwner = cuDan != null && await _db.CuDanHopDongs.AsNoTracking().AnyAsync(ch =>
+                ch.MaHopDong == hoaDon.MaHopDong
+                && ch.MaCuDan == cuDan.MaCuDan
+                && ch.NgayChuyenRa == null);
             if (!isOwner)
                 return Forbid();
 
@@ -946,13 +1101,27 @@ public class HoaDonApiController : ControllerBase
             var cauHinh = await _db.CauHinhToChucs.AsNoTracking().OrderBy(c => c.MaToChuc).FirstOrDefaultAsync();
             var dueDays = cauHinh?.SoNgayHanThanhToan > 0 ? cauHinh.SoNgayHanThanhToan : 10;
 
-            var activeContracts = await _db.HopDongs
+            var activeContracts = (await _db.HopDongs
                 .Include(h => h.MaPhongNavigation)
-                .Include(h => h.CuDanHopDong)
-                    .ThenInclude(ch => ch!.MaCuDanNavigation)
-                        .ThenInclude(c => c.MaNguoiDungNavigation)
                 .Where(h => h.TrangThai == "Đang hiệu lực")
-                .ToListAsync();
+                .ToListAsync())
+                .GroupBy(h => h.MaHopDong)
+                .Select(g => g.First())
+                .ToList();
+
+            var batchContractIds = activeContracts.Select(h => h.MaHopDong).Distinct().ToList();
+            var batchResidentNames = batchContractIds.Count == 0
+                ? new Dictionary<int, string>()
+                : (await (
+                    from ch in _db.CuDanHopDongs.AsNoTracking()
+                    join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                    join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                    where batchContractIds.Contains(ch.MaHopDong) && ch.NgayChuyenRa == null
+                    orderby ch.LaDaiDien descending, cd.MaCuDan ascending
+                    select new { ch.MaHopDong, nd.HoTen }
+                ).ToListAsync())
+                .GroupBy(x => x.MaHopDong)
+                .ToDictionary(g => g.Key, g => g.First().HoTen);
 
             var overrideByRoom = (req?.Rows ?? new List<BatchMeterRowDto>())
                 .Where(r => !string.IsNullOrWhiteSpace(r.KyHieuPhong))
@@ -965,7 +1134,9 @@ public class HoaDonApiController : ControllerBase
                 var room = hd.MaPhongNavigation;
                 if (room == null) continue;
                 var roomCode = room.KyHieuPhong;
-                var residentName = hd.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation?.HoTen ?? "Cư dân";
+                var residentName = batchResidentNames.TryGetValue(hd.MaHopDong, out var rName) && !string.IsNullOrWhiteSpace(rName)
+                    ? rName
+                    : "Cư dân";
 
                 decimal kwh = 120m;
                 decimal m3 = 8m;
@@ -1094,6 +1265,88 @@ public class SuCoApiController : ControllerBase
     public SuCoApiController(SmartStayDbContext db)
     {
         _db = db;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> LayDanhSachSuCo([FromQuery] string? status = null, CancellationToken ct = default)
+    {
+        var isAdmin = User.IsInRole("Admin");
+        var isStaff = isAdmin || User.IsInRole("QuanLy") || User.IsInRole("KyThuat");
+        int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId);
+
+        var query = _db.PhieuSuCos
+            .AsNoTracking()
+            .Include(s => s.MaPhongNavigation)
+            .Include(s => s.MaDanhMucNavigation)
+            .AsQueryable();
+
+        if (!isStaff)
+        {
+            var activeRoomId = userId > 0
+                ? await (
+                    from cd in _db.CuDans.AsNoTracking()
+                    join ch in _db.CuDanHopDongs.AsNoTracking() on cd.MaCuDan equals ch.MaCuDan
+                    join hd in _db.HopDongs.AsNoTracking() on ch.MaHopDong equals hd.MaHopDong
+                    where cd.MaNguoiDung == userId
+                          && ch.NgayChuyenRa == null
+                          && hd.TrangThai == "Đang hiệu lực"
+                    orderby hd.MaHopDong descending
+                    select (int?)hd.MaPhong
+                ).FirstOrDefaultAsync(ct)
+                : null;
+
+            if (!activeRoomId.HasValue)
+            {
+                return StatusCode(403, new
+                {
+                    success = false,
+                    errorCode = "NO_ACTIVE_ROOM",
+                    message = "Tính năng Sự cố chỉ dành cho cư dân đã có phòng lưu trú hợp lệ."
+                });
+            }
+
+            query = query.Where(s => s.MaPhong == activeRoomId.Value);
+        }
+        else if (!isAdmin && userId > 0)
+        {
+            var managedBuilding = await _db.TrangThaiHanCheCuocGois.AsNoTracking()
+                .Where(r => r.MaNguoiDung == userId)
+                .Select(r => r.MaToaNhaQuanLy)
+                .FirstOrDefaultAsync(ct);
+            if (managedBuilding.HasValue)
+            {
+                query = query.Where(s => s.MaPhongNavigation.MaToaNha == managedBuilding.Value);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            var st = status.Trim();
+            query = query.Where(s => s.TrangThai == st);
+        }
+
+        var rows = await query
+            .OrderByDescending(s => s.ThoiDiemTao)
+            .Take(100)
+            .Select(s => new
+            {
+                incidentId = s.MaPhieuSuCo,
+                maPhieuSuCo = s.MaPhieuSuCo,
+                ticketCode = s.SoPhieuSuCo,
+                soPhieuSuCo = s.SoPhieuSuCo,
+                roomId = s.MaPhong,
+                roomCode = s.MaPhongNavigation != null ? s.MaPhongNavigation.KyHieuPhong : "",
+                categoryName = s.MaDanhMucNavigation != null ? s.MaDanhMucNavigation.TenDanhMuc : "Khác",
+                title = s.TieuDe,
+                description = s.MoTa ?? "",
+                priority = s.UuTien,
+                status = s.TrangThai,
+                trangThai = s.TrangThai,
+                createdAt = s.ThoiDiemTao
+            })
+            .ToListAsync(ct);
+
+        return Ok(new { success = true, data = rows, totalCount = rows.Count });
     }
 
     [Authorize(Roles = "CuDan")]

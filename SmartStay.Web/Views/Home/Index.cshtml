@@ -936,34 +936,68 @@
 
     async function loadDashboardAnalytics(buildingKey) {
         try {
+            const bQuery = encodeURIComponent(buildingKey || 'all');
             const [invRes, roomRes] = await Promise.all([
                 fetch('/api/hoadon', { credentials: 'same-origin' }),
-                fetch('/api/phong', { credentials: 'same-origin' })
+                fetch(`/api/phong?building=${bQuery}`, { credentials: 'same-origin' })
             ]);
             const invJson = invRes.ok ? await invRes.json() : null;
             const roomJson = roomRes.ok ? await roomRes.json() : null;
 
-            let invoices = Array.isArray(invJson) ? invJson : (invJson && Array.isArray(invJson.items) ? invJson.items : (invJson && Array.isArray(invJson.data) ? invJson.data : []));
-            let rooms = Array.isArray(roomJson) ? roomJson : (roomJson && Array.isArray(roomJson.items) ? roomJson.items : (roomJson && Array.isArray(roomJson.data) ? roomJson.data : []));
+            let invoices = Array.isArray(invJson)
+                ? invJson
+                : (invJson && Array.isArray(invJson.invoices)
+                    ? invJson.invoices
+                    : (invJson && Array.isArray(invJson.items)
+                        ? invJson.items
+                        : (invJson && Array.isArray(invJson.data) ? invJson.data : [])));
+            let rooms = Array.isArray(roomJson)
+                ? roomJson
+                : (roomJson && Array.isArray(roomJson.items)
+                    ? roomJson.items
+                    : (roomJson && Array.isArray(roomJson.data) ? roomJson.data : []));
 
-            const bKey = String(buildingKey || 'all').toUpperCase();
-            if (bKey === 'A' || bKey === 'B') {
-                const matchRoom = rc => String(rc || '').toUpperCase().startsWith(bKey) || String(rc || '').toUpperCase().includes(`-${bKey}`);
-                const filteredRooms = rooms.filter(r => matchRoom(r.roomCode || r.kyHieuPhong) || String(r.buildingName || '').toUpperCase().includes(bKey));
-                if (filteredRooms.length > 0) rooms = filteredRooms;
-                const filteredInv = invoices.filter(i => matchRoom(i.roomCode));
-                if (filteredInv.length > 0) invoices = filteredInv;
+            const bKey = String(buildingKey || 'all').trim().toUpperCase();
+            if (bKey !== 'ALL') {
+                const roomCodeSet = new Set(rooms.map(r => String(r.roomCode || r.kyHieuPhong || '').trim().toUpperCase()).filter(Boolean));
+                if (roomCodeSet.size > 0) {
+                    invoices = invoices.filter(i => roomCodeSet.has(String(i.roomCode || '').trim().toUpperCase()));
+                } else {
+                    const matchBuilding = (rc, bName) => {
+                        const code = String(rc || '').trim().toUpperCase();
+                        const bn = String(bName || '').trim().toUpperCase();
+                        if (bn.endsWith(' ' + bKey) || bn.includes('TÒA NHÀ ' + bKey) || bn.includes('TÒA ' + bKey)) return true;
+                        if (bKey === 'A') return code.startsWith('P.') || code.startsWith('A.');
+                        return code.startsWith(bKey + '.');
+                    };
+                    invoices = invoices.filter(i => matchBuilding(i.roomCode, i.buildingName));
+                }
             }
 
-            const breakdown = { room: 0, electric: 0, water: 0, service: 0, debt: 0 };
+            // Phân bổ nguồn thu theo kỳ gần nhất khớp với KPI doanh thu, còn công nợ tính tổng công nợ chưa thu
+            let latestMonthKey = '';
             invoices.forEach(inv => {
+                const bm = String(inv.billingMonth || '').slice(0, 7);
+                if (bm && bm > latestMonthKey) latestMonthKey = bm;
+            });
+            const latestMonthInvoices = latestMonthKey
+                ? invoices.filter(inv => String(inv.billingMonth || '').slice(0, 7) === latestMonthKey)
+                : invoices;
+
+            const breakdown = { room: 0, electric: 0, water: 0, service: 0, debt: 0 };
+            latestMonthInvoices.forEach(inv => {
                 breakdown.room += Number(inv.roomPrice || 0);
                 breakdown.electric += Number(inv.electricPrice || 0);
                 breakdown.water += Number(inv.waterPrice || 0);
                 breakdown.service += Number(inv.servicePrice || 0);
+            });
+            invoices.forEach(inv => {
                 const st = String(inv.status || '').toLowerCase();
                 if (st !== 'đã thanh toán') {
-                    breakdown.debt += Number(inv.remainingAmount ?? inv.totalAmount ?? 0);
+                    const remaining = inv.remainingAmount != null
+                        ? Number(inv.remainingAmount)
+                        : Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
+                    breakdown.debt += remaining;
                 }
             });
 

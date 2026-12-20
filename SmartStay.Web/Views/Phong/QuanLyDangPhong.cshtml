@@ -1210,7 +1210,8 @@
             if (edIsBusyUploading) return;
             var code = (document.getElementById('edRoomCode').value || '').trim().toUpperCase();
             if (!code) return;
-            if (code.indexOf('P.') !== 0) code = 'P.' + code;
+            if (/^P\.([A-Z]+\.[A-Z0-9]+)$/.test(code)) code = code.slice(2);
+            else if (!/^[A-Z]+\.[A-Z0-9]+$/.test(code)) code = 'P.' + code;
 
             var payload = {
                 kyHieuPhong: code,

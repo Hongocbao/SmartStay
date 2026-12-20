@@ -341,6 +341,24 @@ public class RoomDiscoveryApiController : ControllerBase
         });
     }
 
+    public static string NormalizeRoomCode(string? raw)
+    {
+        var code = (raw ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code) || code.Equals("CHUA_CO_PHONG", StringComparison.OrdinalIgnoreCase))
+            return string.Empty;
+
+        // Sửa tiền tố lặp như "P.B.501" -> "B.501", "P.C.401" -> "C.401"
+        var doubledPrefix = System.Text.RegularExpressions.Regex.Match(code, @"^P\.([A-Z]+\.[A-Z0-9]+)$");
+        if (doubledPrefix.Success)
+            return doubledPrefix.Groups[1].Value;
+
+        // Giữ nguyên mọi mã phòng đã có tiền tố tòa/khu hợp lệ: B.501, C.401, A.101, P.305, P.BB9...
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"^[A-Z]+\.[A-Z0-9]+$"))
+            return code;
+
+        return "P." + code;
+    }
+
     [Authorize(Roles = "Admin,QuanLy")]
     [HttpPost("cap-nhat-phong")]
     public async Task<IActionResult> CapNhatPhongVaMedia([FromBody] UpdateRoomDiscoveryDto req)
@@ -348,8 +366,9 @@ public class RoomDiscoveryApiController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.KyHieuPhong))
             return BadRequest(new { success = false, message = "Mã phòng (KyHieuPhong) là bắt buộc." });
 
-        var code = req.KyHieuPhong.Trim().ToUpperInvariant();
-        if (!code.StartsWith("P.")) code = "P." + code;
+        var code = NormalizeRoomCode(req.KyHieuPhong);
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { success = false, message = "Mã phòng (KyHieuPhong) không hợp lệ." });
 
         var existing = _liveListings.TryGetValue(code, out var cur) ? cur : null;
         var effectiveTitle = string.IsNullOrWhiteSpace(req.TieuDe)
@@ -499,12 +518,54 @@ public class RoomDiscoveryApiController : ControllerBase
                     }
                 }
             }
+            else
+            {
+                // Đồng bộ ghi đè trực tiếp TrangThai & GiaThue vào bảng "Phong" trên các DB provider khác (SQLite/SQL Server)
+                var efRoom = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong.ToUpper() == code);
+                if (efRoom != null)
+                {
+                    efRoom.SoTang = effectiveFloor;
+                    efRoom.GiaThue = effectivePrice;
+                    efRoom.DienTich = effectiveArea;
+                    efRoom.SucChua = effectiveCap;
+                    efRoom.TrangThai = effectiveStatus;
+                    efRoom.MoTa = effectiveDesc;
+                    resolvedRoomId = efRoom.MaPhong;
+                }
+                else
+                {
+                    var toaNhaId = await _db.ToaNhas.OrderBy(t => t.MaToaNha).Select(t => t.MaToaNha).FirstOrDefaultAsync();
+                    var loaiPhongId = await _db.LoaiPhongs.OrderBy(l => l.MaLoaiPhong).Select(l => l.MaLoaiPhong).FirstOrDefaultAsync();
+                    if (toaNhaId > 0 && loaiPhongId > 0)
+                    {
+                        var newRoom = new Models.Phong
+                        {
+                            MaToaNha = toaNhaId,
+                            MaLoaiPhong = loaiPhongId,
+                            KyHieuPhong = code,
+                            SoTang = effectiveFloor,
+                            DienTich = effectiveArea,
+                            SucChua = effectiveCap,
+                            GiaThue = effectivePrice,
+                            TrangThai = effectiveStatus,
+                            MoTa = effectiveDesc
+                        };
+                        _db.Phongs.Add(newRoom);
+                        await _db.SaveChangesAsync();
+                        resolvedRoomId = newRoom.MaPhong;
+                    }
+                }
+                await _db.SaveChangesAsync();
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to persist room listing/media update for {RoomCode}.", code);
             return StatusCode(500, new { success = false, message = "Không thể lưu thông tin & media phòng xuống cơ sở dữ liệu." });
         }
+
+        // Đồng bộ bộ đệm Realtime của /Phong/SoDo ngay lập tức sau khi lưu bảng "Phong"
+        SyncApiController.UpsertLiveRoomCache(code, effectiveStatus, effectivePrice, effectiveFloor, effectiveArea, effectiveCap, resolvedRoomId);
 
         var saved = new RoomListingDto
         {
@@ -570,8 +631,9 @@ public class RoomDiscoveryApiController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.KyHieuPhong))
             return BadRequest(new { success = false, message = "Thiếu mã phòng (KyHieuPhong)." });
 
-        var code = req.KyHieuPhong.Trim().ToUpperInvariant();
-        if (!code.StartsWith("P.")) code = "P." + code;
+        var code = NormalizeRoomCode(req.KyHieuPhong);
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { success = false, message = "Mã phòng (KyHieuPhong) không hợp lệ." });
 
         var existing = _liveListings.TryGetValue(code, out var cur) ? cur : null;
         var nextOpen = req.DangMoChoThue ?? (existing?.DangMoChoThue ?? true);
@@ -603,12 +665,23 @@ public class RoomDiscoveryApiController : ControllerBase
                 AddParam(cmd, "@p2", nextFeatured);
                 await cmd.ExecuteNonQueryAsync();
             }
+            else if (req.DangMoChoThue == true)
+            {
+                var efRoom = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong.ToUpper() == code);
+                if (efRoom != null)
+                {
+                    efRoom.TrangThai = "Trống";
+                    await _db.SaveChangesAsync();
+                }
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to update quick toggle state for room {RoomCode}.", code);
             return StatusCode(500, new { success = false, message = "Không thể cập nhật trạng thái cho thuê xuống CSDL." });
         }
+
+        SyncApiController.UpsertLiveRoomCache(code, nextStatus, existing?.GiaThue ?? 0m, existing?.SoTang ?? 3, existing?.DienTich, existing?.SucChua ?? 2, existing?.MaPhong ?? 0);
 
         if (existing != null)
         {
@@ -912,15 +985,13 @@ public class RoomDiscoveryApiController : ControllerBase
             return BadRequest(new { success = false, message = "Vui lòng nhập đầy đủ Phòng, Họ tên và Số điện thoại." });
         }
 
-        var code = req.KyHieuPhong.Trim().ToUpperInvariant();
-        if (!code.StartsWith("P.")) code = "P." + code;
+        var code = NormalizeRoomCode(req.KyHieuPhong);
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { success = false, message = "Mã phòng đăng ký không hợp lệ." });
 
         int? resolvedResidentId = req.MaCuDan;
-        string? resolvedCurrentRoom = string.IsNullOrWhiteSpace(req.PhongHienTai) ? null : req.PhongHienTai.Trim().ToUpperInvariant();
-        if (resolvedCurrentRoom != null && !resolvedCurrentRoom.StartsWith("P."))
-        {
-            resolvedCurrentRoom = "P." + resolvedCurrentRoom;
-        }
+        var rawCurrentRoom = NormalizeRoomCode(req.PhongHienTai);
+        string? resolvedCurrentRoom = string.IsNullOrWhiteSpace(rawCurrentRoom) ? null : rawCurrentRoom;
 
         if (!IsStaffUser() && int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var authUid) && authUid > 0)
         {
@@ -938,9 +1009,12 @@ public class RoomDiscoveryApiController : ControllerBase
             ? parsedDate
             : DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3));
 
-        if (string.IsNullOrWhiteSpace(resolvedCurrentRoom) && resolvedResidentId.HasValue && loai.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase))
+        // Kiểm tra phòng đang ở thực tế của cư dân trong DB:
+        // Nếu cư dân CHUA_CO_PHONG (không có hợp đồng hiệu lực) -> bắt buộc loaiYeuCau = 'ThueMoi' & PhongHienTai = null
+        string? activeRoomInDb = null;
+        if (resolvedResidentId.HasValue)
         {
-            resolvedCurrentRoom = await (
+            activeRoomInDb = await (
                 from cdhd in _db.CuDanHopDongs.AsNoTracking()
                 join hd in _db.HopDongs.AsNoTracking() on cdhd.MaHopDong equals hd.MaHopDong
                 join p in _db.Phongs.AsNoTracking() on hd.MaPhong equals p.MaPhong
@@ -950,6 +1024,23 @@ public class RoomDiscoveryApiController : ControllerBase
                 orderby hd.MaHopDong descending
                 select p.KyHieuPhong
             ).FirstOrDefaultAsync();
+        }
+
+        if (!IsStaffUser())
+        {
+            if (string.IsNullOrWhiteSpace(activeRoomInDb))
+            {
+                loai = "ThueMoi";
+                resolvedCurrentRoom = null;
+            }
+            else if (string.IsNullOrWhiteSpace(resolvedCurrentRoom) && loai.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedCurrentRoom = activeRoomInDb;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(resolvedCurrentRoom) && !string.IsNullOrWhiteSpace(activeRoomInDb) && loai.Equals("ChuyenPhong", StringComparison.OrdinalIgnoreCase))
+        {
+            resolvedCurrentRoom = activeRoomInDb;
         }
 
         int resolvedRoomId = req.MaPhong ?? (_liveListings.TryGetValue(code, out var foundRoom) ? foundRoom.MaPhong : 1);
@@ -997,6 +1088,34 @@ public class RoomDiscoveryApiController : ControllerBase
                 AddParam(cmd, "@p9", string.IsNullOrWhiteSpace(req.GhiChu) ? null : req.GhiChu.Trim());
                 AddParam(cmd, "@p10", resolvedCurrentRoom);
                 await cmd.ExecuteNonQueryAsync();
+            }
+            else
+            {
+                var matchedRoom = await _db.Phongs.AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.KyHieuPhong.ToUpper() == code)
+                    ?? await _db.Phongs.AsNoTracking().OrderBy(p => p.MaPhong).FirstOrDefaultAsync();
+                if (matchedRoom != null) resolvedRoomId = matchedRoom.MaPhong;
+
+                if (!await _db.PhieuDangKyPhongs.AnyAsync(p => p.MaPhieu == maPhieu))
+                {
+                    _db.PhieuDangKyPhongs.Add(new Models.PhieuDangKyPhong
+                    {
+                        MaPhieu = maPhieu,
+                        MaPhong = resolvedRoomId,
+                        KyHieuPhong = code,
+                        MaCuDan = resolvedResidentId,
+                        LoaiYeuCau = loai,
+                        HoTen = req.HoTen.Trim(),
+                        SoDienThoai = req.SoDienThoai.Trim(),
+                        SoCanCuoc = string.IsNullOrWhiteSpace(req.SoCanCuoc) ? null : req.SoCanCuoc.Trim(),
+                        NgayDuKienVaoO = moveInDate,
+                        GhiChu = string.IsNullOrWhiteSpace(req.GhiChu) ? null : req.GhiChu.Trim(),
+                        TrangThai = "ChoDuyet",
+                        TaoLuc = DateTime.UtcNow,
+                        CapNhatLuc = DateTime.UtcNow
+                    });
+                    await _db.SaveChangesAsync();
+                }
             }
         }
         catch (Exception ex)

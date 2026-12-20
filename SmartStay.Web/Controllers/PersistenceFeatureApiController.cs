@@ -171,14 +171,75 @@ public sealed class PersistenceFeatureApiController : ControllerBase
             });
         }
 
+        // 1. Lấy danh sách thành viên thực tế đang ở cùng phòng (CuDanHopDong đang hiệu lực, chưa chuyển ra)
+        var roomEntity = await _db.Phongs.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.KyHieuPhong == effectiveRoom, ct);
+
+        var coTenants = roomEntity == null
+            ? new List<(int UserId, string FullName, string Username, bool IsRepresentative)>()
+            : (await (
+                from cdhd in _db.CuDanHopDongs.AsNoTracking()
+                join hd in _db.HopDongs.AsNoTracking() on cdhd.MaHopDong equals hd.MaHopDong
+                join cd in _db.CuDans.AsNoTracking() on cdhd.MaCuDan equals cd.MaCuDan
+                join u in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals u.MaNguoiDung
+                where hd.MaPhong == roomEntity.MaPhong
+                      && hd.TrangThai == "Đang hiệu lực"
+                      && cdhd.NgayChuyenRa == null
+                orderby cdhd.LaDaiDien descending, cd.MaCuDan ascending
+                select new
+                {
+                    u.MaNguoiDung,
+                    u.HoTen,
+                    u.TenDangNhap,
+                    cdhd.LaDaiDien
+                }
+            ).ToListAsync(ct))
+            .GroupBy(x => x.MaNguoiDung)
+            .Select(g => g.First())
+            .Select(x => (UserId: x.MaNguoiDung, FullName: x.HoTen, Username: x.TenDangNhap, IsRepresentative: x.LaDaiDien))
+            .ToList();
+
+        // 2. Lấy hóa đơn gốc thực tế của phòng (dùng AsSplitQuery, KHÔNG Include CuDanHopDong để tránh nhân đôi)
+        HoaDon? latestInvoice = null;
+        if (roomEntity != null)
+        {
+            var roomInvoices = await _db.HoaDons.AsNoTracking()
+                .AsSplitQuery()
+                .Include(h => h.ChiTietHoaDons)
+                .Include(h => h.ThanhToans)
+                .Include(h => h.MaHopDongNavigation)
+                .Where(h => h.MaHopDongNavigation.MaPhong == roomEntity.MaPhong)
+                .OrderByDescending(h => h.KyTinhTien)
+                .ThenByDescending(h => h.MaHoaDon)
+                .Take(12)
+                .ToListAsync(ct);
+
+            var dedupInvoices = roomInvoices
+                .GroupBy(h => h.MaHoaDon)
+                .Select(g => g.First())
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(period))
+            {
+                latestInvoice = dedupInvoices.FirstOrDefault(h => h.KyTinhTien.ToString("yyyy-MM") == billingPeriod);
+            }
+            latestInvoice ??= dedupInvoices.FirstOrDefault();
+        }
+
+        var effectivePeriod = latestInvoice != null
+            ? latestInvoice.KyTinhTien.ToString("yyyy-MM")
+            : billingPeriod;
+
         var bill = await _db.RoomSplitBills.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == billingPeriod, ct)
+            .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == effectivePeriod, ct)
+            ?? await _db.RoomSplitBills.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.RoomCode == effectiveRoom && x.BillingPeriod == billingPeriod, ct)
             ?? await _db.RoomSplitBills.AsNoTracking()
                 .Where(x => x.RoomCode == effectiveRoom)
                 .OrderByDescending(x => x.UpdatedAt)
                 .FirstOrDefaultAsync(ct);
 
-        if (bill == null)
+        if (bill == null && coTenants.Count == 0 && latestInvoice == null)
         {
             return Ok(new
             {
@@ -186,19 +247,164 @@ public sealed class PersistenceFeatureApiController : ControllerBase
                 hasRoom = true,
                 exists = false,
                 roomCode = effectiveRoom,
-                billingPeriod,
+                billingPeriod = effectivePeriod,
                 data = (object?)null
             });
         }
 
-        List<SplitBillMemberDto> members;
+        List<SplitBillMemberDto> savedMembers;
         try
         {
-            members = JsonSerializer.Deserialize<List<SplitBillMemberDto>>(bill.MembersJson, _jsonOpts) ?? new();
+            savedMembers = bill != null
+                ? (JsonSerializer.Deserialize<List<SplitBillMemberDto>>(bill.MembersJson, _jsonOpts) ?? new())
+                : new();
         }
         catch
         {
-            members = new();
+            savedMembers = new();
+        }
+
+        // Tính tổng tiền & trạng thái thanh toán thật từ HoaDon (khử trùng ChiTietHoaDon & ThanhToan)
+        decimal resolvedTotal = bill?.TotalAmount ?? 0m;
+        decimal resolvedFixed = bill?.FixedCost ?? 0m;
+        decimal resolvedUtility = bill?.UtilityCost ?? 0m;
+        string resolvedInvoiceCode = bill?.InvoiceCode ?? $"HĐ-{effectivePeriod}-{effectiveRoom.Replace(".", "")}";
+        string invoiceStatus = "Chưa phát hành";
+        decimal confirmedPaid = 0m;
+        bool isInvoicePaid = false;
+
+        if (latestInvoice != null)
+        {
+            var dedupItems = latestInvoice.ChiTietHoaDons
+                .GroupBy(i => i.MaChiTiet)
+                .Select(g => g.First())
+                .ToList();
+            decimal CalcItem(ChiTietHoaDon i) => i.ThanhTien ?? (i.SoLuong * i.DonGia);
+
+            var roomAndSvc = dedupItems
+                .Where(i => i.LoaiKhoanThu.Equals("TienPhong", StringComparison.OrdinalIgnoreCase)
+                         || i.LoaiKhoanThu.Equals("DichVu", StringComparison.OrdinalIgnoreCase)
+                         || i.LoaiKhoanThu.Equals("SuCo", StringComparison.OrdinalIgnoreCase))
+                .Sum(CalcItem);
+            var util = dedupItems
+                .Where(i => i.LoaiKhoanThu.Equals("Dien", StringComparison.OrdinalIgnoreCase)
+                         || i.LoaiKhoanThu.Equals("Nuoc", StringComparison.OrdinalIgnoreCase))
+                .Sum(CalcItem);
+
+            resolvedTotal = latestInvoice.TongTien;
+            resolvedFixed = roomAndSvc > 0 ? roomAndSvc : (latestInvoice.MaHopDongNavigation?.TienThueHangThang ?? latestInvoice.TongTien);
+            resolvedUtility = util;
+            resolvedInvoiceCode = latestInvoice.SoHoaDon;
+            invoiceStatus = latestInvoice.TrangThai;
+
+            var dedupPayments = latestInvoice.ThanhToans
+                .GroupBy(t => t.MaThanhToan)
+                .Select(g => g.First())
+                .ToList();
+            confirmedPaid = dedupPayments
+                .Where(t => t.TrangThai == "Đã xác nhận" || t.TrangThai == "Confirmed")
+                .Sum(t => t.SoTien);
+            isInvoicePaid = string.Equals(latestInvoice.TrangThai, "Đã thanh toán", StringComparison.OrdinalIgnoreCase)
+                || (latestInvoice.TongTien > 0 && confirmedPaid >= latestInvoice.TongTien);
+            if (isInvoicePaid && confirmedPaid < latestInvoice.TongTien)
+            {
+                confirmedPaid = latestInvoice.TongTien;
+            }
+        }
+
+        // Kiểm tra xem bản ghi RoomSplitBill cũ có khớp đúng hóa đơn/kỳ hiện tại không
+        var savedMatchesCurrentInvoice = bill != null && (
+            latestInvoice == null
+            || string.Equals(bill.InvoiceCode, latestInvoice.SoHoaDon, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(bill.BillingPeriod, effectivePeriod, StringComparison.OrdinalIgnoreCase));
+
+        // Nếu hóa đơn thực tế CHƯA thanh toán và chưa có khoản thu xác nhận nào,
+        // chặn lỗi hiển thị nhầm "Đã thu 100%" do bản ghi RoomSplitBill cũ/lệch kỳ
+        var staleAllPaidOnUnpaidInvoice = latestInvoice != null
+            && !isInvoicePaid
+            && confirmedPaid <= 0m
+            && (!savedMatchesCurrentInvoice
+                || (savedMembers.Count > 0 && savedMembers.All(m => m.IsPaid)));
+
+        List<SplitBillMemberDto> members;
+        if (coTenants.Count > 0)
+        {
+            var equalRatio = Math.Round(1.0 / coTenants.Count, 4);
+            var savedRatioSum = 0.0;
+            members = new List<SplitBillMemberDto>(coTenants.Count);
+            for (var i = 0; i < coTenants.Count; i++)
+            {
+                var t = coTenants[i];
+                var cleanCode = System.Text.RegularExpressions.Regex.Replace(t.Username ?? $"TV{i + 1}", @"[^a-zA-Z0-9]", "").ToUpperInvariant();
+                if (cleanCode.Length > 8) cleanCode = cleanCode[^8..];
+                if (string.IsNullOrEmpty(cleanCode)) cleanCode = $"TV{i + 1}";
+
+                var matchedSaved = savedMatchesCurrentInvoice
+                    ? savedMembers.FirstOrDefault(m =>
+                        (!string.IsNullOrWhiteSpace(m.Mssv) && string.Equals(m.Mssv.Trim(), t.Username, StringComparison.OrdinalIgnoreCase))
+                        || (!string.IsNullOrWhiteSpace(m.Name) && string.Equals(m.Name.Trim(), t.FullName, StringComparison.OrdinalIgnoreCase)))
+                    : null;
+
+                var memberPaid = isInvoicePaid
+                    || (!staleAllPaidOnUnpaidInvoice && (matchedSaved?.IsPaid ?? false));
+                var ratio = matchedSaved != null && matchedSaved.CustomRatio > 0 && savedMembers.Count == coTenants.Count
+                    ? matchedSaved.CustomRatio
+                    : equalRatio;
+                savedRatioSum += ratio;
+
+                members.Add(new SplitBillMemberDto
+                {
+                    Name = t.FullName,
+                    RoleBadge = t.IsRepresentative ? "Đại diện phòng" : $"Thành viên {i + 1}",
+                    Mssv = t.Username ?? string.Empty,
+                    Code = !string.IsNullOrWhiteSpace(matchedSaved?.Code) ? matchedSaved!.Code : cleanCode,
+                    IsPaid = memberPaid,
+                    StayDays = matchedSaved != null && matchedSaved.StayDays > 0 ? matchedSaved.StayDays : 30,
+                    CustomRatio = ratio
+                });
+            }
+
+            if (savedRatioSum <= 0 || Math.Abs(savedRatioSum - 1.0) > 0.05)
+            {
+                foreach (var m in members) m.CustomRatio = equalRatio;
+            }
+        }
+        else
+        {
+            members = savedMembers;
+            if (staleAllPaidOnUnpaidInvoice)
+            {
+                foreach (var m in members) m.IsPaid = false;
+            }
+            else if (isInvoicePaid)
+            {
+                foreach (var m in members) m.IsPaid = true;
+            }
+        }
+
+        double paidPercent;
+        if (latestInvoice != null && resolvedTotal > 0m)
+        {
+            if (isInvoicePaid)
+            {
+                paidPercent = 100.0;
+            }
+            else if (confirmedPaid > 0m)
+            {
+                paidPercent = Math.Round((double)(Math.Min(resolvedTotal, confirmedPaid) / resolvedTotal * 100m), 1);
+            }
+            else
+            {
+                paidPercent = members.Count > 0
+                    ? Math.Round(members.Count(m => m.IsPaid) * 100.0 / members.Count, 1)
+                    : 0.0;
+            }
+        }
+        else
+        {
+            paidPercent = members.Count > 0
+                ? Math.Round(members.Count(m => m.IsPaid) * 100.0 / members.Count, 1)
+                : 0.0;
         }
 
         return Ok(new
@@ -208,16 +414,20 @@ public sealed class PersistenceFeatureApiController : ControllerBase
             exists = true,
             data = new
             {
-                id = bill.Id,
-                roomCode = bill.RoomCode,
-                billingPeriod = bill.BillingPeriod,
-                invoiceCode = bill.InvoiceCode,
-                splitMethod = bill.SplitMethod,
-                totalAmount = bill.TotalAmount,
-                fixedCost = bill.FixedCost,
-                utilityCost = bill.UtilityCost,
+                id = bill?.Id ?? 0,
+                roomCode = effectiveRoom,
+                billingPeriod = effectivePeriod,
+                invoiceCode = resolvedInvoiceCode,
+                invoiceStatus,
+                splitMethod = bill?.SplitMethod ?? "equal",
+                totalAmount = resolvedTotal,
+                fixedCost = resolvedFixed,
+                utilityCost = resolvedUtility,
+                paidAmount = Math.Min(resolvedTotal, confirmedPaid),
+                paidPercent,
+                memberCount = members.Count,
                 members,
-                updatedAt = bill.UpdatedAt
+                updatedAt = bill?.UpdatedAt ?? DateTime.UtcNow
             }
         });
     }
@@ -312,11 +522,43 @@ public sealed class PersistenceFeatureApiController : ControllerBase
     [HttpGet("api/community/announcements")]
     public async Task<IActionResult> GetAnnouncements(CancellationToken ct)
     {
-        var list = await _db.ThongBaos.AsNoTracking()
+        var actor = await ResolveActorAsync(ct);
+        var isAdminOrManager = actor?.Role is "Admin" or "QuanLy";
+        var currentUserId = actor?.UserId ?? -1;
+
+        var query = _db.ThongBaos.AsNoTracking().AsQueryable();
+        if (!isAdminOrManager)
+        {
+            // Lọc CỨNG cho role CuDan (và người dùng thường):
+            // - Bản tin có PhamViNhan = 'CaNhan' / 'Cá nhân' CHỈ hiển thị cho đúng MaNguoiNhan == currentUserId.
+            // - Mọi bản tin có MaNguoiNhan chỉ định riêng tuyệt đối không trả cho tài khoản khác.
+            query = query.Where(t =>
+                (!t.MaNguoiNhan.HasValue || t.MaNguoiNhan.Value == currentUserId)
+                && (t.PhamViNhan == null
+                    || (t.PhamViNhan.ToLower() != "canhan" && t.PhamViNhan.ToLower() != "cá nhân")
+                    || (t.MaNguoiNhan.HasValue && t.MaNguoiNhan.Value == currentUserId)));
+        }
+
+        var list = await query
             .OrderByDescending(t => t.ThoiDiemCongBo ?? t.ThoiDiemTao)
             .ThenByDescending(t => t.MaThongBao)
             .Take(50)
             .ToListAsync(ct);
+
+        if (!isAdminOrManager)
+        {
+            // Phòng thủ lớp 2 sau khi tải về: chặn tuyệt đối mọi biến thể chuỗi CaNhan không thuộc currentUserId
+            list = list.Where(t =>
+            {
+                if (t.MaNguoiNhan.HasValue && t.MaNguoiNhan.Value != currentUserId) return false;
+                var scope = (t.PhamViNhan ?? string.Empty).Trim();
+                var isPersonalScope = scope.Equals("CaNhan", StringComparison.OrdinalIgnoreCase)
+                                      || scope.Equals("Cá nhân", StringComparison.OrdinalIgnoreCase)
+                                      || scope.Contains("CaNhan", StringComparison.OrdinalIgnoreCase)
+                                      || scope.Contains("Cá nhân", StringComparison.OrdinalIgnoreCase);
+                return !isPersonalScope || (t.MaNguoiNhan.HasValue && t.MaNguoiNhan.Value == currentUserId);
+            }).ToList();
+        }
 
         return Ok(new
         {
@@ -327,6 +569,7 @@ public sealed class PersistenceFeatureApiController : ControllerBase
                 title = t.TieuDe,
                 content = t.NoiDung,
                 scope = t.PhamViNhan,
+                recipientUserId = t.MaNguoiNhan,
                 isImportant = t.TieuDe.Contains("Khẩn", StringComparison.OrdinalIgnoreCase)
                               || t.TieuDe.Contains("Quan trọng", StringComparison.OrdinalIgnoreCase)
                               || t.TieuDe.Contains("PCCC", StringComparison.OrdinalIgnoreCase)

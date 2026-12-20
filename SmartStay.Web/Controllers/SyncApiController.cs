@@ -140,12 +140,180 @@ public class SyncApiController : ControllerBase
         _logger = logger;
     }
 
+    public static void UpsertLiveRoomCache(
+        string kyHieuPhong,
+        string trangThai,
+        decimal giaThue,
+        int soTang = 3,
+        decimal? dienTich = null,
+        int sucChua = 2,
+        int maPhong = 0)
+    {
+        if (string.IsNullOrWhiteSpace(kyHieuPhong)) return;
+        var code = kyHieuPhong.Trim();
+        _liveRooms.AddOrUpdate(
+            code,
+            _ => new SyncRoomItem
+            {
+                MaPhong = maPhong > 0 ? maPhong : (int.TryParse(new string(code.Where(char.IsDigit).ToArray()), out var num) ? num : 0),
+                KyHieuPhong = code,
+                SoTang = soTang > 0 ? soTang : 3,
+                TrangThai = string.IsNullOrWhiteSpace(trangThai) ? "Trống" : trangThai.Trim(),
+                GiaThue = giaThue > 0 ? giaThue : 3500000m,
+                DienTich = dienTich ?? 25m,
+                SucChua = sucChua > 0 ? sucChua : 2
+            },
+            (_, cur) =>
+            {
+                if (maPhong > 0) cur.MaPhong = maPhong;
+                if (!string.IsNullOrWhiteSpace(trangThai)) cur.TrangThai = trangThai.Trim();
+                if (giaThue > 0) cur.GiaThue = giaThue;
+                if (soTang > 0) cur.SoTang = soTang;
+                if (dienTich.HasValue && dienTich.Value > 0) cur.DienTich = dienTich.Value;
+                if (sucChua > 0) cur.SucChua = sucChua;
+                return cur;
+            });
+    }
+
+    private static string NormalizeSearchText(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        var decomposed = input.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                sb.Append(ch == 'đ' ? 'd' : ch);
+            }
+        }
+        return sb.ToString();
+    }
+
+    public static DanhMucSuCo? MatchIncidentCategory(
+        IReadOnlyList<DanhMucSuCo> categories,
+        string? danhMuc,
+        string? moTa,
+        string? tieuDe)
+    {
+        if (categories == null || categories.Count == 0) return null;
+
+        var rawCandidates = new[] { danhMuc, moTa, tieuDe }
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(NormalizeSearchText)
+            .ToList();
+
+        // 1. Khớp trực tiếp theo tên danh mục trong DB (ưu tiên trường danhMuc trước)
+        foreach (var candidate in rawCandidates)
+        {
+            var direct = categories.FirstOrDefault(c =>
+            {
+                var normName = NormalizeSearchText(c.TenDanhMuc);
+                return !string.IsNullOrWhiteSpace(normName)
+                    && (candidate.Contains(normName, StringComparison.Ordinal)
+                        || normName.Contains(candidate, StringComparison.Ordinal));
+            });
+            if (direct != null) return direct;
+        }
+
+        // 2. Khớp theo bộ từ khóa chuyên ngành (chặn lỗi chọn "Đường ống nước & Vòi sen" nhưng rơi về "Máy lạnh")
+        var combined = string.Join(" ", rawCandidates);
+        if (!string.IsNullOrWhiteSpace(combined))
+        {
+            var keywordGroups = new (string[] InputKeywords, string[] CategoryKeywords)[]
+            {
+                (
+                    new[] { "nuoc", "voi sen", "ong nuoc", "duong ong", "ro nuoc", "ro ri", "bon rua", "nha tam", "ve sinh", "toilet", "thoat nuoc", "may nuoc nong", "binh nong lanh" },
+                    new[] { "nuoc", "ong", "ve sinh", "cap thoat" }
+                ),
+                (
+                    new[] { "may lanh", "dieu hoa", "dieu hoa khong khi", "dan lanh", "dan nong", "bom gas", "lanh", "ac" },
+                    new[] { "may lanh", "dieu hoa", "lam mat" }
+                ),
+                (
+                    new[] { "dien", "o cam", "bong den", "den", "cb", "aptomat", "cau dao", "chap dien", "mat dien" },
+                    new[] { "dien", "chieu sang" }
+                ),
+                (
+                    new[] { "khoa", "van tay", "iot", "the tu", "nfc", "wifi", "wi-fi", "internet", "mang" },
+                    new[] { "khoa", "iot", "an ninh", "mang", "wifi", "internet" }
+                ),
+                (
+                    new[] { "noi that", "ban le", "tu quan ao", "cua", "giuong", "ban", "ghe", "son", "tuong", "san go" },
+                    new[] { "noi that", "co so", "xay dung", "tuong" }
+                )
+            };
+
+            foreach (var (inputKeys, catKeys) in keywordGroups)
+            {
+                if (inputKeys.Any(k => combined.Contains(k, StringComparison.Ordinal)))
+                {
+                    var matched = categories.FirstOrDefault(c =>
+                    {
+                        var normName = NormalizeSearchText(c.TenDanhMuc);
+                        return catKeys.Any(ck => normName.Contains(ck, StringComparison.Ordinal));
+                    });
+                    if (matched != null) return matched;
+                }
+            }
+        }
+
+        return categories.FirstOrDefault(c => NormalizeSearchText(c.TenDanhMuc).Contains("khac", StringComparison.Ordinal))
+               ?? categories[0];
+    }
+
     [HttpGet("snapshot")]
     public async Task<IActionResult> GetRealtimeSnapshot()
     {
-        var roomsResult = new List<SyncRoomItem>(_liveRooms.Values);
-        var ticketsResult = new List<SyncTicketItem>(_liveTickets.Values);
-        var noticesResult = new List<SyncNoticeItem>(_liveNotices);
+        var isAdminOrManager = User.IsInRole("Admin") || User.IsInRole("QuanLy");
+        var isStaff = isAdminOrManager || User.IsInRole("KyThuat");
+        int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var currentUserId);
+
+        int? residentActiveRoomId = null;
+        string? residentActiveRoomCode = null;
+        if (!isStaff && currentUserId > 0)
+        {
+            var activeResidence = await (
+                from cd in _db.CuDans.AsNoTracking()
+                join ch in _db.CuDanHopDongs.AsNoTracking() on cd.MaCuDan equals ch.MaCuDan
+                join hd in _db.HopDongs.AsNoTracking() on ch.MaHopDong equals hd.MaHopDong
+                join p in _db.Phongs.AsNoTracking() on hd.MaPhong equals p.MaPhong
+                where cd.MaNguoiDung == currentUserId
+                      && ch.NgayChuyenRa == null
+                      && hd.TrangThai == "Đang hiệu lực"
+                orderby hd.MaHopDong descending
+                select new { p.MaPhong, p.KyHieuPhong }
+            ).FirstOrDefaultAsync();
+            if (activeResidence != null)
+            {
+                residentActiveRoomId = activeResidence.MaPhong;
+                residentActiveRoomCode = activeResidence.KyHieuPhong;
+            }
+        }
+
+        static bool IsPersonalScope(string? scope)
+        {
+            var s = (scope ?? string.Empty).Trim();
+            return s.Equals("CaNhan", StringComparison.OrdinalIgnoreCase)
+                   || s.Equals("Cá nhân", StringComparison.OrdinalIgnoreCase)
+                   || s.Contains("CaNhan", StringComparison.OrdinalIgnoreCase)
+                   || s.Contains("Cá nhân", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var roomsResult = new List<SyncRoomItem>();
+        var ticketsResult = isStaff
+            ? new List<SyncTicketItem>(_liveTickets.Values)
+            : (!string.IsNullOrWhiteSpace(residentActiveRoomCode)
+                ? _liveTickets.Values
+                    .Where(t => string.Equals(t.KyHieuPhong, residentActiveRoomCode, StringComparison.OrdinalIgnoreCase))
+                    .ToList()
+                : new List<SyncTicketItem>());
+        var noticesResult = isAdminOrManager
+            ? new List<SyncNoticeItem>(_liveNotices)
+            : _liveNotices
+                .Where(n => (!n.MaNguoiNhan.HasValue || n.MaNguoiNhan.Value == currentUserId)
+                            && (!IsPersonalScope(n.PhamViNhan) || (n.MaNguoiNhan.HasValue && n.MaNguoiNhan.Value == currentUserId)))
+                .ToList();
         var marketItems = new Dictionary<string, SyncMarketItem>(_liveMarketItems, StringComparer.OrdinalIgnoreCase);
         var guestPassesResult = new List<object>();
         var splitBillsResult = new List<object>();
@@ -171,37 +339,54 @@ public class SyncApiController : ControllerBase
                 })
                 .ToListAsync();
 
+            // Dữ liệu bảng "Phong" trên Supabase là nguồn sự thật chuẩn (tránh cache _liveRooms cũ ghi đè lại sau F5)
             foreach (var p in dbPhongs)
             {
-                if (_liveRooms.TryGetValue(p.KyHieuPhong, out var overrideRoom))
+                roomsResult.Add(p);
+            }
+            foreach (var liveRoom in _liveRooms.Values)
+            {
+                if (roomsResult.All(r => !r.KyHieuPhong.Equals(liveRoom.KyHieuPhong, StringComparison.OrdinalIgnoreCase)))
                 {
-                    p.TrangThai = overrideRoom.TrangThai;
-                    if (overrideRoom.GiaThue > 0) p.GiaThue = overrideRoom.GiaThue;
-                }
-                if (roomsResult.All(r => !r.KyHieuPhong.Equals(p.KyHieuPhong, StringComparison.OrdinalIgnoreCase)))
-                {
-                    roomsResult.Add(p);
+                    roomsResult.Add(liveRoom);
                 }
             }
 
-            var dbSuCos = await _db.PhieuSuCos
-                .AsNoTracking()
-                .Include(s => s.MaPhongNavigation)
-                .OrderByDescending(s => s.ThoiDiemTao)
-                .Take(25)
-                .Select(s => new SyncTicketItem
+            // Lọc cứng PhieuSuCo cho CuDan theo đúng MaPhong hiện tại (không lộ phiếu phòng khác như P.306/C.306)
+            List<SyncTicketItem> dbSuCos;
+            if (!isStaff && !residentActiveRoomId.HasValue)
+            {
+                dbSuCos = new List<SyncTicketItem>();
+            }
+            else
+            {
+                var suCoQuery = _db.PhieuSuCos
+                    .AsNoTracking()
+                    .Include(s => s.MaPhongNavigation)
+                    .AsQueryable();
+
+                if (!isStaff && residentActiveRoomId.HasValue)
                 {
-                    MaPhieuSuCo = s.MaPhieuSuCo,
-                    SoPhieuSuCo = s.SoPhieuSuCo,
-                    KyHieuPhong = s.MaPhongNavigation != null ? s.MaPhongNavigation.KyHieuPhong : string.Empty,
-                    TieuDe = s.TieuDe,
-                    MoTa = s.MoTa ?? string.Empty,
-                    UuTien = s.UuTien,
-                    TrangThai = s.TrangThai,
-                    ThoiDiemTao = s.ThoiDiemTao,
-                    ChiPhiVatTu = s.ChiPhiVatTu ?? 0
-                })
-                .ToListAsync();
+                    suCoQuery = suCoQuery.Where(s => s.MaPhong == residentActiveRoomId.Value);
+                }
+
+                dbSuCos = await suCoQuery
+                    .OrderByDescending(s => s.ThoiDiemTao)
+                    .Take(25)
+                    .Select(s => new SyncTicketItem
+                    {
+                        MaPhieuSuCo = s.MaPhieuSuCo,
+                        SoPhieuSuCo = s.SoPhieuSuCo,
+                        KyHieuPhong = s.MaPhongNavigation != null ? s.MaPhongNavigation.KyHieuPhong : string.Empty,
+                        TieuDe = s.TieuDe,
+                        MoTa = s.MoTa ?? string.Empty,
+                        UuTien = s.UuTien,
+                        TrangThai = s.TrangThai,
+                        ThoiDiemTao = s.ThoiDiemTao,
+                        ChiPhiVatTu = s.ChiPhiVatTu ?? 0
+                    })
+                    .ToListAsync();
+            }
 
             var ticketIds = dbSuCos.Select(x => x.MaPhieuSuCo).ToList();
             if (ticketIds.Count > 0)
@@ -235,9 +420,20 @@ public class SyncApiController : ControllerBase
                 }
             }
 
-            var dbThongBaos = await _db.ThongBaos
-                .AsNoTracking()
-                .OrderByDescending(t => t.ThoiDiemCongBo)
+            // Lọc cứng ThongBao cho CuDan: bản tin CaNhan/MaNguoiNhan CHỈ trả cho đúng currentUserId
+            var thongBaoQuery = _db.ThongBaos.AsNoTracking().AsQueryable();
+            if (!isAdminOrManager)
+            {
+                thongBaoQuery = thongBaoQuery.Where(t =>
+                    (!t.MaNguoiNhan.HasValue || t.MaNguoiNhan.Value == currentUserId)
+                    && (t.PhamViNhan == null
+                        || (t.PhamViNhan.ToLower() != "canhan" && t.PhamViNhan.ToLower() != "cá nhân")
+                        || (t.MaNguoiNhan.HasValue && t.MaNguoiNhan.Value == currentUserId)));
+            }
+
+            var dbThongBaos = await thongBaoQuery
+                .OrderByDescending(t => t.ThoiDiemCongBo ?? t.ThoiDiemTao)
+                .ThenByDescending(t => t.MaThongBao)
                 .Take(15)
                 .Select(t => new SyncNoticeItem
                 {
@@ -245,6 +441,7 @@ public class SyncApiController : ControllerBase
                     TieuDe = t.TieuDe,
                     NoiDung = t.NoiDung,
                     PhamViNhan = t.PhamViNhan,
+                    MaNguoiNhan = t.MaNguoiNhan,
                     LaKhanCap = t.TieuDe.Contains("Khẩn") || t.TieuDe.Contains("Quan trọng"),
                     ThoiDiemCongBo = t.ThoiDiemCongBo ?? t.ThoiDiemTao
                 })
@@ -252,7 +449,12 @@ public class SyncApiController : ControllerBase
 
             foreach (var n in dbThongBaos)
             {
-                if (noticesResult.All(x => !x.TieuDe.Equals(n.TieuDe, StringComparison.OrdinalIgnoreCase)))
+                if (!isAdminOrManager)
+                {
+                    if (n.MaNguoiNhan.HasValue && n.MaNguoiNhan.Value != currentUserId) continue;
+                    if (IsPersonalScope(n.PhamViNhan) && (!n.MaNguoiNhan.HasValue || n.MaNguoiNhan.Value != currentUserId)) continue;
+                }
+                if (noticesResult.All(x => x.MaThongBao != n.MaThongBao && !x.TieuDe.Equals(n.TieuDe, StringComparison.OrdinalIgnoreCase)))
                 {
                     noticesResult.Add(n);
                 }
@@ -748,15 +950,33 @@ public class SyncApiController : ControllerBase
             {
                 var room = await _db.Phongs.FirstOrDefaultAsync(p => p.KyHieuPhong == item.KyHieuPhong)
                            ?? await _db.Phongs.FirstOrDefaultAsync();
-                var cuDan = await _db.CuDans.FirstOrDefaultAsync();
-                var danhMuc = await _db.DanhMucSuCos.FirstOrDefaultAsync();
-                if (room != null && cuDan != null && danhMuc != null)
+                int? resolvedCuDanId = null;
+                if (room != null)
+                {
+                    resolvedCuDanId = await (
+                        from ch in _db.CuDanHopDongs.AsNoTracking()
+                        join hd in _db.HopDongs.AsNoTracking() on ch.MaHopDong equals hd.MaHopDong
+                        where hd.MaPhong == room.MaPhong
+                              && hd.TrangThai == "Đang hiệu lực"
+                              && ch.NgayChuyenRa == null
+                        orderby ch.LaDaiDien descending, ch.MaCuDan ascending
+                        select (int?)ch.MaCuDan
+                    ).FirstOrDefaultAsync();
+                }
+                resolvedCuDanId ??= await _db.CuDans.AsNoTracking()
+                    .OrderBy(c => c.MaCuDan)
+                    .Select(c => (int?)c.MaCuDan)
+                    .FirstOrDefaultAsync();
+
+                var allCategories = await _db.DanhMucSuCos.AsNoTracking().OrderBy(d => d.MaDanhMuc).ToListAsync();
+                var danhMuc = MatchIncidentCategory(allCategories, req.DanhMuc, req.MoTa, req.TieuDe);
+                if (room != null && resolvedCuDanId.HasValue && danhMuc != null)
                 {
                     persistedTicket = new PhieuSuCo
                     {
                         SoPhieuSuCo = item.SoPhieuSuCo,
                         MaPhong = room.MaPhong,
-                        MaCuDan = cuDan.MaCuDan,
+                        MaCuDan = resolvedCuDanId.Value,
                         MaDanhMuc = danhMuc.MaDanhMuc,
                         TieuDe = item.TieuDe,
                         MoTa = item.MoTa,
@@ -1536,6 +1756,7 @@ public class SyncNoticeItem
     public string TieuDe { get; set; } = string.Empty;
     public string NoiDung { get; set; } = string.Empty;
     public string PhamViNhan { get; set; } = "Toàn tòa nhà";
+    public int? MaNguoiNhan { get; set; }
     public bool LaKhanCap { get; set; }
     public DateTime ThoiDiemCongBo { get; set; } = DateTime.UtcNow;
 }
@@ -1553,6 +1774,7 @@ public class DongBoSuCoSyncDto
 {
     public string? SoPhieuSuCo { get; set; }
     public string? KyHieuPhong { get; set; }
+    public string? DanhMuc { get; set; }
     public string? TieuDe { get; set; }
     public string? MoTa { get; set; }
     public string? UuTien { get; set; }

@@ -330,8 +330,8 @@ public partial class SmartStayDbContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_ContractResidents_Residents");
 
-            entity.HasOne(d => d.MaHopDongNavigation).WithOne(p => p.CuDanHopDong)
-                .HasForeignKey<CuDanHopDong>(d => d.MaHopDong)
+            entity.HasOne(d => d.MaHopDongNavigation).WithMany(p => p.CuDanHopDongs)
+                .HasForeignKey(d => d.MaHopDong)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_ContractResidents_Contracts");
         });

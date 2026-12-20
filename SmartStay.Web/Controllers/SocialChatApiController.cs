@@ -26,26 +26,29 @@ namespace SmartStay.Web.Controllers;
 [Authorize]
 public sealed class SocialChatApiController : ControllerBase
 {
-    private static readonly HttpClient _storageHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient _defaultStorageHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     private readonly SmartStayDbContext _db;
     private readonly ISpamPenaltyService _penalties;
     private readonly IHubContext<SmartStayHub>? _hubContext;
     private readonly IConfiguration _config;
     private readonly ILogger<SocialChatApiController> _logger;
+    private readonly HttpClient _storageHttp;
 
     public SocialChatApiController(
         SmartStayDbContext db,
         ISpamPenaltyService penalties,
         IConfiguration config,
         ILogger<SocialChatApiController> logger,
-        IHubContext<SmartStayHub>? hubContext = null)
+        IHubContext<SmartStayHub>? hubContext = null,
+        HttpClient? storageHttp = null)
     {
         _db = db;
         _penalties = penalties;
         _config = config;
         _logger = logger;
         _hubContext = hubContext;
+        _storageHttp = storageHttp ?? _defaultStorageHttp;
     }
 
     private int? GetCurrentUserId()
@@ -1162,71 +1165,81 @@ public sealed class SocialChatApiController : ControllerBase
                 ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
                 ?? "sb_publishable_GYfWQ4xJCkpgxjI2XBNVmg_6eWoUWP7");
 
-        if (!string.IsNullOrWhiteSpace(supabaseKey))
+        if (string.IsNullOrWhiteSpace(supabaseKey))
         {
-            try
+            _logger.LogError("Cannot upload chat image: Supabase storage key is not configured.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
             {
-                async Task<HttpResponseMessage> UploadToSupabaseAsync()
-                {
-                    var uploadUrl = $"{supabaseUrl}/storage/v1/object/chat-media/{objectPath}";
-                    using var msg = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
-                    msg.Headers.Add("apikey", supabaseKey);
-                    msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", supabaseKey);
-                    msg.Headers.Add("x-upsert", "true");
-                    var content = new ByteArrayContent(bytes);
-                    content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
-                    msg.Content = content;
-                    return await _storageHttp.SendAsync(msg, ct);
-                }
-
-                using var resp = await UploadToSupabaseAsync();
-                if (resp.IsSuccessStatusCode)
-                {
-                    var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
-                    return Ok(new { success = true, publicUrl, bucket = "chat-media" });
-                }
-
-                // Nếu dùng ServiceRoleKey và bucket chưa tồn tại -> tự tạo public bucket chat-media rồi upload lại
-                if (!string.IsNullOrWhiteSpace(serviceRoleKey) && ((int)resp.StatusCode == 404 || (int)resp.StatusCode == 400))
-                {
-                    using var createBucket = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/storage/v1/bucket");
-                    createBucket.Headers.Add("apikey", serviceRoleKey);
-                    createBucket.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
-                    createBucket.Content = new StringContent(
-                        "{\"id\":\"chat-media\",\"name\":\"chat-media\",\"public\":true}",
-                        System.Text.Encoding.UTF8,
-                        "application/json");
-                    using var _ = await _storageHttp.SendAsync(createBucket, ct);
-                    using var retryResp = await UploadToSupabaseAsync();
-                    if (retryResp.IsSuccessStatusCode)
-                    {
-                        var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
-                        return Ok(new { success = true, publicUrl, bucket = "chat-media" });
-                    }
-                }
-                _logger.LogWarning("chat-media upload failed HTTP {Status}, falling back to CORS-enabled local media.", (int)resp.StatusCode);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "chat-media Supabase Storage upload failed, falling back to CORS-enabled local media.");
-            }
+                success = false,
+                errorCode = "STORAGE_NOT_CONFIGURED",
+                message = "Chưa cấu hình khóa Supabase Storage (bucket chat-media). Không lưu tệp tạm lên đĩa cục bộ."
+            });
         }
 
-        // Fallback lưu cục bộ trong wwwroot/uploads/chat-media và trả URL HTTPS có CORS đầy đủ cho Flutter Web
-        var userFolder = $"u-{uid.Value}";
-        var localDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "chat-media", userFolder);
-        Directory.CreateDirectory(localDir);
-        var fileName = $"{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}{ext}";
-        await System.IO.File.WriteAllBytesAsync(Path.Combine(localDir, fileName), bytes, ct);
+        try
+        {
+            async Task<HttpResponseMessage> UploadToSupabaseAsync(HttpMethod method)
+            {
+                var uploadUrl = $"{supabaseUrl}/storage/v1/object/chat-media/{objectPath}";
+                using var msg = new HttpRequestMessage(method, uploadUrl);
+                msg.Headers.Add("apikey", supabaseKey);
+                msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", supabaseKey);
+                msg.Headers.Add("x-upsert", "true");
+                var content = new ByteArrayContent(bytes);
+                content.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                msg.Content = content;
+                return await _storageHttp.SendAsync(msg, ct);
+            }
 
-        var forwardedProto = Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
-        var hostStr = Request.Host.Value ?? string.Empty;
-        var scheme = string.Equals(forwardedProto, "https", StringComparison.OrdinalIgnoreCase)
-            || hostStr.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
-            ? "https"
-            : Request.Scheme;
-        var baseHost = $"{scheme}://{Request.Host}";
-        return Ok(new { success = true, publicUrl = $"{baseHost}/api/chat/media/{userFolder}/{fileName}", bucket = "local-cors" });
+            using var resp = await UploadToSupabaseAsync(HttpMethod.Post);
+            if (resp.IsSuccessStatusCode)
+            {
+                var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
+                return Ok(new { success = true, publicUrl, bucket = "chat-media", persistent = true });
+            }
+
+            // Nếu dùng ServiceRoleKey và bucket chưa tồn tại -> tự tạo public bucket chat-media rồi upload lại
+            if (!string.IsNullOrWhiteSpace(serviceRoleKey) && ((int)resp.StatusCode == 404 || (int)resp.StatusCode == 400))
+            {
+                using var createBucket = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/storage/v1/bucket");
+                createBucket.Headers.Add("apikey", serviceRoleKey);
+                createBucket.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+                createBucket.Content = new StringContent(
+                    "{\"id\":\"chat-media\",\"name\":\"chat-media\",\"public\":true}",
+                    System.Text.Encoding.UTF8,
+                    "application/json");
+                using var _ = await _storageHttp.SendAsync(createBucket, ct);
+                using var retryResp = await UploadToSupabaseAsync(HttpMethod.Post);
+                if (retryResp.IsSuccessStatusCode)
+                {
+                    var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
+                    return Ok(new { success = true, publicUrl, bucket = "chat-media", persistent = true });
+                }
+            }
+
+            var errBody = await resp.Content.ReadAsStringAsync(ct);
+            _logger.LogError(
+                "Supabase Storage chat-media upload failed with HTTP {Status}: {Body}",
+                (int)resp.StatusCode,
+                errBody.Length > 300 ? errBody[..300] : errBody);
+
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                success = false,
+                errorCode = "STORAGE_UPLOAD_FAILED",
+                message = $"Tải ảnh lên Supabase Storage (chat-media) thất bại (HTTP {(int)resp.StatusCode}). Vui lòng kiểm tra cấu hình SUPABASE_SERVICE_ROLE_KEY hoặc quyền bucket chat-media."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "chat-media Supabase Storage upload threw an exception.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                success = false,
+                errorCode = "STORAGE_UPLOAD_FAILED",
+                message = "Không thể kết nối kho lưu trữ ảnh Supabase Storage (chat-media). Vui lòng thử lại sau."
+            });
+        }
     }
 
     /// <summary>Phục vụ ảnh chat fallback với đầy đủ header CORS/CORP cho Flutter Web CanvasKit.</summary>

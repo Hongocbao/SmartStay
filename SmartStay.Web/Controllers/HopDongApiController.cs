@@ -26,15 +26,36 @@ public class HopDongApiController : ControllerBase
         try
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var contracts = await _db.HopDongs
+            var contracts = (await _db.HopDongs
                 .AsNoTracking()
                 .Include(h => h.MaPhongNavigation)
-                .Include(h => h.CuDanHopDong)
-                    .ThenInclude(ch => ch!.MaCuDanNavigation)
-                        .ThenInclude(c => c.MaNguoiDungNavigation)
                 .OrderByDescending(h => h.ThoiDiemTao)
                 .ThenByDescending(h => h.MaHopDong)
-                .ToListAsync();
+                .ToListAsync())
+                .GroupBy(h => h.MaHopDong)
+                .Select(g => g.First())
+                .ToList();
+
+            var contractIds = contracts.Select(h => h.MaHopDong).Distinct().ToList();
+            var residentsByContract = contractIds.Count == 0
+                ? new Dictionary<int, (int UserId, string HoTen, string SoDienThoai, string SoCanCuoc)>()
+                : (await (
+                    from ch in _db.CuDanHopDongs.AsNoTracking()
+                    join cd in _db.CuDans.AsNoTracking() on ch.MaCuDan equals cd.MaCuDan
+                    join nd in _db.NguoiDungs.AsNoTracking() on cd.MaNguoiDung equals nd.MaNguoiDung
+                    where contractIds.Contains(ch.MaHopDong) && ch.NgayChuyenRa == null
+                    orderby ch.LaDaiDien descending, cd.MaCuDan ascending
+                    select new
+                    {
+                        ch.MaHopDong,
+                        nd.MaNguoiDung,
+                        nd.HoTen,
+                        SoDienThoai = nd.SoDienThoai ?? "",
+                        SoCanCuoc = cd.SoCanCuoc ?? ""
+                    }
+                ).ToListAsync())
+                .GroupBy(x => x.MaHopDong)
+                .ToDictionary(g => g.Key, g => (UserId: g.First().MaNguoiDung, g.First().HoTen, g.First().SoDienThoai, g.First().SoCanCuoc));
 
             var draftLinks = await _db.PhieuDangKyPhongs
                 .AsNoTracking()
@@ -46,11 +67,14 @@ public class HopDongApiController : ControllerBase
 
             var mapped = contracts.Select(h =>
             {
-                var residentUser = h.CuDanHopDong?.MaCuDanNavigation?.MaNguoiDungNavigation;
+                var hasRes = residentsByContract.TryGetValue(h.MaHopDong, out var resInfo);
                 var linkedBooking = draftByContractId.TryGetValue(h.MaHopDong, out var bk) ? bk : null;
-                var residentName = residentUser?.HoTen ?? linkedBooking?.HoTen ?? "Chờ bổ sung cư dân";
-                var phone = residentUser?.SoDienThoai ?? linkedBooking?.SoDienThoai ?? "";
-                var cccd = h.CuDanHopDong?.MaCuDanNavigation?.SoCanCuoc ?? "";
+                var residentName = hasRes && !string.IsNullOrWhiteSpace(resInfo.HoTen)
+                    ? resInfo.HoTen
+                    : (linkedBooking?.HoTen ?? "Chờ bổ sung cư dân");
+                var phone = hasRes ? resInfo.SoDienThoai : (linkedBooking?.SoDienThoai ?? "");
+                var cccd = hasRes ? resInfo.SoCanCuoc : "";
+                int? residentUserId = hasRes ? resInfo.UserId : null;
                 var daysRemaining = h.NgayKetThuc.DayNumber - today.DayNumber;
                 var displayStatus = h.TrangThai;
                 if (string.Equals(h.TrangThai, "Đang hiệu lực", StringComparison.OrdinalIgnoreCase) && daysRemaining <= 30)
@@ -64,7 +88,7 @@ public class HopDongApiController : ControllerBase
                     soHopDong = h.SoHopDong,
                     maPhong = h.MaPhong,
                     kyHieuPhong = h.MaPhongNavigation?.KyHieuPhong ?? "P.---",
-                    residentUserId = residentUser?.MaNguoiDung,
+                    residentUserId,
                     residentName,
                     residentPhone = phone,
                     nationalId = cccd,

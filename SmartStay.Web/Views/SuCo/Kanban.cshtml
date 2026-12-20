@@ -700,6 +700,7 @@
             body: JSON.stringify({
                 SoPhieuSuCo: ticket.code,
                 KyHieuPhong: ticket.room,
+                DanhMuc: ticket.category || ticket.desc || '',
                 TieuDe: ticket.title,
                 MoTa: ticket.desc,
                 UuTien: ticket.priority,
@@ -803,6 +804,7 @@
         const ticket = {
             code,
             room,
+            category,
             title: desc,
             desc: category,
             priority,

@@ -54,7 +54,8 @@ builder.Services.AddScoped<ISpamPenaltyService, SpamPenaltyService>();
 builder.Services.AddScoped<IAiCopilotService, AiCopilotService>();
 builder.Services.AddScoped<IMeterOcrService, MeterOcrService>();
 
-// 3. Controllers, Views & SignalR
+// 3. Controllers, Views, MemoryCache & SignalR
+builder.Services.AddMemoryCache();
 builder.Services.AddControllersWithViews();
 builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();

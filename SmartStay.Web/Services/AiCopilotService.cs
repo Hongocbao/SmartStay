@@ -872,7 +872,43 @@ public sealed class AiCopilotService : IAiCopilotService
             .ToListAsync(ct);
 
         // Truy xuất đối tượng chi tiết nếu người dùng đang mở modal / gắn @mention
+        var mentionedRoomCodes = ExtractMentionedRoomCodes(pageCtx, userMsg);
+        var existingRoomSet = allRooms
+            .Select(r => r.KyHieuPhong.Trim().ToUpperInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingMentionedRooms = mentionedRoomCodes
+            .Where(rc => !existingRoomSet.Contains(rc))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var matchedMentionedRooms = mentionedRoomCodes
+            .Where(rc => existingRoomSet.Contains(rc))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Nếu prompt nhắc tới @P.xxx (hoặc mã phòng cụ thể) mà KHÔNG tồn tại trong DB (VD: @P.999),
+        // báo rõ không tìm thấy thay vì trả tổng quan chung hoặc để LLM suy đoán.
+        if (missingMentionedRooms.Count > 0 && matchedMentionedRooms.Count == 0)
+        {
+            var missingLabel = string.Join(", ", missingMentionedRooms);
+            var sampleCodes = allRooms.Take(5).Select(r => r.KyHieuPhong).ToList();
+            var sampleHint = sampleCodes.Count > 0
+                ? $" Các mã phòng hợp lệ hiện có (ví dụ): **{string.Join(", ", sampleCodes)}**."
+                : string.Empty;
+            return new AiCopilotChatResponseDto
+            {
+                TraLoi = $"Không tìm thấy phòng **{missingLabel}** trong hệ thống SmartStay.{sampleHint}\nVui lòng kiểm tra lại mã phòng trên Sơ đồ phòng trước khi tra cứu.",
+                Phong = summary.BuildingLabel,
+                Provider = "SmartStay Copilot + Supabase RAG",
+                FallbackUsed = true
+            };
+        }
+
         var entityDetailText = await ResolveTargetedManagementEntitySummaryAsync(pageCtx, userMsg, ct);
+        if (missingMentionedRooms.Count > 0)
+        {
+            var missingNote = $"Không tìm thấy phòng {string.Join(", ", missingMentionedRooms)} trong hệ thống (tuyệt đối không bịa dữ liệu).";
+            entityDetailText = string.IsNullOrWhiteSpace(entityDetailText) ? missingNote : $"{entityDetailText} | {missingNote}";
+        }
 
         var cards = new List<AiCopilotCardDto>();
         AiCopilotPendingActionDto? pendingAction = null;
@@ -1099,6 +1135,10 @@ public sealed class AiCopilotService : IAiCopilotService
                 technicians, techWorkload, overdueInvoices, pendingVietQrInvoices,
                 highElecRooms, avgKwh, emptyRooms, availableSharedBeds.Count, pendingBookings,
                 pendingAction, pageCtx, q, qNorm, nowUtc);
+        if (string.IsNullOrWhiteSpace(gemini.Text) && missingMentionedRooms.Count > 0)
+        {
+            reply = $"Lưu ý: Không tìm thấy phòng **{string.Join(", ", missingMentionedRooms)}** trong hệ thống SmartStay.\n\n{reply}";
+        }
 
         return new AiCopilotChatResponseDto
         {
@@ -1124,6 +1164,51 @@ public sealed class AiCopilotService : IAiCopilotService
         if (MatchesAny(q, qNorm, "toa nha a", "toa a")) return "A";
         if (MatchesAny(q, qNorm, "toa nha b", "toa b")) return "B";
         return "all";
+    }
+
+    private static List<string> ExtractMentionedRoomCodes(SanitizedPageContext pageCtx, string userMsg)
+    {
+        var results = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string rawToken)
+        {
+            var cleaned = rawToken.Trim().TrimStart('@').Replace(" ", "").ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(cleaned)) return;
+            // Loại trừ mã phiếu sự cố/hóa đơn/đăng ký
+            if (cleaned.StartsWith("SC-", StringComparison.Ordinal)
+                || cleaned.StartsWith("HD-", StringComparison.Ordinal)
+                || cleaned.StartsWith("DKP-", StringComparison.Ordinal))
+                return;
+
+            // Chuẩn hóa P305 -> P.305, giữ nguyên P.999 / B.501 / C.305 / A.101 / P.BB9
+            if (Regex.IsMatch(cleaned, @"^P\d{3,4}$"))
+            {
+                cleaned = "P." + cleaned[1..];
+            }
+
+            if (Regex.IsMatch(cleaned, @"^[A-Z]\.\d{2,4}$") || Regex.IsMatch(cleaned, @"^P\.[A-Z0-9]{2,5}$"))
+            {
+                if (seen.Add(cleaned)) results.Add(cleaned);
+            }
+        }
+
+        foreach (var mention in pageCtx.Mentions)
+        {
+            TryAdd(mention);
+        }
+
+        foreach (Match m in _mentionTokenRegex.Matches(userMsg ?? string.Empty))
+        {
+            TryAdd(m.Groups[1].Value);
+        }
+
+        foreach (Match m in _roomCodeRegex.Matches(userMsg ?? string.Empty))
+        {
+            TryAdd(m.Value);
+        }
+
+        return results;
     }
 
     private async Task<string> ResolveTargetedManagementEntitySummaryAsync(
@@ -1177,12 +1262,12 @@ public sealed class AiCopilotService : IAiCopilotService
         var roomMatch = _roomCodeRegex.Match(combined);
         if (roomMatch.Success)
         {
-            var token = roomMatch.Value.Trim().Replace(" ", "");
-            var digits = Regex.Match(token, @"\d{2,4}$").Value;
+            var token = roomMatch.Value.Trim().Replace(" ", "").ToUpperInvariant();
+            if (Regex.IsMatch(token, @"^P\d{3,4}$")) token = "P." + token[1..];
             var room = await _db.Phongs.AsNoTracking()
                 .Include(p => p.Giuongs)
                 .Include(p => p.MaToaNhaNavigation)
-                .FirstOrDefaultAsync(p => p.KyHieuPhong == token || p.KyHieuPhong.EndsWith(digits), ct);
+                .FirstOrDefaultAsync(p => p.KyHieuPhong.ToUpper() == token, ct);
             if (room != null)
             {
                 var freeBeds = room.Giuongs.Count(g => g.TrangThai == "Trống");
@@ -1217,6 +1302,28 @@ public sealed class AiCopilotService : IAiCopilotService
                 Phong = "Phạm vi Kỹ thuật",
                 Provider = "SmartStay RBAC Guard"
             };
+        }
+
+        // Kiểm tra nếu KTV gắn thẻ @P.xxx không tồn tại trong hệ thống
+        var techMentionedRooms = ExtractMentionedRoomCodes(pageCtx, userMsg);
+        if (techMentionedRooms.Count > 0)
+        {
+            var knownRoomCodes = await _db.Phongs.AsNoTracking()
+                .Select(p => p.KyHieuPhong.ToUpper())
+                .ToListAsync(ct);
+            var missingTechRooms = techMentionedRooms
+                .Where(rc => !knownRoomCodes.Contains(rc, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (missingTechRooms.Count == techMentionedRooms.Count)
+            {
+                return new AiCopilotChatResponseDto
+                {
+                    TraLoi = $"Không tìm thấy phòng **{string.Join(", ", missingTechRooms)}** trong hệ thống SmartStay.",
+                    Phong = "Phạm vi Kỹ thuật",
+                    Provider = "SmartStay Copilot + Supabase RAG",
+                    FallbackUsed = true
+                };
+            }
         }
 
         var ticketQuery = _db.PhieuSuCos.AsNoTracking()
@@ -1385,17 +1492,20 @@ public sealed class AiCopilotService : IAiCopilotService
         var electricTiers = await _db.BacGia.AsNoTracking().Where(b => b.MaDichVu == 1).OrderBy(b => b.ThuTuBac).ToListAsync(ct);
         var waterTiers = await _db.BacGia.AsNoTracking().Where(b => b.MaDichVu == 2).OrderBy(b => b.ThuTuBac).ToListAsync(ct);
 
-        if (ctx.ActiveRoomId.HasValue || ctx.ActiveCuDanId.HasValue)
+        if (ctx.ActiveRoomId.HasValue)
         {
-            residentInvoices = await _db.HoaDons.AsNoTracking()
+            residentInvoices = (await _db.HoaDons.AsNoTracking()
+                .AsSplitQuery()
                 .Include(h => h.ChiTietHoaDons)
                 .Include(h => h.MaHopDongNavigation)
-                .Where(h => (ctx.ActiveRoomId.HasValue && h.MaHopDongNavigation.MaPhong == ctx.ActiveRoomId.Value) ||
-                            (ctx.ActiveCuDanId.HasValue && h.MaHopDongNavigation.CuDanHopDong != null &&
-                             h.MaHopDongNavigation.CuDanHopDong.MaCuDan == ctx.ActiveCuDanId.Value))
+                .Where(h => h.MaHopDongNavigation.MaPhong == ctx.ActiveRoomId.Value)
                 .OrderByDescending(h => h.KyTinhTien).ThenByDescending(h => h.MaHoaDon)
+                .Take(6)
+                .ToListAsync(ct))
+                .GroupBy(h => h.MaHoaDon)
+                .Select(g => g.First())
                 .Take(3)
-                .ToListAsync(ct);
+                .ToList();
 
             if (ctx.ActiveCuDanId.HasValue)
             {
@@ -1408,9 +1518,9 @@ public sealed class AiCopilotService : IAiCopilotService
                     .FirstOrDefaultAsync(ct);
             }
 
+            // Lọc cứng theo đúng MaPhong đang thuê của cư dân (tránh lộ phiếu phòng bảo trì khác như P.306/C.306)
             myTickets = await _db.PhieuSuCos.AsNoTracking()
-                .Where(t => (ctx.ActiveCuDanId.HasValue && t.MaCuDan == ctx.ActiveCuDanId.Value) ||
-                            (ctx.ActiveRoomId.HasValue && t.MaPhong == ctx.ActiveRoomId.Value))
+                .Where(t => t.MaPhong == ctx.ActiveRoomId.Value)
                 .OrderByDescending(t => t.ThoiDiemTao)
                 .Take(6)
                 .ToListAsync(ct);
