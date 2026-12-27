@@ -78,3 +78,9 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
   authToken: authToken,
   clientOnly: clientOnly,
 );
+
+Map<String, dynamic> getPwaInstallState() => transport.getPwaInstallState();
+
+Future<String> triggerPwaInstall() => transport.triggerPwaInstall();
+
+void openExternalUrl(String url) => transport.openExternalUrl(url);

@@ -1,12 +1,13 @@
 {
-    "name": "smartstay",
-    "short_name": "smartstay",
+    "name": "SmartStay - Quản lý lưu trú",
+    "short_name": "SmartStay",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0F172A",
+    "theme_color": "#4F46E5",
+    "description": "Hệ thống quản trị lưu trú đa nền tảng SmartStay dành cho Cư dân, Quản lý và Kỹ thuật viên.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

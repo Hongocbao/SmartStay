@@ -25,6 +25,11 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SmartStay" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>@ViewData["Title"] - SmartStay Quản Trị Hệ Sinh Thái Lưu Trú</title>
     
     <!-- Google Fonts: Be Vietnam Pro (Vietnamese-optimized editorial typography) -->
@@ -2158,6 +2163,9 @@
                 <button type="button" id="ssPageGuideBtn" class="ss-guide-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="ssPageGuideBackdrop" title="Hướng dẫn sử dụng trang này" aria-label="Hướng dẫn sử dụng trang hiện tại">
                     <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
                 </button>
+                <button type="button" id="ssTopbarDownloadBtn" data-ss-open-download="" class="btn btn-sm btn-ghost px-2 py-1 d-none d-md-inline-flex align-items-center justify-content-center" style="min-height: 38px; min-width: 38px;" title="Tải ứng dụng SmartStay (Máy tính · Android · iOS)" aria-label="Tải ứng dụng SmartStay">
+                    <i class="bi bi-cloud-arrow-down"></i>
+                </button>
                 <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 38px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối">
                     <i id="ssThemeToggleIcon" class="bi bi-moon"></i>
                 </button>
@@ -2197,8 +2205,11 @@
                         <button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:3" data-u408-action="open-help">
                             <i class="bi bi-question-circle"></i><span>Trợ giúp</span>
                         </button>
-                        <div class="u408-hr" role="separator" style="--i:4"></div>
-                        <a href="/Account/Logout" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:5">
+                        <button type="button" class="u408-it" role="menuitem" tabindex="-1" style="--i:4" data-ss-open-download="">
+                            <i class="bi bi-cloud-arrow-down"></i><span>Tải ứng dụng (PC &amp; Mobile)</span>
+                        </button>
+                        <div class="u408-hr" role="separator" style="--i:5"></div>
+                        <a href="/Account/Logout" class="u408-it is-out" role="menuitem" tabindex="-1" style="--i:6">
                             <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
                         </a>
                     </div>
@@ -2217,6 +2228,7 @@
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/smartstay-lucian.js" asp-append-version="true"></script>
     <script src="~/js/smartstay-page-guide.js" asp-append-version="true"></script>
+    <script src="~/js/smartstay-app-download.js" asp-append-version="true"></script>
 
     <!-- Contextual Step-by-Step Page Guide Panel (! button) -->
     <div id="ssPageGuideBackdrop" class="ss-guide-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ssGuideTitle">

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
+import '../../widgets/smartstay_app_download_dialog.dart';
 import '../../widgets/smartstay_grid_background.dart';
 import '../../widgets/smartstay_lucian_widgets.dart';
 
@@ -1108,6 +1109,31 @@ class _LoginScreenState extends State<LoginScreen>
             ),
           ),
         ],
+      ),
+
+      const SizedBox(height: 10),
+
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          key: const Key('login_download_app_btn'),
+          onPressed: () => showSmartStayAppDownloadDialog(context),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: labelInk,
+            side: BorderSide(color: glassBorder),
+            backgroundColor: inputBg,
+            minimumSize: const Size.fromHeight(44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          icon: Icon(Icons.download_for_offline_outlined, size: 17, color: cyanBlue),
+          label: const Text('Tải ứng dụng (Máy tính · Android · iOS)'),
+        ),
       ),
     ];
   }

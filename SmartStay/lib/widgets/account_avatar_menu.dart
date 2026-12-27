@@ -15,6 +15,7 @@ class AccountAvatarMenu extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback onOpenAssistant;
   final VoidCallback? onOpenGuide;
+  final VoidCallback? onDownloadApp;
   final VoidCallback onLogout;
 
   const AccountAvatarMenu({
@@ -28,6 +29,7 @@ class AccountAvatarMenu extends StatefulWidget {
     required this.onToggleTheme,
     required this.onOpenAssistant,
     this.onOpenGuide,
+    this.onDownloadApp,
     required this.onLogout,
   });
 
@@ -298,8 +300,18 @@ class _AccountAvatarMenuState extends State<AccountAvatarMenu>
                           label: 'Hướng dẫn trang này',
                           onTap: widget.onOpenGuide!,
                         ),
+                      if (widget.onDownloadApp != null)
+                        _buildMenuItem(
+                          context: context,
+                          index: widget.onOpenGuide != null ? 5 : 4,
+                          icon: Icons.download_for_offline_outlined,
+                          label: 'Tải ứng dụng (PC & Mobile)',
+                          onTap: widget.onDownloadApp!,
+                        ),
                       _staggeredChild(
-                        widget.onOpenGuide != null ? 5 : 4,
+                        4 +
+                            (widget.onOpenGuide != null ? 1 : 0) +
+                            (widget.onDownloadApp != null ? 1 : 0),
                         Container(
                           height: 1,
                           margin: const EdgeInsets.symmetric(
@@ -311,7 +323,9 @@ class _AccountAvatarMenuState extends State<AccountAvatarMenu>
                       ),
                       _buildMenuItem(
                         context: context,
-                        index: widget.onOpenGuide != null ? 6 : 5,
+                        index: 5 +
+                            (widget.onOpenGuide != null ? 1 : 0) +
+                            (widget.onDownloadApp != null ? 1 : 0),
                         icon: Icons.logout_rounded,
                         label: 'Đăng xuất',
                         isDanger: true,

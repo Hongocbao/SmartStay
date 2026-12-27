@@ -206,3 +206,14 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
   String? authToken,
   bool clientOnly = false,
 }) async => null;
+
+Map<String, dynamic> getPwaInstallState() => const <String, dynamic>{
+  'canPrompt': false,
+  'isStandalone': true,
+  'platform': 'native',
+  'isSafari': false,
+};
+
+Future<String> triggerPwaInstall() async => 'unavailable';
+
+void openExternalUrl(String url) {}

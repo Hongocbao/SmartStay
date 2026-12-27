@@ -346,3 +346,70 @@ Future<Map<String, dynamic>?> analyzeMeterImageOcr({
     return null;
   }
 }
+
+Map<String, dynamic> getPwaInstallState() {
+  try {
+    final obj = _windowGlobalObj('SmartStayPwaInstall');
+    if (obj != null) {
+      final raw = obj.callMethodVarArgs<JSAny?>('getState'.toJS, const [])?.dartify();
+      if (raw is Map) {
+        final m = Map<String, dynamic>.from(raw);
+        return <String, dynamic>{
+          'canPrompt': m['canPrompt'] == true,
+          'isStandalone': m['isStandalone'] == true,
+          'platform': (m['platform'] ?? 'other').toString(),
+          'isSafari': m['isSafari'] == true,
+        };
+      }
+    }
+  } catch (_) {}
+  final ua = (html.window.navigator.userAgent).toLowerCase();
+  String platform = 'other';
+  if (ua.contains('iphone') || ua.contains('ipad') || ua.contains('ipod')) {
+    platform = 'ios';
+  } else if (ua.contains('android')) {
+    platform = 'android';
+  } else if (ua.contains('win')) {
+    platform = 'windows';
+  } else if (ua.contains('mac')) {
+    platform = 'macos';
+  } else if (ua.contains('linux')) {
+    platform = 'linux';
+  }
+  return <String, dynamic>{
+    'canPrompt': false,
+    'isStandalone': false,
+    'platform': platform,
+    'isSafari': ua.contains('safari') && !ua.contains('chrome') && !ua.contains('crios'),
+  };
+}
+
+Future<String> triggerPwaInstall() async {
+  try {
+    final obj = _windowGlobalObj('SmartStayPwaInstall');
+    if (obj == null) return 'unavailable';
+    final promise = obj.callMethodVarArgs<JSPromise<JSAny?>>(
+      'promptInstall'.toJS,
+      const [],
+    );
+    final res = (await promise.toDart)?.dartify();
+    return res?.toString() ?? 'unavailable';
+  } catch (_) {
+    return 'unavailable';
+  }
+}
+
+void openExternalUrl(String url) {
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return;
+  try {
+    html.window.open(trimmed, '_blank');
+  } catch (_) {
+    try {
+      final anchor = html.AnchorElement(href: trimmed)
+        ..target = '_blank'
+        ..rel = 'noopener noreferrer';
+      anchor.click();
+    } catch (_) {}
+  }
+}

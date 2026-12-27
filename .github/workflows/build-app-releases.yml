@@ -1,0 +1,115 @@
+name: Build SmartStay App Releases (Android / Windows / iOS Unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (VD: v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  API_BASE_URL: https://smartstay-admin.onrender.com/api
+  SUPABASE_URL: https://odasdzyuriucofavonjl.supabase.co
+  SUPABASE_ANON_KEY: sb_publishable_GYfWQ4xJCkpgxjI2XBNVmg_6eWoUWP7
+  ADMIN_PORTAL_URL: https://smartstay-admin.onrender.com
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Build Android APK
+        working-directory: SmartStay
+        run: |
+          flutter pub get
+          flutter build apk --release \
+            --dart-define=API_BASE_URL=${{ env.API_BASE_URL }} \
+            --dart-define=SUPABASE_URL=${{ env.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ env.SUPABASE_ANON_KEY }} \
+            --dart-define=ADMIN_PORTAL_URL=${{ env.ADMIN_PORTAL_URL }}
+          cp build/app/outputs/flutter-apk/app-release.apk ../SmartStay-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartStay-Android
+          path: SmartStay-Android.apk
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Build Windows Desktop App
+        working-directory: SmartStay
+        run: |
+          flutter pub get
+          flutter build windows --release --dart-define=API_BASE_URL=${{ env.API_BASE_URL }} --dart-define=SUPABASE_URL=${{ env.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ env.SUPABASE_ANON_KEY }} --dart-define=ADMIN_PORTAL_URL=${{ env.ADMIN_PORTAL_URL }}
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\SmartStay-Windows.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartStay-Windows
+          path: SmartStay-Windows.zip
+
+  build-ios-unsigned:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Build iOS Unsigned IPA (Sideloadly / AltStore free sideload)
+        working-directory: SmartStay
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign \
+            --dart-define=API_BASE_URL=${{ env.API_BASE_URL }} \
+            --dart-define=SUPABASE_URL=${{ env.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ env.SUPABASE_ANON_KEY }} \
+            --dart-define=ADMIN_PORTAL_URL=${{ env.ADMIN_PORTAL_URL }}
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r ../SmartStay-iOS-Unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartStay-iOS-Unsigned
+          path: SmartStay-iOS-Unsigned.ipa
+
+  publish-release:
+    needs: [build-android, build-windows, build-ios-unsigned]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" \
+            artifacts/SmartStay-Android/SmartStay-Android.apk \
+            artifacts/SmartStay-Windows/SmartStay-Windows.zip \
+            artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
+            --title "SmartStay $TAG_NAME" \
+            --notes "Bản phát hành đa nền tảng SmartStay: Android (.apk), Windows (.zip) và iOS Unsigned (.ipa cho AltStore/Sideloadly)." \
+            --clobber || \
+          gh release upload "$TAG_NAME" \
+            artifacts/SmartStay-Android/SmartStay-Android.apk \
+            artifacts/SmartStay-Windows/SmartStay-Windows.zip \
+            artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
+            --clobber

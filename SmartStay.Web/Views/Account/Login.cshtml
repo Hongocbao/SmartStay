@@ -5,10 +5,15 @@
 }
 
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="ss-login-dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SmartStay" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>@ViewData["Title"]</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -696,6 +701,12 @@
             <div class="u062-foot">
                 Chưa có tài khoản cư dân? <a href="/Account/CuDanRegister">Đăng ký ngay</a>
             </div>
+            <div style="margin-top:12px;">
+                <button type="button" data-ss-open-download="" style="width:100%;min-height:42px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.35);color:#E2E8F0;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;">
+                    <i class="bi bi-cloud-arrow-down" style="color:#38BDF8;font-size:15px;"></i>
+                    <span>Tải ứng dụng (Máy tính · Android · iOS)</span>
+                </button>
+            </div>
         </form>
 
         <div class="u062-pane u062-hi" id="ssWelcomePane" aria-hidden="true">
@@ -978,5 +989,6 @@
             });
         })();
     </script>
+    <script src="~/js/smartstay-app-download.js" asp-append-version="true"></script>
 </body>
 </html>

@@ -25,6 +25,7 @@ import 'social/resident_social_screen.dart';
 import 'ai_chat/ai_chat_screen.dart';
 import '../widgets/account_avatar_menu.dart';
 import '../widgets/ai_floating_bubble.dart';
+import '../widgets/smartstay_app_download_dialog.dart';
 import '../widgets/smartstay_page_guide.dart';
 
 // Admin screens
@@ -1466,6 +1467,19 @@ class _MainLayoutState extends State<MainLayout> {
               size: 20,
             ),
           ),
+          if (!isCompact)
+            IconButton(
+              key: const Key('topbar_download_app_btn'),
+              tooltip: 'Tải ứng dụng SmartStay (PC · Android · iOS)',
+              onPressed: () => showSmartStayAppDownloadDialog(context),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+              icon: Icon(
+                Icons.download_for_offline_outlined,
+                color: mutedColor,
+                size: 20,
+              ),
+            ),
           IconButton(
             tooltip: themeCtrl.isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối',
             onPressed: themeCtrl.toggle,
@@ -1498,6 +1512,7 @@ class _MainLayoutState extends State<MainLayout> {
               auth.isAdmin ? 8 : 3,
             ),
             onOpenGuide: () => _openCurrentPageGuide(auth, safeIndex),
+            onDownloadApp: () => showSmartStayAppDownloadDialog(context),
             onLogout: auth.logout,
           ),
         ],
