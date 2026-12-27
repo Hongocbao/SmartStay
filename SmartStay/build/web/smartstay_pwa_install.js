@@ -31,6 +31,42 @@
     return /safari/.test(ua) && !/chrome|crios|fxios|edgios|edg|opr|android/.test(ua);
   }
 
+  // iOS Standalone PWA touch & viewport recovery guard:
+  // 1) Attach passive touchstart listeners before Flutter boots so iOS WebKit WebClip
+  //    immediately activates pointer/touch event dispatch (Flutter #70858).
+  // 2) Reset viewport scroll/resize after soft-keyboard dismissal or app-switcher resume
+  //    so iOS Standalone never leaves an invisible dead zone blocking taps.
+  if (detectPlatform() === 'ios') {
+    var noopTouch = function () {};
+    try {
+      document.addEventListener('touchstart', noopTouch, { passive: true });
+      window.addEventListener('touchstart', noopTouch, { passive: true });
+    } catch (_) {
+      document.addEventListener('touchstart', noopTouch);
+      window.addEventListener('touchstart', noopTouch);
+    }
+
+    var recoverIosViewport = function () {
+      window.setTimeout(function () {
+        try {
+          if (window.scrollX !== 0 || window.scrollY !== 0) {
+            window.scrollTo(0, 0);
+          }
+          window.dispatchEvent(new Event('resize'));
+        } catch (_) {}
+      }, 80);
+    };
+
+    window.addEventListener('focusout', recoverIosViewport, true);
+    window.addEventListener('pageshow', recoverIosViewport);
+    window.addEventListener('orientationchange', recoverIosViewport);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        recoverIosViewport();
+      }
+    });
+  }
+
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredPrompt = e;

@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../services/api_transport.dart';
 
 /// Full-screen animated grid + traveling light beams + cursor-tracking glow
 /// background (adapted from Lucian u226) using SmartStay's 3-tone palette:
@@ -25,12 +28,18 @@ class _SmartStayGridBackgroundState extends State<SmartStayGridBackground>
   ];
 
   late final AnimationController _ticker;
+  final ValueNotifier<Offset?> _pointerPos = ValueNotifier<Offset?>(null);
   final math.Random _rng = math.Random(226);
   final List<_GridBeam> _beams = [];
-  Offset? _pointerPos;
   Size _lastSize = Size.zero;
   double _lastElapsedSec = 0.0;
   double _spawnAcc = 0.0;
+
+  bool get _isIosWeb {
+    if (!kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.iOS) return true;
+    return getPwaInstallState()['platform'] == 'ios';
+  }
 
   @override
   void initState() {
@@ -48,7 +57,9 @@ class _SmartStayGridBackgroundState extends State<SmartStayGridBackground>
     final isWidgetTest = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('TestWidgetsFlutterBinding');
-    if (disableAnimations || isWidgetTest) {
+    // Trên iOS Web/PWA, giữ nền lưới tĩnh sắc nét thay vì chạy vòng lặp 60fps CanvasKit
+    // để tránh nghẽn GPU/WebGL và giữ cảm ứng mượt tức thì.
+    if (disableAnimations || isWidgetTest || _isIosWeb) {
       if (_ticker.isAnimating) _ticker.stop();
     } else if (!_ticker.isAnimating) {
       _ticker.repeat();
@@ -59,6 +70,7 @@ class _SmartStayGridBackgroundState extends State<SmartStayGridBackground>
   void dispose() {
     _ticker.removeListener(_onTick);
     _ticker.dispose();
+    _pointerPos.dispose();
     super.dispose();
   }
 
@@ -119,40 +131,48 @@ class _SmartStayGridBackgroundState extends State<SmartStayGridBackground>
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      onHover: (e) => setState(() => _pointerPos = e.localPosition),
-      onExit: (_) => setState(() => _pointerPos = null),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final size = Size(constraints.maxWidth, constraints.maxHeight);
-          if (size != _lastSize && size.width > 0 && size.height > 0) {
-            _lastSize = size;
-            _ensureInitialBeams(size);
-          }
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        if (size != _lastSize && size.width > 0 && size.height > 0) {
+          _lastSize = size;
+          _ensureInitialBeams(size);
+        }
 
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // Base #07080F canvas + animated grid + beams + cursor glow
-              RepaintBoundary(
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Base #07080F canvas + animated grid + beams + cursor glow
+            IgnorePointer(
+              child: RepaintBoundary(
                 child: AnimatedBuilder(
-                  animation: _ticker,
+                  animation: Listenable.merge([_ticker, _pointerPos]),
                   builder: (context, _) {
                     return CustomPaint(
                       painter: _U226GridPainter(
                         beams: _beams,
-                        pointer: _pointerPos,
+                        pointer: _pointerPos.value,
                         cellSize: _cellSize,
                       ),
                     );
                   },
                 ),
               ),
-              widget.child,
-            ],
-          );
-        },
-      ),
+            ),
+            widget.child,
+          ],
+        );
+      },
+    );
+
+    if (_isIosWeb) {
+      return content;
+    }
+
+    return MouseRegion(
+      onHover: (e) => _pointerPos.value = e.localPosition,
+      onExit: (_) => _pointerPos.value = null,
+      child: content,
     );
   }
 }

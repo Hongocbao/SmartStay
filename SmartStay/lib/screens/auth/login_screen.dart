@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../services/api_transport.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_app_download_dialog.dart';
@@ -316,8 +318,13 @@ class _LoginScreenState extends State<LoginScreen>
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Glassy Login Form v3 palette
-    const glassBg = Color(0x8C0F172A); // rgba(15, 23, 42, 0.55)
+    final isIosWeb = kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            getPwaInstallState()['platform'] == 'ios');
+    // Glassy Login Form v3 palette (trên iOS Web dùng nền bán trong suốt mượt thay BackdropFilter WebGL nặng)
+    final glassBg = isIosWeb
+        ? const Color(0xEB0F172A)
+        : const Color(0x8C0F172A); // rgba(15, 23, 42, 0.55)
     final glassBorder = Colors.white.withValues(alpha: 0.16);
     const inputBg = Color(0x990F172A);
     const ink = Color(0xFFF8FAFC);
@@ -381,6 +388,9 @@ class _LoginScreenState extends State<LoginScreen>
                   child: AnimatedBuilder(
                     animation: _shakeCtrl,
                     builder: (context, child) {
+                      if (_shakeCtrl.value == 0 || _shakeCtrl.value == 1) {
+                        return child!;
+                      }
                       final offset = _evalShake(_shakeCtrl.value);
                       return Transform.translate(
                         offset: Offset(offset.$1, 0),
@@ -391,29 +401,29 @@ class _LoginScreenState extends State<LoginScreen>
                       constraints: const BoxConstraints(maxWidth: 480),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                          child: Container(
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: glassBg,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: glassBorder),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.65),
-                                  blurRadius: 52,
-                                  offset: const Offset(0, 26),
-                                  spreadRadius: -14,
-                                ),
-                                BoxShadow(
-                                  color: cyanBlue.withValues(alpha: 0.14),
-                                  blurRadius: 36,
-                                  spreadRadius: -10,
-                                ),
-                              ],
-                            ),
-                            child: Stack(
+                        child: Builder(
+                          builder: (context) {
+                            final cardBody = Container(
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: glassBg,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: glassBorder),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    blurRadius: 52,
+                                    offset: const Offset(0, 26),
+                                    spreadRadius: -14,
+                                  ),
+                                  BoxShadow(
+                                    color: cyanBlue.withValues(alpha: 0.14),
+                                    blurRadius: 36,
+                                    spreadRadius: -10,
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
                               children: [
                                 // Main Auth Pane (Login or Register)
                                 AnimatedSlide(
@@ -714,7 +724,13 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               ],
                             ),
-                          ),
+                          );
+                            if (isIosWeb) return cardBody;
+                            return BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                              child: cardBody,
+                            );
+                          },
                         ),
                       ),
                     ),

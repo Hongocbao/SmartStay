@@ -205,10 +205,11 @@ class _SmartStayAppDownloadDialogState extends State<SmartStayAppDownloadDialog>
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: Colors.transparent,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                 labelColor: Colors.white,
                 unselectedLabelColor: ink,
                 labelStyle: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
                 tabs: const [
@@ -217,9 +218,10 @@ class _SmartStayAppDownloadDialogState extends State<SmartStayAppDownloadDialog>
                     height: 38,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.laptop_mac_rounded, size: 16),
-                        SizedBox(width: 6),
+                        Icon(Icons.laptop_mac_rounded, size: 15),
+                        SizedBox(width: 4),
                         Flexible(
                           child: Text('Máy tính', overflow: TextOverflow.ellipsis),
                         ),
@@ -231,9 +233,10 @@ class _SmartStayAppDownloadDialogState extends State<SmartStayAppDownloadDialog>
                     height: 38,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.android_rounded, size: 16),
-                        SizedBox(width: 6),
+                        Icon(Icons.android_rounded, size: 15),
+                        SizedBox(width: 4),
                         Flexible(
                           child: Text('Android', overflow: TextOverflow.ellipsis),
                         ),
@@ -245,9 +248,10 @@ class _SmartStayAppDownloadDialogState extends State<SmartStayAppDownloadDialog>
                     height: 38,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.phone_iphone_rounded, size: 16),
-                        SizedBox(width: 6),
+                        Icon(Icons.phone_iphone_rounded, size: 15),
+                        SizedBox(width: 4),
                         Flexible(
                           child: Text('iOS', overflow: TextOverflow.ellipsis),
                         ),
