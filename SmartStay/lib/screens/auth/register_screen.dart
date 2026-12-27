@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../theme/smartstay_theme.dart';
+import '../../widgets/smartstay_lucian_widgets.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -383,8 +384,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Expanded(
                               child: Text(
                                 _selectedRoom == 'CHUA_CO_PHONG'
-                                    ? '💡 Đăng ký chưa có phòng: Hệ thống sẽ tạo tài khoản người tìm phòng để bạn nộp nguyện vọng ghép Co-Living hoặc chờ BQL xếp phòng (Không tự tiện chọn bừa phòng người khác).'
-                                    : '✓ Bạn đang đăng ký nộp hồ sơ vào phòng $_selectedRoom. Yêu cầu sẽ được gửi tới Ban Quản Lý và Trưởng phòng để phê duyệt.',
+                                    ? 'Đăng ký chưa có phòng: Hệ thống sẽ tạo tài khoản người tìm phòng để bạn nộp nguyện vọng ghép Co-Living hoặc chờ Ban Quản Lý xếp phòng.'
+                                    : 'Bạn đang đăng ký nộp hồ sơ vào phòng $_selectedRoom. Yêu cầu sẽ được gửi tới Ban Quản Lý và Trưởng phòng để phê duyệt.',
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: _selectedRoom == 'CHUA_CO_PHONG'
@@ -440,6 +441,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           if (v.trim().length < 8) return 'Mật khẩu phải từ 8 ký tự trở lên';
                           return null;
                         },
+                      ),
+
+                      const SizedBox(height: 10),
+                      SmartStayPasswordStrengthMeter(
+                        passwordController: _passwordController,
+                        confirmController: _confirmPasswordController,
+                        minLength: 8,
                       ),
 
                       const SizedBox(height: 16),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../providers/ai_page_context_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../models/invoice_model.dart';
@@ -7,6 +6,7 @@ import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import '../../services/system_config.dart';
 import '../../theme/smartstay_theme.dart';
+import '../../widgets/smartstay_lucian_widgets.dart';
 import '../../widgets/u443_payment_method_selector.dart';
 import '../../widgets/vietqr_image_box.dart';
 
@@ -1110,23 +1110,32 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: TextStyle(fontSize: 13, color: SmartStayColors.secondaryInkOf(context))),
+          Flexible(
+            child: Text(title, style: TextStyle(fontSize: 13, color: SmartStayColors.secondaryInkOf(context))),
+          ),
+          const SizedBox(width: 8),
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 displayValue,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: SmartStayColors.inkOf(context)),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: SmartStayColors.inkOf(context),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               if (isCopyable) ...[
-                const SizedBox(width: 6),
-                InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: copyValue));
+                const SizedBox(width: 8),
+                SmartStayCopyButton(
+                  copyValue: copyValue,
+                  semanticLabel: 'Sao chép $title',
+                  onCopied: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Đã sao chép $title: $copyValue')),
                     );
                   },
-                  child: Icon(Icons.copy_rounded, size: 16, color: SmartStayColors.accentOf(context)),
                 ),
               ],
             ],

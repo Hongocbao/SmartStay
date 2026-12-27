@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
@@ -7,23 +9,51 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartStay.Web.Controllers;
+using SmartStay.Web.Services;
 using Xunit;
 
 namespace SmartStay.Web.Tests;
 
+[CollectionDefinition("GeminiEnvSensitive", DisableParallelization = true)]
+public sealed class GeminiEnvSensitiveCollection { }
+
+[Collection("GeminiEnvSensitive")]
 public class SystemSettingsTests
 {
+    private sealed class RecordingHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, Uri? RequestUri)> Requests { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add((request.Method, request.RequestUri));
+            return Task.FromResult(handler(request));
+        }
+    }
+
     private static HeThongApiController CreateController(
         TestEnv env,
         SmartStay.Web.Data.SmartStayDbContext db,
         int userId,
         string role = "Admin",
-        Dictionary<string, string?>? configValues = null)
+        Dictionary<string, string?>? configValues = null,
+        HttpClient? httpClient = null)
     {
         var cfg = new ConfigurationBuilder()
             .AddInMemoryCollection(configValues ?? new Dictionary<string, string?>())
             .Build();
-        var ctrl = new HeThongApiController(db, cfg, NullLogger<HeThongApiController>.Instance, env.Hub)
+        return CreateController(env, db, userId, role, cfg, httpClient);
+    }
+
+    private static HeThongApiController CreateController(
+        TestEnv env,
+        SmartStay.Web.Data.SmartStayDbContext db,
+        int userId,
+        string role,
+        IConfiguration cfg,
+        HttpClient? httpClient = null)
+    {
+        var ctrl = new HeThongApiController(db, cfg, NullLogger<HeThongApiController>.Instance, env.Hub, httpClient)
         {
             ControllerContext = new ControllerContext
             {
@@ -154,6 +184,126 @@ public class SystemSettingsTests
         Assert.True(pg.GetProperty("online").GetBoolean());
         var sr = services.First(s => s.GetProperty("key").GetString() == "signalr");
         Assert.True(sr.GetProperty("online").GetBoolean());
+    }
+
+    [Fact]
+    public async Task HealthCheck_EmptyGeminiApiKeyInAppSettings_FallsBackToEnvironmentVariableAndMatchesBootstrap()
+    {
+        using var env = new TestEnv();
+        using var db = env.NewDb();
+
+        const string fakeVertexKey = "AQ.FAKE_VERTEX_EXPRESS_KEY_FOR_UNIT_TEST_ONLY";
+        var prevGeminiEnv = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        var prevGoogleEnv = Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("GEMINI_API_KEY", fakeVertexKey);
+            Environment.SetEnvironmentVariable("GOOGLE_API_KEY", null);
+
+            // Giả lập đúng appsettings.json thực tế có chuỗi rỗng "" cho cả Gemini:ApiKey và GEMINI_API_KEY
+            var cfg = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["GEMINI_API_KEY"] = "",
+                    ["Gemini:ApiKey"] = "",
+                    ["Supabase:Url"] = ""
+                })
+                .Build();
+
+            // Google API gateway root HEAD trả 404 (< 500 -> cổng sẵn sàng, không tốn quota)
+            var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+            using var mockHttp = new HttpClient(handler);
+
+            var ctrl = CreateController(env, db, env.AdminId, "Admin", cfg, mockHttp);
+            var res = await ctrl.HealthCheck(CancellationToken.None);
+            var ok = Assert.IsType<OkObjectResult>(res);
+            var json = JsonSerializer.Serialize(ok.Value);
+
+            // Không bao giờ lộ raw API key trong response JSON hay URL probe
+            Assert.DoesNotContain(fakeVertexKey, json);
+            Assert.DoesNotContain("AQ.FAKE", json);
+
+            using var doc = JsonDocument.Parse(json);
+            var services = doc.RootElement.GetProperty("services").EnumerateArray().ToList();
+            var gemini = services.First(s => s.GetProperty("key").GetString() == "gemini");
+
+            Assert.True(gemini.GetProperty("online").GetBoolean());
+            Assert.Contains("Vertex AI / Gemini", gemini.GetProperty("detail").GetString());
+
+            // Đảm bảo probe đúng host Vertex AI (aiplatform.googleapis.com) cho khóa AQ. và không gửi key trên URL
+            Assert.Single(handler.Requests);
+            Assert.Equal(HttpMethod.Head, handler.Requests[0].Method);
+            Assert.Equal("https://aiplatform.googleapis.com/", handler.Requests[0].RequestUri?.AbsoluteUri);
+            Assert.True(string.IsNullOrEmpty(handler.Requests[0].RequestUri?.Query));
+
+            // Đảm bảo AiCopilotService.GetBootstrapAsync dùng chung logic -> llmOnline khớp health-check
+            var ai = new AiCopilotService(
+                db,
+                env.NewService(db),
+                new DashboardSummaryService(db, NullLogger<DashboardSummaryService>.Instance),
+                cfg,
+                NullLogger<AiCopilotService>.Instance);
+            var bootstrap = await ai.GetBootstrapAsync(TestEnv.Principal(env.AdminId));
+            Assert.NotNull(bootstrap);
+            Assert.True(bootstrap!.LlmOnline);
+            Assert.Equal("gemini-2.5-flash", bootstrap.LlmModel);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GEMINI_API_KEY", prevGeminiEnv);
+            Environment.SetEnvironmentVariable("GOOGLE_API_KEY", prevGoogleEnv);
+        }
+    }
+
+    [Fact]
+    public async Task HealthCheck_WithStandardAiStudioKeyInEnv_ProbesGenerativeLanguageHostAndReturnsOnline()
+    {
+        using var env = new TestEnv();
+        using var db = env.NewDb();
+
+        const string fakeStudioKey = "AIzaSyFAKE_STUDIO_KEY_FOR_UNIT_TEST_ONLY";
+        var prevGeminiEnv = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        var prevGoogleEnv = Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("GEMINI_API_KEY", fakeStudioKey);
+            Environment.SetEnvironmentVariable("GOOGLE_API_KEY", null);
+
+            var cfg = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Gemini:ApiKey"] = "",
+                    ["Supabase:Url"] = ""
+                })
+                .Build();
+
+            var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+            using var mockHttp = new HttpClient(handler);
+
+            var ctrl = CreateController(env, db, env.AdminId, "Admin", cfg, mockHttp);
+            var res = await ctrl.HealthCheck(CancellationToken.None);
+            var ok = Assert.IsType<OkObjectResult>(res);
+            var json = JsonSerializer.Serialize(ok.Value);
+
+            Assert.DoesNotContain(fakeStudioKey, json);
+            Assert.DoesNotContain("AIzaSy", json);
+
+            using var doc = JsonDocument.Parse(json);
+            var gemini = doc.RootElement.GetProperty("services")
+                .EnumerateArray()
+                .First(s => s.GetProperty("key").GetString() == "gemini");
+
+            Assert.True(gemini.GetProperty("online").GetBoolean());
+            Assert.Single(handler.Requests);
+            Assert.Equal("https://generativelanguage.googleapis.com/", handler.Requests[0].RequestUri?.AbsoluteUri);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GEMINI_API_KEY", prevGeminiEnv);
+            Environment.SetEnvironmentVariable("GOOGLE_API_KEY", prevGoogleEnv);
+        }
     }
 
     [Fact]

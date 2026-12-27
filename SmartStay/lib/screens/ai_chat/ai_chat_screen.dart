@@ -5,6 +5,7 @@ import '../../providers/auth_provider.dart';
 import '../../utils/provider_scope.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/ai_message_rich_blocks.dart';
+import '../../widgets/smartstay_lucian_widgets.dart';
 import '../../theme/smartstay_theme.dart';
 
 class AiChatScreen extends StatefulWidget {
@@ -423,23 +424,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: border),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: accent,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'AI đang đối chiếu ngữ cảnh & dữ liệu Supabase...',
-                              style: TextStyle(fontSize: 12, color: mutedInk),
-                            ),
-                          ],
+                        child: const SmartStayThinkingIndicator(
+                          label: 'AI đang đối chiếu ngữ cảnh & dữ liệu Supabase...',
                         ),
                       ),
                     ),

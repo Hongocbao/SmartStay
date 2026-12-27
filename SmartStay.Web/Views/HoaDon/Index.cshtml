@@ -258,6 +258,9 @@
         alertBox.classList.remove('alert-success', 'alert-danger', 'd-none');
         alertBox.classList.add(isError ? 'alert-danger' : 'alert-success', 'show');
         document.getElementById('alertContent').innerText = msg;
+        if (window.ssToast) {
+            window.ssToast(msg, isError ? 'error' : 'success');
+        }
         setTimeout(() => {
             alertBox.classList.remove('show');
             alertBox.classList.add('d-none');

@@ -978,7 +978,7 @@
     }
 
     function approveRoommate() {
-        alert('Ban Quản Lý & Cư dân P.305 đã phê duyệt ứng viên Trần Hoàng Gia Bảo vào Giường C thành công! Hợp đồng đã kích hoạt và hệ thống tự động thêm bạn vào nhóm Chia tiền phòng.');
+        showRoomAlert('Ban Quản Lý & Cư dân P.305 đã phê duyệt ứng viên Trần Hoàng Gia Bảo vào Giường C thành công! Hợp đồng đã kích hoạt và hệ thống tự động thêm bạn vào nhóm Chia tiền phòng.');
         document.getElementById('mMatchingBox').innerHTML = '<div class="alert alert-success fs-8 mb-0 py-2"><i class="bi bi-check-circle me-1"></i> Giường C đã lấp đầy! Phòng P.305 đã đạt 3/3 thành viên (100%).</div>';
         document.getElementById('badge-p305').className = 'badge bg-success text-white px-2 py-1 fs-9 rounded-pill';
         document.getElementById('badge-p305').innerText = 'Ở ghép 3/3 (Đầy)';
@@ -1286,6 +1286,10 @@
         document.getElementById('roomAlertText').innerText = msg;
         alertBox.classList.remove('d-none');
         alertBox.classList.add('show');
+        if (window.ssToast) {
+            const isErr = /không thể|lỗi|vui lòng|phải từ/i.test(String(msg || ''));
+            window.ssToast(msg, isErr ? 'error' : 'success');
+        }
         setTimeout(() => {
             alertBox.classList.remove('show');
             alertBox.classList.add('d-none');

@@ -1326,6 +1326,10 @@
         document.getElementById('kanbanAlertText').innerText = msg;
         alertBox.classList.remove('d-none');
         alertBox.classList.add('show');
+        if (window.ssToast) {
+            const isErr = /không thể|lỗi|vui lòng/i.test(String(msg || ''));
+            window.ssToast(msg, isErr ? 'error' : 'success');
+        }
         if (alertTimer) clearTimeout(alertTimer);
         alertTimer = setTimeout(() => {
             alertBox.classList.remove('show');

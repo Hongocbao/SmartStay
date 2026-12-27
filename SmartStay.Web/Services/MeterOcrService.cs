@@ -381,11 +381,7 @@ public sealed class MeterOcrService : IMeterOcrService
             Provider = provider
         };
 
-    private string? ResolveGeminiApiKey() =>
-        _config["GEMINI_API_KEY"]
-        ?? _config["Gemini:ApiKey"]
-        ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
-        ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+    private string? ResolveGeminiApiKey() => GeminiConfigHelper.ResolveApiKey(_config);
 
     private static string NormalizeMimeType(string? mimeType, byte[] bytes)
     {
@@ -413,7 +409,7 @@ public sealed class MeterOcrService : IMeterOcrService
         };
 
         var list = new List<(string, string)>();
-        var isVertexExpress = apiKey.StartsWith("AQ.", StringComparison.OrdinalIgnoreCase);
+        var isVertexExpress = GeminiConfigHelper.IsVertexExpressKey(apiKey);
         foreach (var (label, model) in models)
         {
             var gLang = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={encoded}";

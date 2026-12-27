@@ -12,6 +12,7 @@ using Xunit;
 
 namespace SmartStay.Web.Tests;
 
+[Collection("GeminiEnvSensitive")]
 public class PersistenceUpgradeTests : IDisposable
 {
     private readonly TestEnv _env = new();

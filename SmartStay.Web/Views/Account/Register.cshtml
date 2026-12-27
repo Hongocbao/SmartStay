@@ -360,6 +360,101 @@
             color: #FCD34D;
         }
 
+        /* ===== u404: Live Password Strength Meter & Rules Checklist ===== */
+        .ss-u404-wrap {
+            margin-top: 12px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.56);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+        }
+        .ss-u404-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .ss-u404-bars {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+        }
+        .ss-u404-bars i {
+            position: relative;
+            display: block;
+            height: 5px;
+            border-radius: 3px;
+            background: rgba(148, 163, 184, 0.22);
+            overflow: hidden;
+        }
+        .ss-u404-bars i::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: var(--u404-c, #64748B);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform .35s cubic-bezier(.34, 1.45, .64, 1), background-color .25s;
+        }
+        .ss-u404-bars i.is-on::after { transform: scaleX(1); }
+        .ss-u404-lvl {
+            min-width: 74px;
+            text-align: right;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--u404-c, #94A3B8);
+            transition: color .25s;
+        }
+        .ss-u404-wrap[data-lv="1"] { --u404-c: #F87171; }
+        .ss-u404-wrap[data-lv="2"] { --u404-c: #FBBF24; }
+        .ss-u404-wrap[data-lv="3"] { --u404-c: #34D399; }
+        .ss-u404-wrap[data-lv="4"] { --u404-c: #10B981; }
+        .ss-u404-rules {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+        }
+        .ss-u404-rules li {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #94A3B8;
+            transition: color .22s;
+        }
+        .ss-u404-rules svg {
+            width: 16px;
+            height: 16px;
+            flex: none;
+        }
+        .ss-u404-rules circle {
+            fill: transparent;
+            stroke: rgba(148, 163, 184, 0.45);
+            stroke-width: 1.5;
+            transition: fill .22s, stroke .22s;
+        }
+        .ss-u404-rules path {
+            fill: none;
+            stroke: #0F172A;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 12;
+            stroke-dashoffset: 12;
+            transition: stroke-dashoffset .28s ease;
+        }
+        .ss-u404-rules li.is-ok { color: #E2E8F0; }
+        .ss-u404-rules li.is-ok circle { fill: #34D399; stroke: #34D399; }
+        .ss-u404-rules li.is-ok path { stroke-dashoffset: 0; }
+        @@media (prefers-reduced-motion: reduce) {
+            .ss-u404-bars i::after, .ss-u404-rules path { transition: none !important; }
+        }
+
         @@media (max-width: 575.98px) {
             .reg-card { padding: 24px 18px; border-radius: 18px; }
             .reg-grid { grid-template-columns: 1fr; gap: 12px; }
@@ -499,6 +594,30 @@
                     </div>
                 </div>
 
+                <!-- u404: Thanh đo độ mạnh mật khẩu & quy tắc kiểm tra trực tiếp -->
+                <div class="ss-u404-wrap" id="ssRegPassMeter" data-lv="0">
+                    <div class="ss-u404-head">
+                        <div class="ss-u404-bars" role="meter" aria-label="Độ mạnh mật khẩu" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
+                            <i></i><i></i><i></i><i></i>
+                        </div>
+                        <span class="ss-u404-lvl" id="ssRegPassLvl">Chưa nhập</span>
+                    </div>
+                    <ul class="ss-u404-rules">
+                        <li id="ssRuleLen">
+                            <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg>
+                            <span>Tối thiểu 6 ký tự</span>
+                        </li>
+                        <li id="ssRuleMix">
+                            <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg>
+                            <span>Gồm chữ và số</span>
+                        </li>
+                        <li id="ssRuleMatch">
+                            <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg>
+                            <span>Khớp xác nhận</span>
+                        </li>
+                    </ul>
+                </div>
+
                 <div class="reg-note">
                     <i class="bi bi-shield-check" id="regNoteIcon"></i>
                     <span id="regNoteText">Tài khoản mới khởi tạo ở trạng thái <strong>Chưa có phòng</strong>. Các tính năng hóa đơn VietQR &amp; sự cố sẽ tự mở khóa sau khi Ban Quản lý duyệt phiếu thuê phòng của bạn.</span>
@@ -604,6 +723,51 @@
             var initialSub = document.getElementById('regLoaiNguoiDung')?.value || 'SinhVien';
             selectRegRole(initialRole);
             selectResidentSub(initialSub);
+
+            // u404: Live password strength meter
+            var passInp = document.getElementById('regPass');
+            var confirmInp = document.getElementById('regConfirmPass');
+            var meterWrap = document.getElementById('ssRegPassMeter');
+            var meterEl = meterWrap ? meterWrap.querySelector('.ss-u404-bars') : null;
+            var bars = meterWrap ? meterWrap.querySelectorAll('.ss-u404-bars i') : [];
+            var lvlEl = document.getElementById('ssRegPassLvl');
+            var ruleLen = document.getElementById('ssRuleLen');
+            var ruleMix = document.getElementById('ssRuleMix');
+            var ruleMatch = document.getElementById('ssRuleMatch');
+            var LABELS = ['Chưa nhập', 'Yếu', 'Trung bình', 'Khá', 'Mạnh'];
+
+            function syncPassMeter() {
+                if (!passInp || !meterWrap) return;
+                var v = passInp.value || '';
+                var c = confirmInp ? (confirmInp.value || '') : '';
+                var hasLen = v.length >= 6;
+                var hasMix = /[A-Za-z]/.test(v) && /\d/.test(v);
+                var hasStrong = v.length >= 8 && (/[^A-Za-z0-9\s]/.test(v) || (/[a-z]/.test(v) && /[A-Z]/.test(v)));
+                var isMatch = v.length > 0 && v === c;
+
+                var lv = 0;
+                if (v.length > 0) {
+                    lv = 1;
+                    if (hasLen) lv = 2;
+                    if (hasLen && hasMix) lv = 3;
+                    if (hasLen && hasMix && hasStrong) lv = 4;
+                }
+
+                meterWrap.setAttribute('data-lv', String(lv));
+                bars.forEach(function (b, idx) { b.classList.toggle('is-on', idx < lv); });
+                if (meterEl) {
+                    meterEl.setAttribute('aria-valuenow', String(lv));
+                    meterEl.setAttribute('aria-valuetext', LABELS[lv]);
+                }
+                if (lvlEl) lvlEl.textContent = LABELS[lv];
+                if (ruleLen) ruleLen.classList.toggle('is-ok', hasLen);
+                if (ruleMix) ruleMix.classList.toggle('is-ok', hasMix);
+                if (ruleMatch) ruleMatch.classList.toggle('is-ok', isMatch);
+            }
+
+            if (passInp) passInp.addEventListener('input', syncPassMeter);
+            if (confirmInp) confirmInp.addEventListener('input', syncPassMeter);
+            syncPassMeter();
         })();
 
         // u226 Full-Screen Grid & Beams Animation

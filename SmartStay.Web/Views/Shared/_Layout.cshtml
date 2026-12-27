@@ -35,6 +35,7 @@
     <!-- Bootstrap 5 & Icons -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="~/css/smartstay-lucian.css" asp-append-version="true" />
     
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
@@ -2142,6 +2143,14 @@
             </div>
 
             <div class="topbar-actions">
+                <button type="button" id="ssCmdKTrigger" class="ss-u471-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ssCmdKBackdrop" title="Tìm nhanh trang & thao tác (Ctrl+K)">
+                    <svg class="ss-u471-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+                    <span class="ss-u471-lbl">Tìm nhanh...</span>
+                    <span class="ss-u471-ks" aria-hidden="true">
+                        <kbd class="ss-u471-k" data-u471-mod><span class="ss-u471-t">Ctrl</span></kbd>
+                        <kbd class="ss-u471-k" data-u471-k><span class="ss-u471-t">K</span></kbd>
+                    </span>
+                </button>
                 <button type="button" id="ssTopbarAiToggleBtn" class="ss-topbar-ai-btn" aria-expanded="false" aria-controls="ssAiChatPopup" title="Mở Trợ lý AI Copilot (Ngăn trượt bên phải)">
                     <i class="bi bi-layout-sidebar-inset-reverse"></i>
                     <span>AI Copilot</span>
@@ -2203,6 +2212,27 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/smartstay-lucian.js" asp-append-version="true"></script>
+
+    <!-- u046 Command Palette Modal (RBAC-aware Quick Jump) -->
+    <div id="ssCmdKBackdrop" class="ss-u046-backdrop" hidden role="dialog" aria-modal="true" aria-label="Tìm nhanh SmartStay">
+        <div class="ss-u046-pal">
+            <label class="ss-u046-field">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <input class="ss-u046-in" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Tìm nhanh trang, sơ đồ phòng, hóa đơn, cấu hình..." aria-label="Tìm nhanh lệnh hoặc trang" />
+                <kbd class="ss-u046-kbd">Esc</kbd>
+            </label>
+            <div class="ss-u046-body">
+                <span class="ss-u046-hl" aria-hidden="true"></span>
+                <ul class="ss-u046-list" role="listbox" aria-label="Danh sách trang và thao tác"></ul>
+            </div>
+            <div class="ss-u046-foot" aria-hidden="true">
+                <span><kbd class="ss-u046-kbd">↑↓</kbd> Di chuyển</span>
+                <span><kbd class="ss-u046-kbd">Enter</kbd> Mở</span>
+                <span><kbd class="ss-u046-kbd">Esc</kbd> Đóng</span>
+            </div>
+        </div>
+    </div>
     <script>
         (function () {
             var body = document.body;
@@ -2925,6 +2955,9 @@
                 var pageContext = getCurrentContextSnapshot();
                 if (sendBtn) sendBtn.disabled = true;
                 var typingBubble = appendBubble('bot', 'Đang đối chiếu ngữ cảnh trang & dữ liệu Supabase...');
+                if (typingBubble) {
+                    typingBubble.innerHTML = '<div class="ss-u453-thinking"><span class="ss-u453-dot" aria-hidden="true"></span><span class="ss-u453-sheen">Đang đối chiếu ngữ cảnh trang &amp; dữ liệu Supabase...</span></div>';
+                }
                 try {
                     var apiRes = await fetch('/api/tro-ly/chat', {
                         method: 'POST',

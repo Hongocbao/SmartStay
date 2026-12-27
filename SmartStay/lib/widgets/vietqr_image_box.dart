@@ -100,34 +100,100 @@ class _VectorQrBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bracketColor = SmartStayColors.accentOf(context);
     return Semantics(
       image: true,
       label: semanticLabel,
-      child: Container(
-        width: size,
-        height: size,
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: QrImageView(
-          data: data,
-          version: QrVersions.auto,
-          errorCorrectionLevel: QrErrorCorrectLevel.M,
-          backgroundColor: Colors.white,
-          padding: const EdgeInsets.all(4),
-          eyeStyle: const QrEyeStyle(
-            eyeShape: QrEyeShape.square,
-            color: Color(0xFF1E3A8A),
+      child: CustomPaint(
+        foregroundPainter: _EditorialCornerBracketPainter(color: bracketColor),
+        child: Container(
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          dataModuleStyle: const QrDataModuleStyle(
-            dataModuleShape: QrDataModuleShape.square,
-            color: Color(0xFF0F172A),
+          child: QrImageView(
+            data: data,
+            version: QrVersions.auto,
+            errorCorrectionLevel: QrErrorCorrectLevel.M,
+            backgroundColor: Colors.white,
+            padding: const EdgeInsets.all(4),
+            eyeStyle: const QrEyeStyle(
+              eyeShape: QrEyeShape.square,
+              color: Color(0xFF1E3A8A),
+            ),
+            dataModuleStyle: const QrDataModuleStyle(
+              dataModuleShape: QrDataModuleShape.square,
+              color: Color(0xFF0F172A),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// u478 (Editorial adaptation): 4 góc định vị gọn nhẹ quanh mã VietQR,
+/// giữ nền trắng chuẩn dễ quét cho mọi app ngân hàng, không laser chớp nháy.
+class _EditorialCornerBracketPainter extends CustomPainter {
+  final Color color;
+
+  const _EditorialCornerBracketPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    const arm = 14.0;
+    const inset = 1.0;
+    const r = 8.0;
+
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(inset, arm)
+        ..lineTo(inset, r)
+        ..quadraticBezierTo(inset, inset, r, inset)
+        ..lineTo(arm, inset),
+      paint,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - arm, inset)
+        ..lineTo(size.width - r, inset)
+        ..quadraticBezierTo(size.width - inset, inset, size.width - inset, r)
+        ..lineTo(size.width - inset, arm),
+      paint,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(inset, size.height - arm)
+        ..lineTo(inset, size.height - r)
+        ..quadraticBezierTo(inset, size.height - inset, r, size.height - inset)
+        ..lineTo(arm, size.height - inset),
+      paint,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - arm, size.height - inset)
+        ..lineTo(size.width - r, size.height - inset)
+        ..quadraticBezierTo(size.width - inset, size.height - inset, size.width - inset, size.height - r)
+        ..lineTo(size.width - inset, size.height - arm),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EditorialCornerBracketPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

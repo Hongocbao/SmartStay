@@ -8,6 +8,7 @@ using Xunit;
 
 namespace SmartStay.Web.Tests;
 
+[Collection("GeminiEnvSensitive")]
 public class MeterOcrServiceTests
 {
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler

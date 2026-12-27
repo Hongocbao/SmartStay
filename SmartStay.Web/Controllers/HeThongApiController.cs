@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartStay.Web.Data;
 using SmartStay.Web.Hubs;
 using SmartStay.Web.Models;
+using SmartStay.Web.Services;
 
 namespace SmartStay.Web.Controllers;
 
@@ -15,21 +16,26 @@ namespace SmartStay.Web.Controllers;
 [Route("api/hethong")]
 public class HeThongApiController : ControllerBase
 {
+    private static readonly HttpClient _defaultHealthHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
     private readonly SmartStayDbContext _db;
     private readonly IConfiguration _config;
     private readonly ILogger<HeThongApiController> _logger;
     private readonly IHubContext<SmartStayHub>? _hubContext;
+    private readonly HttpClient _http;
 
     public HeThongApiController(
         SmartStayDbContext db,
         IConfiguration config,
         ILogger<HeThongApiController> logger,
-        IHubContext<SmartStayHub>? hubContext = null)
+        IHubContext<SmartStayHub>? hubContext = null,
+        HttpClient? httpClient = null)
     {
         _db = db;
         _config = config;
         _logger = logger;
         _hubContext = hubContext;
+        _http = httpClient ?? _defaultHealthHttp;
     }
 
     [Authorize]
@@ -269,8 +275,14 @@ public class HeThongApiController : ControllerBase
         // 2. Supabase Storage
         {
             var sw = Stopwatch.StartNew();
-            var supaUrl = (_config["Supabase:Url"] ?? Environment.GetEnvironmentVariable("SUPABASE_URL") ?? string.Empty).Trim().TrimEnd('/');
-            var hasKey = !string.IsNullOrWhiteSpace(_config["Supabase:ServiceRoleKey"] ?? Environment.GetEnvironmentVariable("SUPABASE_SERVICE_ROLE_KEY") ?? _config["Supabase:AnonKey"] ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY"));
+            var supaUrl = (GeminiConfigHelper.FirstNonEmpty(
+                _config["Supabase:Url"],
+                Environment.GetEnvironmentVariable("SUPABASE_URL")) ?? string.Empty).TrimEnd('/');
+            var hasKey = !string.IsNullOrWhiteSpace(GeminiConfigHelper.FirstNonEmpty(
+                _config["Supabase:ServiceRoleKey"],
+                Environment.GetEnvironmentVariable("SUPABASE_SERVICE_ROLE_KEY"),
+                _config["Supabase:AnonKey"],
+                Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")));
             if (string.IsNullOrWhiteSpace(supaUrl))
             {
                 sw.Stop();
@@ -280,8 +292,7 @@ public class HeThongApiController : ControllerBase
             {
                 try
                 {
-                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                    using var resp = await http.GetAsync($"{supaUrl}/storage/v1/health", ct);
+                    using var resp = await _http.GetAsync($"{supaUrl}/storage/v1/health", ct);
                     sw.Stop();
                     var ok = (int)resp.StatusCode < 500;
                     items.Add(new
@@ -321,19 +332,22 @@ public class HeThongApiController : ControllerBase
         // 4. Gemini Vision / AI API
         {
             var sw = Stopwatch.StartNew();
-            var hasGeminiKey = !string.IsNullOrWhiteSpace(_config["Gemini:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
-            if (!hasGeminiKey)
+            var geminiKey = GeminiConfigHelper.ResolveApiKey(_config);
+            if (string.IsNullOrWhiteSpace(geminiKey))
             {
                 sw.Stop();
                 items.Add(new { key = "gemini", name = "Gemini Vision / AI API", online = false, latencyMs = 0L, detail = "Chưa thiết lập biến môi trường AI trên máy chủ" });
             }
             else
             {
+                var isVertexExpress = GeminiConfigHelper.IsVertexExpressKey(geminiKey);
+                var probeUrl = GeminiConfigHelper.GetHealthProbeEndpoint(geminiKey);
+                var model = GeminiConfigHelper.ResolvePrimaryModel(_config);
+                var gatewayLabel = isVertexExpress ? "Vertex AI / Gemini" : "Gemini API";
                 try
                 {
-                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                    using var reqMsg = new HttpRequestMessage(HttpMethod.Head, "https://generativelanguage.googleapis.com");
-                    using var resp = await http.SendAsync(reqMsg, ct);
+                    using var reqMsg = new HttpRequestMessage(HttpMethod.Head, probeUrl);
+                    using var resp = await _http.SendAsync(reqMsg, ct);
                     sw.Stop();
                     var ok = (int)resp.StatusCode < 500;
                     items.Add(new
@@ -342,13 +356,15 @@ public class HeThongApiController : ControllerBase
                         name = "Gemini Vision / AI API",
                         online = ok,
                         latencyMs = sw.ElapsedMilliseconds,
-                        detail = ok ? "Cổng Gemini API sẵn sàng (đã cấu hình khóa bảo mật)" : $"Máy chủ AI trả mã HTTP {(int)resp.StatusCode}"
+                        detail = ok
+                            ? $"Cổng {gatewayLabel} sẵn sàng (model {model}, đã cấu hình khóa bảo mật)"
+                            : $"Máy chủ {gatewayLabel} trả mã HTTP {(int)resp.StatusCode}"
                     });
                 }
                 catch
                 {
                     sw.Stop();
-                    items.Add(new { key = "gemini", name = "Gemini Vision / AI API", online = false, latencyMs = sw.ElapsedMilliseconds, detail = "Không thể kết nối tới máy chủ Gemini" });
+                    items.Add(new { key = "gemini", name = "Gemini Vision / AI API", online = false, latencyMs = sw.ElapsedMilliseconds, detail = $"Không thể kết nối tới máy chủ {gatewayLabel}" });
                 }
             }
         }

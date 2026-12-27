@@ -19,6 +19,7 @@ using Xunit;
 
 namespace SmartStay.Web.Tests;
 
+[Collection("GeminiEnvSensitive")]
 public sealed class QaRemediationTests : IDisposable
 {
     private readonly TestEnv _env = new();

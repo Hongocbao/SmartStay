@@ -710,18 +710,9 @@ public sealed class AiCopilotService : IAiCopilotService
         var ctx = await _security.ResolveUserContextAsync(principal, ct);
         if (ctx == null) return null;
 
-        var configuredKey = _config["GEMINI_API_KEY"]
-                            ?? _config["Gemini:ApiKey"]
-                            ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
-                            ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
-        var llmOnline = !string.IsNullOrWhiteSpace(configuredKey)
-                        && !configuredKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
-        var llmModel = llmOnline
-            ? ((_config["GEMINI_MODEL"]
-                ?? _config["Gemini:Model"]
-                ?? Environment.GetEnvironmentVariable("GEMINI_MODEL")
-                ?? "gemini-2.5-flash").Trim())
-            : string.Empty;
+        var configuredKey = GeminiConfigHelper.ResolveApiKey(_config);
+        var llmOnline = !string.IsNullOrWhiteSpace(configuredKey);
+        var llmModel = llmOnline ? GeminiConfigHelper.ResolvePrimaryModel(_config) : string.Empty;
 
         return new AiCopilotBootstrapDto
         {
@@ -1922,12 +1913,11 @@ public sealed class AiCopilotService : IAiCopilotService
 
     private List<string> ResolveGeminiModelChain(SanitizedPageContext pageCtx)
     {
-        var configuredPrimary = _config["GEMINI_MODEL"]
-                                ?? _config["Gemini:Model"]
-                                ?? Environment.GetEnvironmentVariable("GEMINI_MODEL");
-        var configuredDeep = _config["GEMINI_DEEP_MODEL"]
-                             ?? _config["Gemini:DeepModel"]
-                             ?? Environment.GetEnvironmentVariable("GEMINI_DEEP_MODEL");
+        var configuredPrimary = GeminiConfigHelper.FirstNonEmpty(
+            _config["GEMINI_MODEL"],
+            _config["Gemini:Model"],
+            Environment.GetEnvironmentVariable("GEMINI_MODEL"));
+        var configuredDeep = GeminiConfigHelper.ResolveDeepModel(_config);
 
         var chain = new List<string>();
         void AddUnique(string? model)
@@ -1979,10 +1969,7 @@ public sealed class AiCopilotService : IAiCopilotService
         AiCopilotPendingActionDto? pendingAction,
         CancellationToken ct)
     {
-        var apiKey = _config["GEMINI_API_KEY"]
-                     ?? _config["Gemini:ApiKey"]
-                     ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
-                     ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+        var apiKey = GeminiConfigHelper.ResolveApiKey(_config);
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(userMsg))
             return new GeminiCallResult { QuotaOrUpstreamFallback = false };
 
@@ -2035,16 +2022,12 @@ public sealed class AiCopilotService : IAiCopilotService
             };
             var payloadJson = JsonSerializer.Serialize(payload);
 
-            var trimmedKey = apiKey.Trim();
-            var isVertexExpressKey = trimmedKey.StartsWith("AQ.", StringComparison.OrdinalIgnoreCase);
             var models = ResolveGeminiModelChain(pageCtx);
             var hadQuotaOrError = false;
 
             foreach (var model in models)
             {
-                var endpoint = isVertexExpressKey
-                    ? $"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={Uri.EscapeDataString(trimmedKey)}"
-                    : $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(trimmedKey)}";
+                var endpoint = GeminiConfigHelper.BuildGenerateContentEndpoint(apiKey, model);
 
                 try
                 {

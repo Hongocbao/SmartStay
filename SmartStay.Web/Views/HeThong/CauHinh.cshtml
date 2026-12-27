@@ -23,6 +23,16 @@
 
 <div id="ssSettingsAlert" class="alert d-none rounded-3 py-2 px-3 mb-3 fs-7" role="status"></div>
 
+<!-- u250: Unsaved Changes Sticky Bar -->
+<div id="ssUnsavedBar" class="ss-u250-bar" role="status" aria-live="polite">
+    <span class="ss-u250-dot" aria-hidden="true"></span>
+    <span class="ss-u250-tx" id="ssUnsavedText">Có thay đổi chưa lưu</span>
+    <div class="ss-u250-actions">
+        <button type="button" class="ss-u250-discard" id="btnDiscardSettings" onclick="discardUnsavedSettings()">Hủy thay đổi</button>
+        <button type="button" class="ss-u250-save" id="btnQuickSaveSettings" onclick="saveAllSettings()">Lưu cấu hình</button>
+    </div>
+</div>
+
 <!-- 4 Clean Navigation Tabs -->
 <div class="card-custom p-2 mb-3">
     <ul class="nav nav-pills flex-nowrap overflow-auto gap-1" id="ssSettingsTabs" role="tablist">
@@ -120,12 +130,22 @@
                         <input type="number" min="0" step="10000" class="form-control ss-tabular" id="cfgFixedServiceFee" value="@((long)Model.FixedServiceFee)" />
                     </div>
 
-                    <div class="p-3 rounded-3 border d-flex align-items-center gap-3 mt-3" id="ssQrPreviewBox">
-                        <img id="ssQrPreviewImg" src="" alt="Xem trước mã VietQR" style="width: 96px; height: 96px; border-radius: 10px; background: #fff; padding: 4px; object-fit: contain;" />
-                        <div class="min-w-0">
+                    <div class="p-3 rounded-3 border d-flex flex-wrap flex-sm-nowrap align-items-center gap-3 mt-3 overflow-hidden" id="ssQrPreviewBox">
+                        <div class="ss-u478-qr">
+                            <span class="ss-u478-br" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                            <img id="ssQrPreviewImg" src="" alt="Xem trước mã VietQR" style="width: 90px; height: 90px; border-radius: 8px; background: #fff; object-fit: contain;" />
+                        </div>
+                        <div class="min-w-0 flex-grow-1" style="overflow-wrap: anywhere;">
                             <div class="fw-semibold fs-7 mb-1">Xem trước VietQR động</div>
-                            <div class="text-muted fs-8 text-truncate" id="ssQrPreviewMeta">--</div>
-                            <div class="text-muted fs-9 mt-1">Thử nghiệm mẫu 1.500.000 đ • SMARTSTAY TEST</div>
+                            <div class="text-muted fs-8 text-break ss-tabular" id="ssQrPreviewMeta">--</div>
+                            <div class="text-muted fs-9 mt-1 mb-2">Thử nghiệm mẫu 1.500.000 đ · SMARTSTAY TEST</div>
+                            <button type="button" class="ss-u008-btn" onclick="window.SmartStayCopy(this, document.getElementById('cfgAccountNumber')?.value || '', 'Số tài khoản VietQR')" aria-label="Sao chép số tài khoản VietQR">
+                                <span class="ss-u008-ic-wrap" aria-hidden="true">
+                                    <svg class="ss-u008-cp" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>
+                                    <svg class="ss-u008-ok" viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg>
+                                </span>
+                                <span class="ss-u008-lbl">Sao chép STK</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -284,10 +304,83 @@
 
     function showSettingsAlert(message, isError) {
         const el = document.getElementById('ssSettingsAlert');
-        if (!el) return;
-        el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} rounded-3 py-2 px-3 mb-3 fs-7`;
-        el.textContent = message;
-        el.classList.remove('d-none');
+        if (el) {
+            el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} rounded-3 py-2 px-3 mb-3 fs-7`;
+            el.textContent = message;
+            el.classList.remove('d-none');
+        }
+        if (window.ssToast) {
+            window.ssToast(message, isError ? 'error' : 'success');
+        }
+    }
+
+    const SS_TRACKED_SETTING_IDS = [
+        'cfgBuildingName', 'cfgHotline', 'cfgBuildingAddress', 'cfgMeterClosingDay', 'cfgDueDays',
+        'cfgBankBin', 'cfgAccountNumber', 'cfgAccountHolder', 'cfgFixedServiceFee',
+        'cfgElec1', 'cfgElec2', 'cfgElec3', 'cfgElec4',
+        'cfgWater1', 'cfgWater2', 'cfgWater3',
+        'cfgSlaUrgent', 'cfgSlaHigh', 'cfgSlaMedium', 'cfgSlaLow',
+        'cfgAllowSelfRegister', 'cfgChatMaxImageMb'
+    ];
+    let ssSettingsSnapshot = {};
+
+    function readFieldValue(el) {
+        if (!el) return '';
+        if (el.type === 'checkbox') return el.checked ? '1' : '0';
+        return String(el.value ?? '');
+    }
+
+    function captureSettingsSnapshot() {
+        const snap = {};
+        SS_TRACKED_SETTING_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) snap[id] = readFieldValue(el);
+        });
+        ssSettingsSnapshot = snap;
+    }
+
+    function getChangedSettingIds() {
+        return SS_TRACKED_SETTING_IDS.filter(id => {
+            const el = document.getElementById(id);
+            if (!el || el.disabled) return false;
+            return readFieldValue(el) !== (ssSettingsSnapshot[id] ?? '');
+        });
+    }
+
+    function updateUnsavedBar() {
+        const bar = document.getElementById('ssUnsavedBar');
+        const txt = document.getElementById('ssUnsavedText');
+        if (!bar || !txt) return;
+        const changed = getChangedSettingIds();
+        bar.classList.remove('is-ok', 'is-warn');
+        if (changed.length > 0) {
+            txt.textContent = `Bạn có ${changed.length} thay đổi cấu hình chưa lưu`;
+            bar.classList.add('is-dirty');
+        } else {
+            bar.classList.remove('is-dirty');
+        }
+    }
+
+    function discardUnsavedSettings() {
+        const changed = getChangedSettingIds();
+        changed.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const orig = ssSettingsSnapshot[id] ?? '';
+            if (el.type === 'checkbox') {
+                el.checked = orig === '1';
+            } else {
+                el.value = orig;
+            }
+            el.classList.remove('ss-u250-flash');
+            void el.offsetWidth;
+            el.classList.add('ss-u250-flash');
+        });
+        refreshQrPreview();
+        updateUnsavedBar();
+        if (window.ssToast && changed.length > 0) {
+            window.ssToast(`Đã hoàn tác ${changed.length} thay đổi chưa lưu.`, 'info');
+        }
     }
 
     function refreshQrPreview() {
@@ -348,6 +441,16 @@
                 throw new Error((data && data.message) || `HTTP ${res.status}`);
             }
             showSettingsAlert(data.message || 'Đã lưu toàn bộ cấu hình hệ thống xuống Supabase!', false);
+            captureSettingsSnapshot();
+            const unsavedBar = document.getElementById('ssUnsavedBar');
+            const unsavedTxt = document.getElementById('ssUnsavedText');
+            if (unsavedBar && unsavedBar.classList.contains('is-dirty')) {
+                unsavedBar.classList.add('is-ok');
+                if (unsavedTxt) unsavedTxt.textContent = 'Đã lưu cấu hình thành công';
+                setTimeout(() => {
+                    unsavedBar.classList.remove('is-dirty', 'is-ok');
+                }, 1100);
+            }
         } catch (err) {
             showSettingsAlert(`Không thể lưu cấu hình: ${err.message}`, true);
         } finally {
@@ -437,6 +540,17 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         refreshQrPreview();
+        captureSettingsSnapshot();
+        SS_TRACKED_SETTING_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('input', updateUnsavedBar);
+            el.addEventListener('change', updateUnsavedBar);
+        });
+
+        if (window.initSmartStayU416Tabs) {
+            window.initSmartStayU416Tabs('#ssSettingsTabs');
+        }
 
         const tabButtons = document.querySelectorAll('#ssSettingsTabs button[data-bs-toggle="pill"]');
         tabButtons.forEach(btn => {

@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_grid_background.dart';
+import '../../widgets/smartstay_lucian_widgets.dart';
 
 enum _LoginBtnState { idle, busy, ok }
 
@@ -1448,6 +1449,13 @@ class _LoginScreenState extends State<LoginScreen>
             ),
           ),
         ],
+      ),
+      const SizedBox(height: 10),
+      SmartStayPasswordStrengthMeter(
+        passwordController: _regPassCtrl,
+        confirmController: _regConfirmPassCtrl,
+        minLength: 6,
+        forceDarkSurface: true,
       ),
       const SizedBox(height: 10),
 

@@ -145,6 +145,10 @@ class SmartStayColors {
   static Color accentOf(BuildContext context) =>
       isDark(context) ? accentTextDark : accent;
 
+  /// Màu nhấn đậm dùng làm nền nút/thumb chứa chữ hoặc icon trắng (contrast >= 6:1 cả 2 chế độ).
+  static Color accentFillOf(BuildContext context) =>
+      isDark(context) ? accentFillDark : accent;
+
   static Color accentSoftOf(BuildContext context) =>
       isDark(context) ? accentSoftDark : accentSoft;
 
