@@ -506,4 +506,171 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets(
+    'Zalo-style group features: @mention picker, rich mention highlight, rename group, add/remove/transfer member, and search messages',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.now();
+      final auth = AuthProvider()
+        ..setSessionForTest(
+          user: makeResident(),
+          contract: null,
+          roommates: const [],
+        );
+      final room = makeGroupRoom();
+      final social = SocialChatProvider()
+        ..setSocialStateForTest(
+          rooms: [room],
+          friends: const [
+            FriendshipItem(
+              friendshipId: 1,
+              userId: 502,
+              fullName: 'Lê Minh Khôi',
+              phone: '0901000502',
+              roomCode: 'P.302',
+              status: 'accepted',
+              isOnline: true,
+            ),
+            FriendshipItem(
+              friendshipId: 2,
+              userId: 503,
+              fullName: 'Phạm Thu Hà',
+              phone: '0901000503',
+              roomCode: 'P.304',
+              status: 'accepted',
+              isOnline: true,
+            ),
+          ],
+        )
+        ..setRoomMessagesForTest(101, [
+          ChatMessageItem(
+            messageId: 71,
+            roomId: 101,
+            senderId: 502,
+            senderName: 'Lê Minh Khôi',
+            isMine: false,
+            messageType: 'text',
+            content: 'Nhờ @Trần Văn Nam và @Mọi người xem giúp nhé!',
+            createdAt: now.subtract(const Duration(minutes: 2)),
+          ),
+        ]);
+      addTearDown(auth.dispose);
+      addTearDown(social.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<SocialChatProvider>.value(value: social),
+          ],
+          child: MaterialApp(
+            theme: SmartStayTheme.light(),
+            home: Scaffold(body: ChatConversationPane(room: room)),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // 1. Rich mention bubble renders cleanly
+      expect(
+        find.textContaining('@Trần Văn Nam'),
+        findsOneWidget,
+      );
+
+      // 2. Click @ button -> Zalo-style mention popup shows @Mọi người and Lê Minh Khôi
+      expect(find.byKey(const Key('composer_mention_btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('composer_mention_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_mention_popup')), findsOneWidget);
+      expect(find.byKey(const Key('mention_option_all')), findsOneWidget);
+      expect(find.byKey(const Key('mention_option_502')), findsOneWidget);
+
+      // Filter with diacritic-insensitive query "@khoi" -> matches Lê Minh Khôi
+      final textFieldFinder = find.byType(TextField).first;
+      await tester.enterText(textFieldFinder, '@khoi');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mention_option_502')), findsOneWidget);
+      expect(find.byKey(const Key('mention_option_all')), findsNothing);
+
+      // Tap member option -> replaces "@khoi" with "@Lê Minh Khôi " and closes popup
+      await tester.tap(find.byKey(const Key('mention_option_502')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_mention_popup')), findsNothing);
+      final tf = tester.widget<TextField>(textFieldFinder);
+      expect(tf.controller?.text, '@Lê Minh Khôi ');
+
+      // 3. Click header gear button "Cài đặt nhóm" -> opens Info Panel with Settings card expanded!
+      expect(find.byKey(const Key('header_group_settings_btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('header_group_settings_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('info_group_settings_card')), findsOneWidget);
+      expect(find.byKey(const Key('info_quick_rename')), findsOneWidget);
+      expect(find.byKey(const Key('info_quick_add_member')), findsOneWidget);
+      expect(find.byKey(const Key('info_quick_search_msg')), findsOneWidget);
+      expect(find.byKey(const Key('info_quick_settings')), findsOneWidget);
+
+      // Toggle Pin & Mute settings switches
+      await tester.tap(find.byKey(const Key('info_setting_pin_switch')));
+      await tester.pumpAndSettle();
+      expect(social.isRoomPinned(101), isTrue);
+      await tester.tap(find.byKey(const Key('info_setting_mute_switch')));
+      await tester.pumpAndSettle();
+      expect(social.isRoomMuted(101), isTrue);
+
+      // Collapse Settings card cleanly via "Cài đặt" quick button
+      await tester.tap(find.byKey(const Key('info_quick_settings')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('info_group_settings_card')), findsNothing);
+      expect(find.byKey(const Key('info_dissolve_group_btn')), findsOneWidget);
+
+      // 4. Click "Đổi tên" -> Rename Group dialog opens pre-filled with current room name
+      await tester.tap(find.byKey(const Key('info_quick_rename')));
+      await tester.pumpAndSettle();
+      expect(find.text('Đổi tên nhóm'), findsOneWidget);
+      final renameField = tester.widget<TextField>(
+        find.byKey(const Key('rename_group_input')),
+      );
+      expect(renameField.controller?.text, 'Hội cư dân Tầng 3');
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+
+      // 5. Click "Thêm TV" -> Add Members dialog shows friend NOT yet in group (Phạm Thu Hà)
+      await tester.tap(find.byKey(const Key('info_quick_add_member')));
+      await tester.pumpAndSettle();
+      expect(find.text('Thêm thành viên vào nhóm'), findsOneWidget);
+      expect(find.byKey(const Key('add_member_cb_503')), findsOneWidget);
+      expect(find.byKey(const Key('add_member_cb_502')), findsNothing);
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+
+      // 6. Member action menu (⋮) for Lê Minh Khôi shows Tag, Transfer Owner, and Remove
+      await tester.tap(find.byKey(const Key('member_menu_502')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tag @Lê Minh Khôi'), findsOneWidget);
+      expect(find.text('Chuyển quyền trưởng nhóm'), findsOneWidget);
+      expect(find.text('Xóa khỏi nhóm'), findsOneWidget);
+      await tester.tap(find.text('Tag @Lê Minh Khôi'));
+      await tester.pumpAndSettle();
+      expect(tf.controller?.text, contains('@Lê Minh Khôi'));
+
+      // 7. Click "Tìm tin" -> inline message search filters live
+      await tester.tap(find.byKey(const Key('info_quick_search_msg')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('info_search_msg_input')),
+        'xem giup',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('xem giúp nhé'), findsAtLeastNWidgets(2));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 }

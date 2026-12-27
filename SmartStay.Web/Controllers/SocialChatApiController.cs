@@ -728,11 +728,171 @@ public sealed class SocialChatApiController : ControllerBase
         });
     }
 
+    private async Task BroadcastRoomUpdatedAsync(long roomId, string action, int actorUserId, CancellationToken ct)
+    {
+        if (_hubContext == null) return;
+        try
+        {
+            await _hubContext.Clients.All.SendAsync("ChatRoomUpdated", new
+            {
+                roomId,
+                action,
+                actorUserId,
+                updatedAtUtc = DateTime.UtcNow
+            }, ct);
+        }
+        catch
+        {
+            // Bỏ qua lỗi broadcast tạm thời
+        }
+    }
+
+    private async Task BroadcastSystemMessageAsync(long roomId, long messageId, int senderId, CancellationToken ct)
+    {
+        if (_hubContext == null) return;
+        try
+        {
+            await _hubContext.Clients.All.SendAsync("ChatMessageCreated", new
+            {
+                roomId,
+                messageId,
+                senderId
+            }, ct);
+        }
+        catch
+        {
+            // Bỏ qua lỗi broadcast tạm thời
+        }
+    }
+
+    [HttpPatch("api/chat/rooms/{roomId:long}")]
+    [HttpPut("api/chat/rooms/{roomId:long}")]
+    public async Task<IActionResult> UpdateGroupRoom(long roomId, [FromBody] UpdateGroupRoomRequest req, CancellationToken ct)
+    {
+        var uid = GetCurrentUserId();
+        if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var penalty = await _penalties.GetActivePenaltyAsync(uid.Value, "chat", ct);
+        if (penalty != null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                errorCode = "USER_PENALIZED",
+                message = _penalties.FormatBlockedMessage(penalty, "chat"),
+                penalty
+            });
+        }
+
+        var room = await _db.ChatRooms.Include(r => r.Members).FirstOrDefaultAsync(r => r.Id == roomId, ct);
+        if (room == null || room.RoomType != "group")
+            return NotFound(new { success = false, message = "Không tìm thấy nhóm chat." });
+        if (!room.Members.Any(m => m.UserId == uid.Value))
+            return Forbid();
+
+        var nameChanged = false;
+        var avatarChanged = false;
+
+        if (req.Name != null)
+        {
+            var trimmedName = req.Name.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedName) || trimmedName.Length > 120)
+                return BadRequest(new { success = false, message = "Tên nhóm phải có từ 1 đến 120 ký tự." });
+            if (!string.Equals(room.Name, trimmedName, StringComparison.Ordinal))
+            {
+                room.Name = trimmedName;
+                nameChanged = true;
+            }
+        }
+
+        if (req.AvatarUrl != null)
+        {
+            var trimmedAvatar = req.AvatarUrl.Trim();
+            if (trimmedAvatar.Length > 500)
+                return BadRequest(new { success = false, message = "Đường dẫn ảnh nhóm quá dài." });
+            if (trimmedAvatar.Length > 0 &&
+                !trimmedAvatar.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                !trimmedAvatar.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !trimmedAvatar.StartsWith("/", StringComparison.Ordinal))
+            {
+                return BadRequest(new { success = false, message = "Đường dẫn ảnh đại diện nhóm không hợp lệ." });
+            }
+            var nextAvatar = trimmedAvatar.Length == 0 ? null : trimmedAvatar;
+            if (!string.Equals(room.AvatarUrl, nextAvatar, StringComparison.Ordinal))
+            {
+                room.AvatarUrl = nextAvatar;
+                avatarChanged = true;
+            }
+        }
+
+        if (!nameChanged && !avatarChanged)
+        {
+            return Ok(new
+            {
+                success = true,
+                message = "Thông tin nhóm không có thay đổi.",
+                data = new { roomId = room.Id, name = room.Name, avatarUrl = room.AvatarUrl }
+            });
+        }
+
+        var actorName = await _db.NguoiDungs.AsNoTracking()
+            .Where(u => u.MaNguoiDung == uid.Value)
+            .Select(u => u.HoTen)
+            .FirstOrDefaultAsync(ct) ?? "Thành viên";
+
+        var now = DateTime.UtcNow;
+        room.UpdatedAt = now;
+        var sysText = (nameChanged, avatarChanged) switch
+        {
+            (true, true) => $"{actorName} đã đổi tên nhóm thành \"{room.Name}\" và cập nhật ảnh đại diện.",
+            (true, false) => $"{actorName} đã đổi tên nhóm thành \"{room.Name}\".",
+            _ => $"{actorName} đã cập nhật ảnh đại diện nhóm."
+        };
+        var sysMsg = new ChatMessage
+        {
+            RoomId = roomId,
+            SenderId = uid.Value,
+            MessageType = "system",
+            Content = sysText,
+            CreatedAt = now
+        };
+        _db.ChatMessages.Add(sysMsg);
+        await _db.SaveChangesAsync(ct);
+
+        await BroadcastRoomUpdatedAsync(roomId, "info_updated", uid.Value, ct);
+        await BroadcastSystemMessageAsync(roomId, sysMsg.Id, uid.Value, ct);
+
+        return Ok(new
+        {
+            success = true,
+            message = "Đã cập nhật thông tin nhóm.",
+            data = new
+            {
+                roomId = room.Id,
+                name = room.Name,
+                avatarUrl = room.AvatarUrl,
+                updatedAtUtc = DateTime.SpecifyKind(room.UpdatedAt, DateTimeKind.Utc)
+            }
+        });
+    }
+
     [HttpPost("api/chat/rooms/{roomId:long}/members")]
     public async Task<IActionResult> AddGroupMembers(long roomId, [FromBody] AddGroupMembersRequest req, CancellationToken ct)
     {
         var uid = GetCurrentUserId();
         if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var penalty = await _penalties.GetActivePenaltyAsync(uid.Value, "chat", ct);
+        if (penalty != null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                errorCode = "USER_PENALIZED",
+                message = _penalties.FormatBlockedMessage(penalty, "chat"),
+                penalty
+            });
+        }
 
         var room = await _db.ChatRooms.Include(r => r.Members).FirstOrDefaultAsync(r => r.Id == roomId, ct);
         if (room == null || room.RoomType != "group")
@@ -742,19 +902,49 @@ public sealed class SocialChatApiController : ControllerBase
 
         var existingSet = room.Members.Select(m => m.UserId).ToHashSet();
         var toAdd = (req.UserIds ?? new List<int>()).Where(id => id > 0 && !existingSet.Contains(id)).Distinct().ToList();
-        var validIds = await _db.NguoiDungs.AsNoTracking()
+        var validUsers = await _db.NguoiDungs.AsNoTracking()
             .Where(u => toAdd.Contains(u.MaNguoiDung) && u.DangHoatDong)
-            .Select(u => u.MaNguoiDung)
+            .Select(u => new { u.MaNguoiDung, u.HoTen })
             .ToListAsync(ct);
 
-        var now = DateTime.UtcNow;
-        foreach (var id in validIds)
+        if (validUsers.Count == 0)
         {
-            _db.ChatRoomMembers.Add(new ChatRoomMember { RoomId = roomId, UserId = id, Role = "member", JoinedAt = now });
+            return Ok(new { success = true, addedCount = 0, addedNames = Array.Empty<string>(), message = "Các thành viên đã có trong nhóm." });
         }
+
+        var actorName = await _db.NguoiDungs.AsNoTracking()
+            .Where(u => u.MaNguoiDung == uid.Value)
+            .Select(u => u.HoTen)
+            .FirstOrDefaultAsync(ct) ?? "Thành viên";
+
+        var now = DateTime.UtcNow;
+        foreach (var u in validUsers)
+        {
+            _db.ChatRoomMembers.Add(new ChatRoomMember { RoomId = roomId, UserId = u.MaNguoiDung, Role = "member", JoinedAt = now });
+        }
+        var addedNames = validUsers.Select(u => u.HoTen).ToList();
+        var sysMsg = new ChatMessage
+        {
+            RoomId = roomId,
+            SenderId = uid.Value,
+            MessageType = "system",
+            Content = $"{actorName} đã thêm {string.Join(", ", addedNames)} vào nhóm.",
+            CreatedAt = now
+        };
+        _db.ChatMessages.Add(sysMsg);
         room.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);
-        return Ok(new { success = true, addedCount = validIds.Count });
+
+        await BroadcastRoomUpdatedAsync(roomId, "members_added", uid.Value, ct);
+        await BroadcastSystemMessageAsync(roomId, sysMsg.Id, uid.Value, ct);
+
+        return Ok(new
+        {
+            success = true,
+            addedCount = validUsers.Count,
+            addedNames,
+            message = $"Đã thêm {validUsers.Count} thành viên vào nhóm."
+        });
     }
 
     [HttpDelete("api/chat/rooms/{roomId:long}/members/{targetUserId:int}")]
@@ -775,10 +965,163 @@ public sealed class SocialChatApiController : ControllerBase
         var target = room.Members.FirstOrDefault(m => m.UserId == targetUserId);
         if (target == null) return NotFound(new { success = false, message = "Thành viên không có trong nhóm." });
 
+        var lookupIds = new HashSet<int> { uid.Value, targetUserId };
+        ChatRoomMember? promotedOwner = null;
+        if (target.Role == "owner")
+        {
+            promotedOwner = room.Members
+                .Where(m => m.UserId != targetUserId)
+                .OrderBy(m => m.JoinedAt)
+                .ThenBy(m => m.UserId)
+                .FirstOrDefault();
+            if (promotedOwner != null)
+            {
+                promotedOwner.Role = "owner";
+                lookupIds.Add(promotedOwner.UserId);
+            }
+        }
+
+        var nameMap = await _db.NguoiDungs.AsNoTracking()
+            .Where(u => lookupIds.Contains(u.MaNguoiDung))
+            .ToDictionaryAsync(u => u.MaNguoiDung, u => u.HoTen, ct);
+
+        var actorName = nameMap.TryGetValue(uid.Value, out var an) ? an : "Thành viên";
+        var targetName = nameMap.TryGetValue(targetUserId, out var tn) ? tn : "Thành viên";
+
         _db.ChatRoomMembers.Remove(target);
-        room.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        room.UpdatedAt = now;
+
+        string sysText;
+        if (targetUserId == uid.Value)
+        {
+            if (promotedOwner != null)
+            {
+                var nextOwnerName = nameMap.TryGetValue(promotedOwner.UserId, out var on) ? on : "Thành viên";
+                sysText = $"{actorName} đã rời khỏi nhóm. {nextOwnerName} trở thành trưởng nhóm mới.";
+            }
+            else
+            {
+                sysText = $"{actorName} đã rời khỏi nhóm.";
+            }
+        }
+        else
+        {
+            sysText = $"{actorName} đã mời {targetName} ra khỏi nhóm.";
+        }
+
+        var sysMsg = new ChatMessage
+        {
+            RoomId = roomId,
+            SenderId = uid.Value,
+            MessageType = "system",
+            Content = sysText,
+            CreatedAt = now
+        };
+        _db.ChatMessages.Add(sysMsg);
         await _db.SaveChangesAsync(ct);
-        return Ok(new { success = true, message = targetUserId == uid.Value ? "Bạn đã rời khỏi nhóm." : "Đã xóa thành viên khỏi nhóm." });
+
+        await BroadcastRoomUpdatedAsync(roomId, targetUserId == uid.Value ? "member_left" : "member_removed", uid.Value, ct);
+        await BroadcastSystemMessageAsync(roomId, sysMsg.Id, uid.Value, ct);
+
+        return Ok(new
+        {
+            success = true,
+            newOwnerUserId = promotedOwner?.UserId,
+            message = targetUserId == uid.Value ? "Bạn đã rời khỏi nhóm." : $"Đã xóa {targetName} khỏi nhóm."
+        });
+    }
+
+    [HttpPost("api/chat/rooms/{roomId:long}/transfer-owner")]
+    public async Task<IActionResult> TransferGroupOwner(long roomId, [FromBody] FriendTargetRequest req, CancellationToken ct)
+    {
+        var uid = GetCurrentUserId();
+        if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var room = await _db.ChatRooms.Include(r => r.Members).FirstOrDefaultAsync(r => r.Id == roomId, ct);
+        if (room == null || room.RoomType != "group")
+            return NotFound(new { success = false, message = "Không tìm thấy nhóm chat." });
+
+        var actor = room.Members.FirstOrDefault(m => m.UserId == uid.Value);
+        if (actor == null) return Forbid();
+        if (actor.Role != "owner")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chỉ trưởng nhóm hiện tại mới được chuyển quyền trưởng nhóm." });
+
+        if (req.TargetUserId <= 0 || req.TargetUserId == uid.Value)
+            return BadRequest(new { success = false, message = "Vui lòng chọn một thành viên khác trong nhóm." });
+
+        var target = room.Members.FirstOrDefault(m => m.UserId == req.TargetUserId);
+        if (target == null)
+            return NotFound(new { success = false, message = "Thành viên không có trong nhóm." });
+
+        var nameMap = await _db.NguoiDungs.AsNoTracking()
+            .Where(u => u.MaNguoiDung == uid.Value || u.MaNguoiDung == req.TargetUserId)
+            .ToDictionaryAsync(u => u.MaNguoiDung, u => u.HoTen, ct);
+
+        var actorName = nameMap.TryGetValue(uid.Value, out var an) ? an : "Trưởng nhóm";
+        var targetName = nameMap.TryGetValue(req.TargetUserId, out var tn) ? tn : "Thành viên";
+
+        actor.Role = "member";
+        target.Role = "owner";
+        var now = DateTime.UtcNow;
+        room.UpdatedAt = now;
+
+        var sysMsg = new ChatMessage
+        {
+            RoomId = roomId,
+            SenderId = uid.Value,
+            MessageType = "system",
+            Content = $"{actorName} đã chuyển quyền Trưởng nhóm cho {targetName}.",
+            CreatedAt = now
+        };
+        _db.ChatMessages.Add(sysMsg);
+        await _db.SaveChangesAsync(ct);
+
+        await BroadcastRoomUpdatedAsync(roomId, "owner_transferred", uid.Value, ct);
+        await BroadcastSystemMessageAsync(roomId, sysMsg.Id, uid.Value, ct);
+
+        return Ok(new { success = true, message = $"Đã chuyển quyền Trưởng nhóm cho {targetName}." });
+    }
+
+    [HttpDelete("api/chat/rooms/{roomId:long}")]
+    public async Task<IActionResult> DissolveGroupRoom(long roomId, CancellationToken ct)
+    {
+        var uid = GetCurrentUserId();
+        if (!uid.HasValue) return Unauthorized(new { success = false, message = "Chưa đăng nhập." });
+
+        var room = await _db.ChatRooms.Include(r => r.Members).FirstOrDefaultAsync(r => r.Id == roomId, ct);
+        if (room == null || room.RoomType != "group")
+            return NotFound(new { success = false, message = "Không tìm thấy nhóm chat." });
+
+        var actor = room.Members.FirstOrDefault(m => m.UserId == uid.Value);
+        if (actor == null || actor.Role != "owner")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chỉ trưởng nhóm mới có quyền giải tán nhóm." });
+
+        var msgIds = await _db.ChatMessages.Where(m => m.RoomId == roomId).Select(m => m.Id).ToListAsync(ct);
+        if (msgIds.Count > 0)
+        {
+            var reactions = await _db.ChatMessageReactions.Where(r => msgIds.Contains(r.MessageId)).ToListAsync(ct);
+            if (reactions.Count > 0) _db.ChatMessageReactions.RemoveRange(reactions);
+            var msgs = await _db.ChatMessages.Where(m => m.RoomId == roomId).ToListAsync(ct);
+            _db.ChatMessages.RemoveRange(msgs);
+        }
+        _db.ChatRoomMembers.RemoveRange(room.Members);
+        _db.ChatRooms.Remove(room);
+        await _db.SaveChangesAsync(ct);
+
+        if (_hubContext != null)
+        {
+            try
+            {
+                await _hubContext.Clients.All.SendAsync("ChatRoomDeleted", new { roomId, dissolvedBy = uid.Value }, ct);
+            }
+            catch
+            {
+                // Bỏ qua lỗi broadcast tạm thời
+            }
+        }
+
+        return Ok(new { success = true, message = "Đã giải tán nhóm chat." });
     }
 
     // ======================== 3. TIN NHẮN, ẢNH (chat-media) & GỌI VIDEO ========================
@@ -1095,7 +1438,9 @@ public sealed class SocialChatApiController : ControllerBase
                 {
                     roomId = entity.RoomId,
                     messageId = entity.Id,
-                    senderId = entity.SenderId
+                    senderId = entity.SenderId,
+                    mentionedUserIds = req.MentionedUserIds ?? new List<int>(),
+                    mentionAll = req.MentionAll
                 }, ct);
             }
             catch
@@ -1415,6 +1760,12 @@ public sealed class CreateGroupRoomRequest
     public List<int>? MemberIds { get; set; }
 }
 
+public sealed class UpdateGroupRoomRequest
+{
+    public string? Name { get; set; }
+    public string? AvatarUrl { get; set; }
+}
+
 public sealed class AddGroupMembersRequest
 {
     public List<int>? UserIds { get; set; }
@@ -1425,6 +1776,8 @@ public sealed class SendChatMessageRequest
     public string? MessageType { get; set; } = "text";
     public string? Content { get; set; }
     public string? MediaUrl { get; set; }
+    public List<int>? MentionedUserIds { get; set; }
+    public bool MentionAll { get; set; }
 }
 
 public sealed class UploadChatImageRequest

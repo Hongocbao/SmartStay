@@ -39,6 +39,23 @@ String socialInitials(String fullName) {
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
+/// Chuẩn hóa chuỗi tiếng Việt bỏ dấu để tìm kiếm / tag tên @ mượt như Zalo.
+String _foldVietnamese(String input) {
+  const src =
+      'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ'
+      'ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ';
+  const dst =
+      'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd'
+      'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+  final sb = StringBuffer();
+  for (var i = 0; i < input.length; i++) {
+    final ch = input[i];
+    final idx = src.indexOf(ch);
+    sb.write(idx >= 0 ? dst[idx] : ch.toLowerCase());
+  }
+  return sb.toString();
+}
+
 /// Thời gian gọn kiểu Messenger: hôm nay -> "14:05", khác ngày -> "12/10".
 String socialShortTime(DateTime t) {
   final now = DateTime.now();
@@ -156,19 +173,145 @@ class ChatConversationPane extends StatefulWidget {
 
 class _ChatConversationPaneState extends State<ChatConversationPane> {
   final _msgController = TextEditingController();
+  final _msgFocusNode = FocusNode();
   final _scrollController = ScrollController();
   Timer? _pollTimer;
   bool _sending = false;
   bool _uploadingImage = false;
   bool _uploadingVideo = false;
+  bool _updatingGroupAvatar = false;
   bool _polling = false;
   bool _showInfo = false;
+  bool _infoOpenSettings = false;
   bool _showComposerEmojiPicker = false;
+  String? _mentionQuery;
+  int _mentionStartOffset = -1;
   int? _hoveredMessageId;
   int? _activeMenuMessageId;
   int _lastMessageCount = 0;
   final Map<int, GlobalKey> _reactionAnchorKeys = {};
   final Map<int, GlobalKey> _moreButtonKeys = {};
+
+  ChatRoomModel get _currentRoom {
+    if (!mounted) return widget.room;
+    final prov = context.read<SocialChatProvider>();
+    return prov.rooms.where((r) => r.roomId == _roomId).firstOrNull ?? widget.room;
+  }
+
+  void _onComposerChanged() {
+    if (!mounted) return;
+    final room = _currentRoom;
+    if (!room.isGroup) {
+      if (_mentionQuery != null) {
+        setState(() {
+          _mentionQuery = null;
+          _mentionStartOffset = -1;
+        });
+      }
+      return;
+    }
+
+    final text = _msgController.text;
+    final sel = _msgController.selection;
+    final cursor = (sel.isValid && sel.baseOffset >= 0 && sel.baseOffset <= text.length)
+        ? sel.baseOffset
+        : text.length;
+
+    final beforeCursor = text.substring(0, cursor);
+    final atIndex = beforeCursor.lastIndexOf('@');
+    if (atIndex >= 0) {
+      final validBoundary = atIndex == 0 || RegExp(r'\s').hasMatch(beforeCursor[atIndex - 1]);
+      final query = beforeCursor.substring(atIndex + 1);
+      final spaceCount = ' '.allMatches(query).length;
+      if (validBoundary && !query.contains('\n') && query.length <= 32 && spaceCount <= 2) {
+        if (_mentionQuery != query || _mentionStartOffset != atIndex) {
+          setState(() {
+            _mentionQuery = query;
+            _mentionStartOffset = atIndex;
+          });
+        }
+        return;
+      }
+    }
+
+    if (_mentionQuery != null) {
+      setState(() {
+        _mentionQuery = null;
+        _mentionStartOffset = -1;
+      });
+    }
+  }
+
+  void _insertMentionText(String displayName) {
+    final text = _msgController.text;
+    final sel = _msgController.selection;
+    final cursor = (sel.isValid && sel.baseOffset >= 0 && sel.baseOffset <= text.length)
+        ? sel.baseOffset
+        : text.length;
+    final replacement = '@$displayName ';
+
+    String next;
+    int nextOffset;
+    if (_mentionStartOffset >= 0 && _mentionStartOffset <= cursor && _mentionStartOffset < text.length) {
+      next = text.replaceRange(_mentionStartOffset, cursor, replacement);
+      nextOffset = _mentionStartOffset + replacement.length;
+    } else {
+      final needsSpace = cursor > 0 && !RegExp(r'\s').hasMatch(text[cursor - 1]);
+      final insert = needsSpace ? ' $replacement' : replacement;
+      next = text.replaceRange(cursor, cursor, insert);
+      nextOffset = cursor + insert.length;
+    }
+
+    setState(() {
+      _mentionQuery = null;
+      _mentionStartOffset = -1;
+      _showComposerEmojiPicker = false;
+    });
+    _msgController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+    _msgFocusNode.requestFocus();
+  }
+
+  void _triggerMentionInComposer() {
+    final text = _msgController.text;
+    final sel = _msgController.selection;
+    final cursor = (sel.isValid && sel.baseOffset >= 0 && sel.baseOffset <= text.length)
+        ? sel.baseOffset
+        : text.length;
+    final needsSpace = cursor > 0 && !RegExp(r'\s').hasMatch(text[cursor - 1]);
+    final insert = needsSpace ? ' @' : '@';
+    final next = text.replaceRange(cursor, cursor, insert);
+    final nextOffset = cursor + insert.length;
+    if (_showComposerEmojiPicker) {
+      setState(() => _showComposerEmojiPicker = false);
+    }
+    _msgController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+    _msgFocusNode.requestFocus();
+  }
+
+  ({List<int> userIds, bool mentionAll}) _extractMentions(String text, ChatRoomModel room) {
+    if (!room.isGroup || !text.contains('@')) {
+      return (userIds: const [], mentionAll: false);
+    }
+    final lower = text.toLowerCase();
+    final mentionAll = lower.contains('@mọi người') ||
+        lower.contains('@moi nguoi') ||
+        RegExp(r'(^|\s)@all(\s|$)', caseSensitive: false).hasMatch(text);
+    final ids = <int>[];
+    for (final mem in room.members) {
+      final name = mem.fullName.trim();
+      if (name.isEmpty) continue;
+      if (lower.contains('@${name.toLowerCase()}')) {
+        ids.add(mem.userId);
+      }
+    }
+    return (userIds: ids, mentionAll: mentionAll);
+  }
 
   GlobalKey _anchorKeyFor(int messageId) =>
       _reactionAnchorKeys.putIfAbsent(messageId, () => GlobalKey());
@@ -266,6 +409,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   @override
   void initState() {
     super.initState();
+    _msgController.addListener(_onComposerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final prov = context.read<SocialChatProvider>();
@@ -286,7 +430,9 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _msgController.removeListener(_onComposerChanged);
     _msgController.dispose();
+    _msgFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -347,9 +493,20 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   Future<void> _sendText() async {
     final text = _msgController.text.trim();
     if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    final room = _currentRoom;
+    final mentions = _extractMentions(text, room);
+    setState(() {
+      _sending = true;
+      _mentionQuery = null;
+      _mentionStartOffset = -1;
+    });
     try {
-      final res = await context.read<SocialChatProvider>().sendTextMessage(_roomId, text);
+      final res = await context.read<SocialChatProvider>().sendTextMessage(
+        _roomId,
+        text,
+        mentionedUserIds: mentions.userIds,
+        mentionAll: mentions.mentionAll,
+      );
       if (!mounted) return;
       if (res.ok) {
         _msgController.clear();
@@ -646,15 +803,148 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     );
   }
 
+  Future<void> _showRenameGroupDialog(ChatRoomModel room) async {
+    final res = await showDialog<({bool ok, String message})>(
+      context: context,
+      builder: (_) => _RenameGroupDialog(
+        roomId: _roomId,
+        initialName: room.name,
+        onError: (msg) => _snack(msg, isError: true),
+      ),
+    );
+    if (!mounted || res == null) return;
+    _snack(res.message, isError: !res.ok);
+  }
+
+  Future<void> _pickAndUpdateGroupAvatar() async {
+    if (_updatingGroupAvatar) return;
+    final picked = await pickImageFile();
+    if (picked == null || !mounted) return;
+    final rawBase64 = picked.dataUrl.isNotEmpty
+        ? picked.dataUrl
+        : (picked.bytes != null ? base64Encode(picked.bytes!) : '');
+    if (rawBase64.isEmpty) return;
+
+    setState(() => _updatingGroupAvatar = true);
+    try {
+      final res = await context.read<SocialChatProvider>().updateGroupAvatarFromImage(
+        roomId: _roomId,
+        base64OrDataUrl: rawBase64,
+        fileName: picked.fileName,
+        contentType: picked.mimeType,
+      );
+      if (!mounted) return;
+      _snack(res.message, isError: !res.ok);
+    } finally {
+      if (mounted) setState(() => _updatingGroupAvatar = false);
+    }
+  }
+
+  Future<void> _showAddMembersDialog(ChatRoomModel room) async {
+    final res = await showDialog<({bool ok, String message})>(
+      context: context,
+      builder: (_) => _AddMembersDialog(
+        roomId: _roomId,
+        existingMemberIds: room.members.map((m) => m.userId).toSet(),
+        onError: (msg) => _snack(msg, isError: true),
+      ),
+    );
+    if (!mounted || res == null) return;
+    _snack(res.message, isError: !res.ok);
+  }
+
+  Future<void> _confirmRemoveMember(ChatRoomModel room, ChatRoomMemberItem member) async {
+    ({bool ok, String message})? removeRes;
+    final ok = await showSmartStayDeleteDialog(
+      context,
+      title: 'Xóa thành viên khỏi nhóm?',
+      message:
+          '${member.fullName} sẽ bị mời ra khỏi nhóm "${room.name}" và không thể đọc tin nhắn mới.',
+      confirmText: 'Xóa khỏi nhóm',
+      cancelText: 'Hủy',
+      onConfirm: () async {
+        removeRes = await context
+            .read<SocialChatProvider>()
+            .removeGroupMember(_roomId, member.userId);
+        if (removeRes?.ok != true) {
+          throw Exception(removeRes?.message ?? 'Không thể xóa thành viên lúc này.');
+        }
+        return true;
+      },
+    );
+    if (!ok || !mounted) return;
+    if (removeRes != null) {
+      _snack(removeRes!.message, isError: !removeRes!.ok);
+    }
+  }
+
+  Future<void> _confirmTransferOwner(ChatRoomModel room, ChatRoomMemberItem member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SmartStayColors.surfaceOf(ctx),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Chuyển quyền Trưởng nhóm?'),
+        content: Text(
+          '${member.fullName} sẽ trở thành Trưởng nhóm "${room.name}" và có quyền quản lý thành viên hoặc giải tán nhóm. Bạn sẽ chuyển thành Thành viên.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Chuyển quyền'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final res = await context
+        .read<SocialChatProvider>()
+        .transferGroupOwner(_roomId, member.userId);
+    if (!mounted) return;
+    _snack(res.message, isError: !res.ok);
+  }
+
+  Future<void> _confirmDissolveGroup(ChatRoomModel room) async {
+    ({bool ok, String message})? dissolveRes;
+    final ok = await showSmartStayDeleteDialog(
+      context,
+      title: 'Giải tán nhóm?',
+      message:
+          'Toàn bộ tin nhắn và thành viên trong nhóm "${room.name}" sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.',
+      confirmText: 'Giải tán nhóm',
+      cancelText: 'Hủy',
+      onConfirm: () async {
+        dissolveRes = await context.read<SocialChatProvider>().dissolveGroup(_roomId);
+        if (dissolveRes?.ok != true) {
+          throw Exception(dissolveRes?.message ?? 'Không thể giải tán nhóm lúc này.');
+        }
+        return true;
+      },
+    );
+    if (!ok || !mounted) return;
+    if (dissolveRes != null) {
+      _snack(dissolveRes!.message, isError: !dissolveRes!.ok);
+      if (dissolveRes!.ok) widget.onLeftRoom?.call();
+    }
+  }
+
   Future<void> _leaveGroup() async {
     final myId = context.read<AuthProvider>().user?.userId;
     if (myId == null) return;
+    final room = _currentRoom;
+    final ownerNote = room.myRole == 'owner' && room.memberCount > 1
+        ? '\nQuyền Trưởng nhóm sẽ tự động bàn giao cho thành viên tham gia sớm nhất.'
+        : '';
     ({bool ok, String message})? leaveRes;
     final ok = await showSmartStayDeleteDialog(
       context,
       title: 'Rời nhóm?',
       message:
-          'Bạn sẽ không còn nhận tin nhắn từ nhóm "${widget.room.name}".',
+          'Bạn sẽ không còn nhận tin nhắn từ nhóm "${room.name}".$ownerNote',
       confirmText: 'Rời nhóm',
       cancelText: 'Ở lại',
       onConfirm: () async {
@@ -676,9 +966,27 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     }
   }
 
-  void _openInfo(bool wide, ChatRoomModel room, List<ChatMessageItem> messages) {
+  void _openInfo(
+    bool wide,
+    ChatRoomModel room,
+    List<ChatMessageItem> messages, {
+    bool openSettings = false,
+  }) {
     if (wide) {
-      setState(() => _showInfo = !_showInfo);
+      setState(() {
+        if (openSettings) {
+          if (_showInfo && _infoOpenSettings) {
+            _showInfo = false;
+            _infoOpenSettings = false;
+          } else {
+            _showInfo = true;
+            _infoOpenSettings = true;
+          }
+        } else {
+          _showInfo = !_showInfo;
+          if (!_showInfo) _infoOpenSettings = false;
+        }
+      });
       return;
     }
     showModalBottomSheet<void>(
@@ -689,17 +997,44 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.85,
-        child: _ChatInfoPanel(
-          room: room,
-          messages: messages,
-          myUserId: context.read<AuthProvider>().user?.userId,
-          onClose: () => Navigator.pop(ctx),
-          onPreviewImage: _showImagePreview,
-          onPreviewVideo: _showVideoPreview,
-          onLeaveGroup: () {
-            Navigator.pop(ctx);
-            _leaveGroup();
+        heightFactor: 0.88,
+        child: Builder(
+          builder: (sheetCtx) {
+            final liveProv = sheetCtx.watch<SocialChatProvider>();
+            final liveRoom =
+                liveProv.rooms.where((r) => r.roomId == _roomId).firstOrNull ?? room;
+            final liveMsgs = liveProv.messagesForRoom(_roomId);
+            return _ChatInfoPanel(
+              room: liveRoom,
+              messages: liveMsgs,
+              myUserId: sheetCtx.read<AuthProvider>().user?.userId,
+              updatingAvatar: _updatingGroupAvatar,
+              initialShowSettings: openSettings,
+              isPinned: liveProv.isRoomPinned(_roomId),
+              isMuted: liveProv.isRoomMuted(_roomId),
+              onTogglePin: () => liveProv.togglePinRoom(_roomId),
+              onToggleMute: () => liveProv.toggleMuteRoom(_roomId),
+              onClose: () => Navigator.pop(ctx),
+              onPreviewImage: _showImagePreview,
+              onPreviewVideo: _showVideoPreview,
+              onRenameGroup: () => _showRenameGroupDialog(liveRoom),
+              onChangeGroupAvatar: _pickAndUpdateGroupAvatar,
+              onAddMembers: () => _showAddMembersDialog(liveRoom),
+              onTagMember: (mem) {
+                Navigator.pop(ctx);
+                _insertMentionText(mem.fullName);
+              },
+              onRemoveMember: (mem) => _confirmRemoveMember(liveRoom, mem),
+              onTransferOwner: (mem) => _confirmTransferOwner(liveRoom, mem),
+              onDissolveGroup: () {
+                Navigator.pop(ctx);
+                _confirmDissolveGroup(liveRoom);
+              },
+              onLeaveGroup: () {
+                Navigator.pop(ctx);
+                _leaveGroup();
+              },
+            );
           },
         ),
       ),
@@ -733,7 +1068,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               if (chatPenalty != null || callPenalty != null)
                 _buildPenaltyBanner(chatPenalty ?? callPenalty!),
               Expanded(child: _buildMessageList(room, messages)),
-              _buildComposer(chatPenalty != null),
+              _buildComposer(room, chatPenalty != null),
             ],
           ),
         );
@@ -744,14 +1079,30 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               Expanded(child: chatColumn),
               VerticalDivider(width: 1, thickness: 1, color: SmartStayColors.borderOf(context)),
               SizedBox(
-                width: 300,
+                width: 316,
                 child: _ChatInfoPanel(
                   room: room,
                   messages: messages,
                   myUserId: context.read<AuthProvider>().user?.userId,
-                  onClose: () => setState(() => _showInfo = false),
+                  updatingAvatar: _updatingGroupAvatar,
+                  initialShowSettings: _infoOpenSettings,
+                  isPinned: prov.isRoomPinned(_roomId),
+                  isMuted: prov.isRoomMuted(_roomId),
+                  onTogglePin: () => prov.togglePinRoom(_roomId),
+                  onToggleMute: () => prov.toggleMuteRoom(_roomId),
+                  onClose: () => setState(() {
+                    _showInfo = false;
+                    _infoOpenSettings = false;
+                  }),
                   onPreviewImage: _showImagePreview,
                   onPreviewVideo: _showVideoPreview,
+                  onRenameGroup: () => _showRenameGroupDialog(room),
+                  onChangeGroupAvatar: _pickAndUpdateGroupAvatar,
+                  onAddMembers: () => _showAddMembersDialog(room),
+                  onTagMember: (mem) => _insertMentionText(mem.fullName),
+                  onRemoveMember: (mem) => _confirmRemoveMember(room, mem),
+                  onTransferOwner: (mem) => _confirmTransferOwner(room, mem),
+                  onDissolveGroup: () => _confirmDissolveGroup(room),
                   onLeaveGroup: _leaveGroup,
                 ),
               ),
@@ -797,51 +1148,79 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               icon: Icon(Icons.arrow_back_rounded, color: SmartStayColors.inkOf(context)),
             ),
-          SocialAvatar(
-            name: room.name,
-            avatarUrl: room.avatarUrl,
-            radius: 20,
-            isGroup: room.isGroup,
-            isOnline: room.isOnline,
-          ),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: SmartStayColors.inkOf(context),
-                  ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _openInfo(wide, room, messages),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: Row(
+                  children: [
+                    SocialAvatar(
+                      name: room.name,
+                      avatarUrl: room.avatarUrl,
+                      radius: 20,
+                      isGroup: room.isGroup,
+                      isOnline: room.isOnline,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            room.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: SmartStayColors.inkOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: (!room.isGroup && room.isOnline)
+                                  ? SmartStayColors.successOf(context)
+                                  : SmartStayColors.mutedInkOf(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: (!room.isGroup && room.isOnline)
-                        ? SmartStayColors.successOf(context)
-                        : SmartStayColors.mutedInkOf(context),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           action(Icons.call_outlined, 'Gọi thoại', () => _startCall(isVideo: false)),
           action(Icons.videocam_outlined, 'Gọi video', () => _startCall(isVideo: true)),
+          if (room.isGroup && wide)
+            IconButton(
+              key: const Key('header_group_settings_btn'),
+              tooltip: 'Cài đặt nhóm',
+              onPressed: () => _openInfo(wide, room, messages, openSettings: true),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              style: (wide && _showInfo && _infoOpenSettings)
+                  ? IconButton.styleFrom(backgroundColor: SmartStayColors.accentSoftOf(context))
+                  : null,
+              icon: Icon(
+                Icons.settings_outlined,
+                size: 21,
+                color: SmartStayColors.accentOf(context),
+              ),
+            ),
           action(
             Icons.info_outline_rounded,
             'Thông tin đoạn chat',
             () => _openInfo(wide, room, messages),
-            active: wide && _showInfo,
+            active: wide && _showInfo && !_infoOpenSettings,
           ),
         ],
       ),
@@ -946,7 +1325,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               children.add(
                 _buildMessageRow(
                   m,
-                  isGroupRoom: room.isGroup,
+                  room: room,
                   isFirst: isFirst,
                   isLast: isLast,
                   maxBubbleWidth: maxBubble,
@@ -1161,14 +1540,84 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     );
   }
 
+  Widget _buildRichMessageText(
+    String text,
+    ChatRoomModel room, {
+    required bool isMe,
+    String? myFullName,
+  }) {
+    final baseStyle = TextStyle(
+      fontSize: 14,
+      height: 1.35,
+      color: isMe ? Colors.white : SmartStayColors.inkOf(context),
+    );
+    if (!text.contains('@')) {
+      return Text(text, style: baseStyle);
+    }
+
+    final mentionTokens = <String>{'@Mọi người', '@All'};
+    for (final mem in room.members) {
+      final n = mem.fullName.trim();
+      if (n.isNotEmpty) mentionTokens.add('@$n');
+    }
+    final sortedTokens = mentionTokens.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final pattern = sortedTokens.map(RegExp.escape).join('|');
+    final regex = RegExp('($pattern)', caseSensitive: false);
+
+    final matches = regex.allMatches(text).toList();
+    if (matches.isEmpty) {
+      return Text(text, style: baseStyle);
+    }
+
+    final myMentionLower = myFullName != null && myFullName.trim().isNotEmpty
+        ? '@${myFullName.trim().toLowerCase()}'
+        : null;
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      final token = text.substring(match.start, match.end);
+      final tokenLower = token.toLowerCase();
+      final tagsMeOrAll = tokenLower == '@mọi người' ||
+          tokenLower == '@all' ||
+          (myMentionLower != null && tokenLower == myMentionLower);
+      spans.add(
+        TextSpan(
+          text: token,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: isMe
+                ? const Color(0xFFFEF08A)
+                : SmartStayColors.accentOf(context),
+            backgroundColor: isMe
+                ? Colors.white.withValues(alpha: 0.16)
+                : (tagsMeOrAll
+                      ? SmartStayColors.accentSoftOf(context)
+                      : Colors.transparent),
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
+  }
+
   Widget _buildMessageRow(
     ChatMessageItem m, {
-    required bool isGroupRoom,
+    required ChatRoomModel room,
     required bool isFirst,
     required bool isLast,
     required double maxBubbleWidth,
   }) {
+    final isGroupRoom = room.isGroup;
     final isMe = m.isMine;
+    final myFullName = context.read<AuthProvider>().user?.fullName;
     final dark = SmartStayColors.isDark(context);
     final otherBubble = dark ? SmartStayColors.surfaceSubtleOf(context) : const Color(0xFFF1F5F9);
     const big = Radius.circular(18);
@@ -1231,13 +1680,11 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
           if (m.content.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-              child: Text(
+              child: _buildRichMessageText(
                 m.content,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.35,
-                  color: isMe ? Colors.white : SmartStayColors.inkOf(context),
-                ),
+                room,
+                isMe: isMe,
+                myFullName: myFullName,
               ),
             ),
         ],
@@ -1337,25 +1784,21 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
           if (m.content.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-              child: Text(
+              child: _buildRichMessageText(
                 m.content,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.35,
-                  color: isMe ? Colors.white : SmartStayColors.inkOf(context),
-                ),
+                room,
+                isMe: isMe,
+                myFullName: myFullName,
               ),
             ),
         ],
       );
     } else {
-      content = Text(
+      content = _buildRichMessageText(
         m.content,
-        style: TextStyle(
-          fontSize: 14,
-          height: 1.35,
-          color: isMe ? Colors.white : SmartStayColors.inkOf(context),
-        ),
+        room,
+        isMe: isMe,
+        myFullName: myFullName,
       );
     }
 
@@ -1448,12 +1891,19 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                     if (isGroupRoom && isFirst)
                       Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 3),
-                        child: Text(
-                          m.senderName,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: SmartStayColors.mutedInkOf(context),
+                        child: Tooltip(
+                          message: 'Bấm để tag @${m.senderName}',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: () => _insertMentionText(m.senderName),
+                            child: Text(
+                              m.senderName,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: SmartStayColors.mutedInkOf(context),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1496,7 +1946,156 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     );
   }
 
-  Widget _buildComposer(bool locked) {
+  Widget _buildMentionPopup(ChatRoomModel room) {
+    final q = _mentionQuery;
+    if (!room.isGroup || q == null) return const SizedBox.shrink();
+    final qFold = _foldVietnamese(q.trim());
+    final myUserId = context.read<AuthProvider>().user?.userId;
+
+    final showAll = qFold.isEmpty ||
+        'all'.contains(qFold) ||
+        'moi nguoi'.contains(qFold) ||
+        'tat ca'.contains(qFold);
+    final candidates = room.members.where((m) {
+      if (m.userId == myUserId) return false;
+      if (qFold.isEmpty) return true;
+      return _foldVietnamese(m.fullName).contains(qFold) ||
+          _foldVietnamese(m.roomCode).contains(qFold);
+    }).toList()
+      ..sort((a, b) {
+        if (a.isOnline != b.isOnline) return a.isOnline ? -1 : 1;
+        return a.fullName.compareTo(b.fullName);
+      });
+
+    if (!showAll && candidates.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      key: const Key('chat_mention_popup'),
+      margin: const EdgeInsets.only(bottom: 8),
+      constraints: const BoxConstraints(maxHeight: 220),
+      decoration: BoxDecoration(
+        color: SmartStayColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SmartStayColors.borderOf(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          type: MaterialType.transparency,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: Text(
+                'Tag tên thành viên trong nhóm',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: SmartStayColors.mutedInkOf(context),
+                ),
+              ),
+            ),
+            if (showAll)
+              ListTile(
+                key: const Key('mention_option_all'),
+                dense: true,
+                minVerticalPadding: 6,
+                leading: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: SmartStayColors.accentSoftOf(context),
+                  child: Icon(
+                    Icons.campaign_outlined,
+                    size: 18,
+                    color: SmartStayColors.accentOf(context),
+                  ),
+                ),
+                title: Text(
+                  '@Mọi người',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: SmartStayColors.accentOf(context),
+                  ),
+                ),
+                subtitle: Text(
+                  'Thông báo đến tất cả ${room.memberCount} thành viên',
+                  style: TextStyle(fontSize: 11.5, color: SmartStayColors.mutedInkOf(context)),
+                ),
+                onTap: () => _insertMentionText('Mọi người'),
+              ),
+            ...candidates.map(
+              (mem) => ListTile(
+                key: Key('mention_option_${mem.userId}'),
+                dense: true,
+                minVerticalPadding: 6,
+                leading: SocialAvatar(
+                  name: mem.fullName,
+                  avatarUrl: mem.avatarUrl,
+                  radius: 16,
+                  isOnline: mem.isOnline,
+                ),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        mem.fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: SmartStayColors.inkOf(context),
+                        ),
+                      ),
+                    ),
+                    if (mem.role == 'owner') ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: SmartStayColors.accentSoftOf(context),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Trưởng nhóm',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: SmartStayColors.accentOf(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: mem.roomCode.isNotEmpty
+                    ? Text(
+                        'Phòng ${mem.roomCode}',
+                        style: TextStyle(fontSize: 11.5, color: SmartStayColors.mutedInkOf(context)),
+                      )
+                    : null,
+                onTap: () => _insertMentionText(mem.fullName),
+              ),
+            ),
+          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposer(ChatRoomModel room, bool locked) {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       decoration: BoxDecoration(
@@ -1509,6 +2108,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (!locked && _mentionQuery != null) _buildMentionPopup(room),
             if (_showComposerEmojiPicker && !locked)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -1526,6 +2126,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               children: [
                 IconButton(
                   tooltip: 'Gửi ảnh',
+                  padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed: (locked || _uploadingImage || _uploadingVideo)
                       ? null
@@ -1540,6 +2141,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                 ),
                 IconButton(
                   tooltip: 'Gửi video',
+                  padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed: (locked || _uploadingVideo || _uploadingImage)
                       ? null
@@ -1555,8 +2157,23 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                           color: SmartStayColors.accentOf(context),
                         ),
                 ),
+                if (room.isGroup)
+                  IconButton(
+                    key: const Key('composer_mention_btn'),
+                    tooltip: 'Tag tên thành viên (@)',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    onPressed: locked ? null : _triggerMentionInComposer,
+                    icon: Icon(
+                      Icons.alternate_email_rounded,
+                      color: _mentionQuery != null
+                          ? SmartStayColors.accentOf(context)
+                          : SmartStayColors.mutedInkOf(context),
+                    ),
+                  ),
                 IconButton(
                   tooltip: 'Chèn Emoji',
+                  padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed: locked
                       ? null
@@ -1576,6 +2193,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                 Expanded(
                   child: TextField(
                     controller: _msgController,
+                    focusNode: _msgFocusNode,
                     enabled: !locked && !_sending,
                     minLines: 1,
                     maxLines: 4,
@@ -1588,11 +2206,13 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                     },
                     style: TextStyle(fontSize: 14, color: SmartStayColors.inkOf(context)),
                     decoration: InputDecoration(
-                      hintText: locked ? 'Tính năng nhắn tin đang bị khóa' : 'Aa',
+                      hintText: locked
+                          ? 'Tính năng nhắn tin đang bị khóa'
+                          : (room.isGroup ? 'Nhập tin nhắn... (gõ @ để tag)' : 'Aa'),
                       isDense: true,
                       filled: true,
                       fillColor: SmartStayColors.inputFillOf(context),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(22),
                         borderSide: BorderSide.none,
@@ -1640,12 +2260,25 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 }
 
-/// Ngăn "Thông tin đoạn chat": thành viên, ảnh đã gửi, nút Rời nhóm.
-class _ChatInfoPanel extends StatelessWidget {
+/// Ngăn "Thông tin đoạn chat" phong cách Zalo: đổi tên/ảnh nhóm, cài đặt nhóm, thêm/xóa thành viên, chuyển quyền, tìm tin nhắn, kho ảnh/video.
+class _ChatInfoPanel extends StatefulWidget {
   final ChatRoomModel room;
   final List<ChatMessageItem> messages;
   final int? myUserId;
+  final bool updatingAvatar;
+  final bool initialShowSettings;
+  final bool isPinned;
+  final bool isMuted;
+  final VoidCallback onTogglePin;
+  final VoidCallback onToggleMute;
   final VoidCallback onClose;
+  final VoidCallback onRenameGroup;
+  final VoidCallback onChangeGroupAvatar;
+  final VoidCallback onAddMembers;
+  final void Function(ChatRoomMemberItem member) onTagMember;
+  final void Function(ChatRoomMemberItem member) onRemoveMember;
+  final void Function(ChatRoomMemberItem member) onTransferOwner;
+  final VoidCallback onDissolveGroup;
   final VoidCallback onLeaveGroup;
   final void Function(String url) onPreviewImage;
   final void Function(String url) onPreviewVideo;
@@ -1654,14 +2287,114 @@ class _ChatInfoPanel extends StatelessWidget {
     required this.room,
     required this.messages,
     required this.myUserId,
+    required this.updatingAvatar,
+    this.initialShowSettings = false,
+    this.isPinned = false,
+    this.isMuted = false,
+    required this.onTogglePin,
+    required this.onToggleMute,
     required this.onClose,
+    required this.onRenameGroup,
+    required this.onChangeGroupAvatar,
+    required this.onAddMembers,
+    required this.onTagMember,
+    required this.onRemoveMember,
+    required this.onTransferOwner,
+    required this.onDissolveGroup,
     required this.onLeaveGroup,
     required this.onPreviewImage,
     required this.onPreviewVideo,
   });
 
   @override
+  State<_ChatInfoPanel> createState() => _ChatInfoPanelState();
+}
+
+class _ChatInfoPanelState extends State<_ChatInfoPanel> {
+  bool _showSearch = false;
+  late bool _showSettings;
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _showSettings = widget.initialShowSettings;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatInfoPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialShowSettings && !oldWidget.initialShowSettings) {
+      _showSettings = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _quickActionBtn({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool active = false,
+  }) {
+    return Expanded(
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: active
+                      ? SmartStayColors.accentOf(context)
+                      : SmartStayColors.surfaceSubtleOf(context),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: active ? Colors.white : SmartStayColors.inkOf(context),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: SmartStayColors.secondaryInkOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final room = widget.room;
+    final messages = widget.messages;
+    final myUserId = widget.myUserId;
+    final isOwner = room.isGroup &&
+        (room.myRole == 'owner' ||
+            room.members.any((m) => m.userId == myUserId && m.role == 'owner'));
+
     final images = messages
         .where((m) => m.messageType == 'image' && (m.mediaUrl?.isNotEmpty ?? false))
         .map((m) => _normalizeChatMediaUrl(m.mediaUrl!))
@@ -1676,19 +2409,43 @@ class _ChatInfoPanel extends StatelessWidget {
         .toList();
     final members = [...room.members]
       ..sort((a, b) {
+        if ((a.role == 'owner') != (b.role == 'owner')) {
+          return a.role == 'owner' ? -1 : 1;
+        }
         if (a.isOnline != b.isOnline) return a.isOnline ? -1 : 1;
         return a.fullName.compareTo(b.fullName);
       });
 
-    Widget sectionTitle(String text) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: SmartStayColors.inkOf(context),
-            ),
+    final searchFold = _foldVietnamese(_searchCtrl.text.trim());
+    final matchedMsgs = (_showSearch && searchFold.isNotEmpty)
+        ? messages
+            .where((m) =>
+                !m.isRecalled &&
+                m.content.trim().isNotEmpty &&
+                (_foldVietnamese(m.content).contains(searchFold) ||
+                    _foldVietnamese(m.senderName).contains(searchFold)))
+            .toList()
+            .reversed
+            .take(15)
+            .toList()
+        : const <ChatMessageItem>[];
+
+    Widget sectionTitle(String text, {Widget? trailing}) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: SmartStayColors.inkOf(context),
+                  ),
+                ),
+              ),
+              ?trailing,
+            ],
           ),
         );
 
@@ -1717,7 +2474,7 @@ class _ChatInfoPanel extends StatelessWidget {
                 IconButton(
                   tooltip: 'Đóng thông tin',
                   constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                  onPressed: onClose,
+                  onPressed: widget.onClose,
                   icon: Icon(Icons.close_rounded, color: SmartStayColors.secondaryInkOf(context)),
                 ),
               ],
@@ -1725,29 +2482,91 @@ class _ChatInfoPanel extends StatelessWidget {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.only(bottom: 20),
               children: [
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 Center(
-                  child: SocialAvatar(
-                    name: room.name,
-                    avatarUrl: room.avatarUrl,
-                    radius: 36,
-                    isGroup: room.isGroup,
-                    isOnline: room.isOnline,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      SocialAvatar(
+                        name: room.name,
+                        avatarUrl: room.avatarUrl,
+                        radius: 36,
+                        isGroup: room.isGroup,
+                        isOnline: room.isOnline,
+                      ),
+                      if (room.isGroup)
+                        Positioned(
+                          right: -4,
+                          bottom: -4,
+                          child: Material(
+                            color: SmartStayColors.surfaceOf(context),
+                            shape: const CircleBorder(),
+                            elevation: 1,
+                            child: InkWell(
+                              key: const Key('info_change_avatar_btn'),
+                              customBorder: const CircleBorder(),
+                              onTap: widget.updatingAvatar ? null : widget.onChangeGroupAvatar,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: SmartStayColors.borderOf(context)),
+                                ),
+                                child: widget.updatingAvatar
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(6),
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : Icon(
+                                        Icons.camera_alt_outlined,
+                                        size: 16,
+                                        color: SmartStayColors.inkOf(context),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    room.name,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: SmartStayColors.inkOf(context),
-                    ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          room.name,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: SmartStayColors.inkOf(context),
+                          ),
+                        ),
+                      ),
+                      if (room.isGroup) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: const Key('info_rename_group_btn'),
+                          tooltip: 'Đổi tên nhóm',
+                          onPressed: widget.onRenameGroup,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 17,
+                            color: SmartStayColors.mutedInkOf(context),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1756,26 +2575,299 @@ class _ChatInfoPanel extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: SmartStayColors.mutedInkOf(context)),
                 ),
-                sectionTitle('Thành viên (${members.length})'),
-                ...members.map(
-                  (mem) => ListTile(
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (room.isGroup)
+                        _quickActionBtn(
+                          key: const Key('info_quick_rename'),
+                          icon: Icons.drive_file_rename_outline_rounded,
+                          label: 'Đổi tên',
+                          onTap: widget.onRenameGroup,
+                        ),
+                      if (room.isGroup)
+                        _quickActionBtn(
+                          key: const Key('info_quick_add_member'),
+                          icon: Icons.person_add_alt_1_outlined,
+                          label: 'Thêm TV',
+                          onTap: widget.onAddMembers,
+                        ),
+                      _quickActionBtn(
+                        key: const Key('info_quick_search_msg'),
+                        icon: Icons.search_rounded,
+                        label: 'Tìm tin',
+                        active: _showSearch,
+                        onTap: () => setState(() {
+                          _showSearch = !_showSearch;
+                          if (!_showSearch) _searchCtrl.clear();
+                        }),
+                      ),
+                      _quickActionBtn(
+                        key: const Key('info_quick_settings'),
+                        icon: Icons.settings_outlined,
+                        label: 'Cài đặt',
+                        active: _showSettings,
+                        onTap: () => setState(() => _showSettings = !_showSettings),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_showSettings) ...[
+                  Container(
+                    key: const Key('info_group_settings_card'),
+                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                    decoration: BoxDecoration(
+                      color: SmartStayColors.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: SmartStayColors.borderOf(context)),
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.tune_rounded,
+                                  size: 16,
+                                  color: SmartStayColors.accentOf(context),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    room.isGroup ? 'Cài đặt & điều chỉnh nhóm' : 'Cài đặt đoạn chat',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: SmartStayColors.inkOf(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (room.isGroup) ...[
+                            ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              leading: const Icon(Icons.edit_outlined, size: 18),
+                              title: const Text('Đổi tên nhóm', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              subtitle: Text(
+                                room.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                              onTap: widget.onRenameGroup,
+                            ),
+                            ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              leading: const Icon(Icons.photo_camera_outlined, size: 18),
+                              title: const Text('Đổi ảnh đại diện nhóm', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                              onTap: widget.updatingAvatar ? null : widget.onChangeGroupAvatar,
+                            ),
+                            ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              leading: const Icon(Icons.group_add_outlined, size: 18),
+                              title: const Text('Thêm thành viên mới', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                              onTap: widget.onAddMembers,
+                            ),
+                            Divider(height: 1, color: SmartStayColors.borderOf(context)),
+                          ],
+                          SwitchListTile(
+                            key: const Key('info_setting_pin_switch'),
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                            secondary: Icon(
+                              Icons.push_pin_outlined,
+                              size: 18,
+                              color: widget.isPinned ? SmartStayColors.accentOf(context) : null,
+                            ),
+                            title: const Text('Ghim lên đầu', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            value: widget.isPinned,
+                            activeThumbColor: Colors.white,
+                            activeTrackColor: SmartStayColors.accentOf(context),
+                            inactiveThumbColor: SmartStayColors.mutedInkOf(context),
+                            inactiveTrackColor: SmartStayColors.surfaceOf(context),
+                            onChanged: (_) => widget.onTogglePin(),
+                          ),
+                          SwitchListTile(
+                            key: const Key('info_setting_mute_switch'),
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                            secondary: Icon(
+                              widget.isMuted
+                                  ? Icons.notifications_off_outlined
+                                  : Icons.notifications_active_outlined,
+                              size: 18,
+                              color: widget.isMuted ? SmartStayColors.mutedInkOf(context) : null,
+                            ),
+                            title: const Text('Tắt thông báo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            value: widget.isMuted,
+                            activeThumbColor: Colors.white,
+                            activeTrackColor: SmartStayColors.accentOf(context),
+                            inactiveThumbColor: SmartStayColors.mutedInkOf(context),
+                            inactiveTrackColor: SmartStayColors.surfaceOf(context),
+                            onChanged: (_) => widget.onToggleMute(),
+                          ),
+                          if (room.isGroup) ...[
+                            Divider(height: 1, color: SmartStayColors.borderOf(context)),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                              child: Text(
+                                isOwner
+                                    ? 'Bạn là Trưởng nhóm: bấm dấu ⋮ cạnh từng thành viên bên dưới để xóa thành viên, chuyển quyền trưởng nhóm hoặc giải tán nhóm.'
+                                    : 'Trưởng nhóm (${members.where((m) => m.role == 'owner').firstOrNull?.fullName ?? 'Chủ nhóm'}) có quyền xóa thành viên, chuyển quyền hoặc giải tán nhóm. Bạn có thể đổi tên, đổi ảnh, thêm thành viên và tag @tên.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.35,
+                                  color: SmartStayColors.mutedInkOf(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (_showSearch) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                    child: TextField(
+                      key: const Key('info_search_msg_input'),
+                      controller: _searchCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'Tìm nội dung tin nhắn...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                        suffixIcon: _searchCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 16),
+                                onPressed: () => setState(() => _searchCtrl.clear()),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                  if (searchFold.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: matchedMsgs.isEmpty
+                          ? Text(
+                              'Không tìm thấy tin nhắn khớp "$searchFold".',
+                              style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: matchedMsgs
+                                  .map(
+                                    (m) => Container(
+                                      margin: const EdgeInsets.only(bottom: 6),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: SmartStayColors.surfaceSubtleOf(context),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  m.senderName,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: SmartStayColors.accentOf(context),
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                socialShortTime(m.createdAt),
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: SmartStayColors.mutedInkOf(context),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            m.content,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: SmartStayColors.inkOf(context),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                    ),
+                ],
+                Divider(height: 16, color: SmartStayColors.borderOf(context)),
+                sectionTitle(
+                  'Thành viên (${members.length})',
+                  trailing: room.isGroup
+                      ? TextButton.icon(
+                          key: const Key('info_add_member_inline'),
+                          onPressed: widget.onAddMembers,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          ),
+                          icon: const Icon(Icons.person_add_outlined, size: 16),
+                          label: const Text('Thêm', style: TextStyle(fontSize: 12.5)),
+                        )
+                      : null,
+                ),
+                ...members.map((mem) {
+                  final isSelf = mem.userId == myUserId;
+                  return ListTile(
                     dense: true,
-                    minVerticalPadding: 8,
+                    minVerticalPadding: 6,
+                    contentPadding: const EdgeInsets.only(left: 16, right: 6),
                     leading: SocialAvatar(
                       name: mem.fullName,
                       avatarUrl: mem.avatarUrl,
                       radius: 18,
                       isOnline: mem.isOnline,
                     ),
-                    title: Text(
-                      mem.userId == myUserId ? '${mem.fullName} (Bạn)' : mem.fullName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: SmartStayColors.inkOf(context),
-                      ),
+                    title: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            isSelf ? '${mem.fullName} (Bạn)' : mem.fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: SmartStayColors.inkOf(context),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     subtitle: Text(
                       [
@@ -1785,10 +2877,102 @@ class _ChatInfoPanel extends StatelessWidget {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: SmartStayColors.mutedInkOf(context)),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: mem.role == 'owner'
+                            ? SmartStayColors.accentOf(context)
+                            : SmartStayColors.mutedInkOf(context),
+                      ),
                     ),
-                  ),
-                ),
+                    trailing: (room.isGroup && !isSelf)
+                        ? PopupMenuButton<String>(
+                            key: Key('member_menu_${mem.userId}'),
+                            tooltip: 'Tùy chọn thành viên',
+                            icon: Icon(
+                              Icons.more_vert_rounded,
+                              size: 19,
+                              color: SmartStayColors.mutedInkOf(context),
+                            ),
+                            onSelected: (action) {
+                              if (action == 'tag') {
+                                widget.onTagMember(mem);
+                              } else if (action == 'transfer') {
+                                widget.onTransferOwner(mem);
+                              } else if (action == 'remove') {
+                                widget.onRemoveMember(mem);
+                              }
+                            },
+                            itemBuilder: (menuCtx) => [
+                              PopupMenuItem<String>(
+                                value: 'tag',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.alternate_email_rounded,
+                                      size: 18,
+                                      color: SmartStayColors.accentOf(menuCtx),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'Tag @${mem.fullName}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isOwner && mem.role != 'owner')
+                                PopupMenuItem<String>(
+                                  value: 'transfer',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.workspace_premium_outlined,
+                                        size: 18,
+                                        color: SmartStayColors.inkOf(menuCtx),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Flexible(
+                                        child: Text(
+                                          'Chuyển quyền trưởng nhóm',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (isOwner && mem.role != 'owner')
+                                PopupMenuItem<String>(
+                                  value: 'remove',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.person_remove_outlined,
+                                        size: 18,
+                                        color: SmartStayColors.dangerOf(menuCtx),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Xóa khỏi nhóm',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: SmartStayColors.dangerOf(menuCtx),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          )
+                        : null,
+                  );
+                }),
                 sectionTitle('Ảnh đã gửi (${images.length})'),
                 if (images.isEmpty)
                   Padding(
@@ -1810,7 +2994,7 @@ class _ChatInfoPanel extends StatelessWidget {
                       children: images
                           .map(
                             (url) => InkWell(
-                              onTap: () => onPreviewImage(url),
+                              onTap: () => widget.onPreviewImage(url),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: Image.network(
@@ -1844,7 +3028,7 @@ class _ChatInfoPanel extends StatelessWidget {
                       children: videos
                           .map(
                             (url) => InkWell(
-                              onTap: () => onPreviewVideo(url),
+                              onTap: () => widget.onPreviewVideo(url),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: Container(
@@ -1865,11 +3049,11 @@ class _ChatInfoPanel extends StatelessWidget {
                   ),
                 ],
                 if (room.isGroup) ...[
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: OutlinedButton.icon(
-                      onPressed: onLeaveGroup,
+                      onPressed: widget.onLeaveGroup,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: SmartStayColors.dangerOf(context),
                         side: BorderSide(color: SmartStayColors.dangerOf(context).withValues(alpha: 0.5)),
@@ -1879,12 +3063,384 @@ class _ChatInfoPanel extends StatelessWidget {
                       label: const Text('Rời nhóm'),
                     ),
                   ),
+                  if (isOwner) ...[
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: TextButton.icon(
+                        key: const Key('info_dissolve_group_btn'),
+                        onPressed: widget.onDissolveGroup,
+                        style: TextButton.styleFrom(
+                          foregroundColor: SmartStayColors.dangerOf(context),
+                          minimumSize: const Size.fromHeight(44),
+                        ),
+                        icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                        label: const Text('Giải tán nhóm'),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Hộp thoại Đổi tên nhóm (StatefulWidget riêng để giải phóng TextEditingController đúng vòng đời).
+class _RenameGroupDialog extends StatefulWidget {
+  final int roomId;
+  final String initialName;
+  final void Function(String msg) onError;
+
+  const _RenameGroupDialog({
+    required this.roomId,
+    required this.initialName,
+    required this.onError,
+  });
+
+  @override
+  State<_RenameGroupDialog> createState() => _RenameGroupDialogState();
+}
+
+class _RenameGroupDialogState extends State<_RenameGroupDialog> {
+  late final TextEditingController _ctrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final nextName = _ctrl.text.trim();
+    if (nextName.isEmpty) {
+      widget.onError('Vui lòng nhập tên nhóm.');
+      return;
+    }
+    setState(() => _saving = true);
+    final res = await context
+        .read<SocialChatProvider>()
+        .updateGroupInfo(widget.roomId, name: nextName);
+    if (!mounted) return;
+    Navigator.pop(context, res);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: SmartStayColors.surfaceOf(context),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Đổi tên nhóm'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tên mới sẽ hiển thị với tất cả thành viên trong nhóm.',
+              style: TextStyle(fontSize: 12.5, color: SmartStayColors.mutedInkOf(context)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('rename_group_input'),
+              controller: _ctrl,
+              autofocus: true,
+              maxLength: 120,
+              onSubmitted: (_) {
+                if (!_saving) _submit();
+              },
+              decoration: const InputDecoration(
+                labelText: 'Tên nhóm mới',
+                hintText: 'Nhập tên nhóm...',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          key: const Key('rename_group_submit'),
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Lưu tên nhóm'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Hộp thoại Thêm thành viên vào nhóm (chọn từ Bạn bè hoặc tìm cư dân theo SĐT/email/username).
+class _AddMembersDialog extends StatefulWidget {
+  final int roomId;
+  final Set<int> existingMemberIds;
+  final void Function(String msg) onError;
+
+  const _AddMembersDialog({
+    required this.roomId,
+    required this.existingMemberIds,
+    required this.onError,
+  });
+
+  @override
+  State<_AddMembersDialog> createState() => _AddMembersDialogState();
+}
+
+class _AddMembersDialogState extends State<_AddMembersDialog> {
+  final _filterCtrl = TextEditingController();
+  final Set<int> _selectedIds = <int>{};
+  List<ResidentPeer> _remoteMatches = const [];
+  bool _searchingRemote = false;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runRemoteSearch() async {
+    final q = _filterCtrl.text.trim();
+    if (q.length < 3) {
+      widget.onError(
+        'Nhập chính xác SĐT, email hoặc tên đăng nhập để tìm cư dân ngoài danh sách bạn bè.',
+      );
+      return;
+    }
+    setState(() => _searchingRemote = true);
+    final found = await context.read<SocialChatProvider>().searchResidentsForPicker(q);
+    if (!mounted) return;
+    setState(() {
+      _remoteMatches = found;
+      _searchingRemote = false;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_submitting || _selectedIds.isEmpty) return;
+    setState(() => _submitting = true);
+    final res = await context
+        .read<SocialChatProvider>()
+        .addGroupMembers(widget.roomId, _selectedIds.toList());
+    if (!mounted) return;
+    Navigator.pop(context, res);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prov = context.watch<SocialChatProvider>();
+    final friendCandidates = prov.friends
+        .where((f) => !widget.existingMemberIds.contains(f.userId))
+        .toList();
+    final qFold = _foldVietnamese(_filterCtrl.text.trim());
+    final visibleFriends = qFold.isEmpty
+        ? friendCandidates
+        : friendCandidates.where((f) {
+            return _foldVietnamese(f.fullName).contains(qFold) ||
+                f.phone.contains(qFold) ||
+                _foldVietnamese(f.roomCode).contains(qFold);
+          }).toList();
+    final friendIdSet = friendCandidates.map((f) => f.userId).toSet();
+    final extraResidents = _remoteMatches
+        .where(
+          (r) =>
+              !widget.existingMemberIds.contains(r.userId) &&
+              !friendIdSet.contains(r.userId),
+        )
+        .toList();
+
+    return AlertDialog(
+      backgroundColor: SmartStayColors.surfaceOf(context),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Thêm thành viên vào nhóm'),
+      content: SizedBox(
+        width: 400,
+        height: 390,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('add_member_search_input'),
+                    controller: _filterCtrl,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _runRemoteSearch(),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search_rounded, size: 19),
+                      hintText: 'Lọc bạn bè hoặc nhập SĐT/email...',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                OutlinedButton(
+                  onPressed: _searchingRemote ? null : _runRemoteSearch,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(64, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: _searchingRemote
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Tìm'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: (visibleFriends.isEmpty && extraResidents.isEmpty)
+                  ? Center(
+                      child: Text(
+                        friendCandidates.isEmpty
+                            ? 'Tất cả bạn bè đã ở trong nhóm.\nNhập SĐT / email / tên đăng nhập rồi bấm "Tìm" để mời cư dân khác.'
+                            : 'Không tìm thấy bạn bè khớp từ khóa.\nBấm nút "Tìm" để tra cứu cư dân khác theo SĐT/email.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: SmartStayColors.mutedInkOf(context),
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      children: [
+                        if (visibleFriends.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              'Bạn bè (${visibleFriends.length})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: SmartStayColors.mutedInkOf(context),
+                              ),
+                            ),
+                          ),
+                          ...visibleFriends.map(
+                            (f) => CheckboxListTile(
+                              key: Key('add_member_cb_${f.userId}'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              secondary: SocialAvatar(
+                                name: f.fullName,
+                                avatarUrl: f.avatarUrl,
+                                radius: 17,
+                                isOnline: f.isOnline,
+                              ),
+                              value: _selectedIds.contains(f.userId),
+                              title: Text(
+                                f.fullName,
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                f.roomCode.isNotEmpty ? 'Phòng ${f.roomCode}' : f.phone,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onChanged: (checked) {
+                                setState(() {
+                                  if (checked == true) {
+                                    _selectedIds.add(f.userId);
+                                  } else {
+                                    _selectedIds.remove(f.userId);
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                        if (extraResidents.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 4),
+                            child: Text(
+                              'Cư dân tìm thấy (${extraResidents.length})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: SmartStayColors.mutedInkOf(context),
+                              ),
+                            ),
+                          ),
+                          ...extraResidents.map(
+                            (r) => CheckboxListTile(
+                              key: Key('add_member_cb_${r.userId}'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              secondary: SocialAvatar(
+                                name: r.fullName,
+                                avatarUrl: r.avatarUrl,
+                                radius: 17,
+                              ),
+                              value: _selectedIds.contains(r.userId),
+                              title: Text(
+                                r.fullName,
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                r.roomCode.isNotEmpty ? 'Phòng ${r.roomCode}' : r.phone,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onChanged: (checked) {
+                                setState(() {
+                                  if (checked == true) {
+                                    _selectedIds.add(r.userId);
+                                  } else {
+                                    _selectedIds.remove(r.userId);
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          key: const Key('add_member_submit'),
+          onPressed: (_submitting || _selectedIds.isEmpty) ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : Text(
+                  _selectedIds.isEmpty
+                      ? 'Thêm thành viên'
+                      : 'Thêm (${_selectedIds.length})',
+                ),
+        ),
+      ],
     );
   }
 }

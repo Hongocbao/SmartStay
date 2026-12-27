@@ -906,10 +906,10 @@ class SmartStayPageGuideCatalog {
               cue: 'Lịch sử cuộc gọi được bảo mật riêng theo người tham gia',
             ),
             SmartStayGuideStep(
-              title: 'Gửi tin nhắn văn bản, hình ảnh hoặc tạo nhóm phòng',
+              title: 'Gửi ảnh/video, tag @tên và quản lý nhóm như Zalo',
               description:
-                  'Nhấn biểu tượng ảnh cạnh ô nhập để gửi hình trực tiếp, hoặc bấm nút Tạo nhóm góc trên cột trái để lập nhóm trao đổi chung.',
-              cue: 'Hỗ trợ ảnh PNG, JPG, WebP dung lượng tối đa 10MB',
+                  'Gõ @ hoặc bấm nút @ trong nhóm để tag @Mọi người hay từng thành viên. Bấm biểu tượng (i) hoặc tên nhóm phía trên để đổi tên, đổi ảnh nhóm, thêm/xóa thành viên, chuyển quyền trưởng nhóm hoặc tìm tin nhắn.',
+              cue: 'Hỗ trợ ảnh ≤ 10MB, video MP4/WebM/MOV ≤ 20MB',
             ),
             SmartStayGuideStep(
               title: 'Thả cảm xúc Emoji hoặc thu hồi tin nhắn đã gửi',

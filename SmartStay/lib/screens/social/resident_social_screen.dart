@@ -785,8 +785,8 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
     required int? activeRoomId,
   }) {
     final filter = _quickFilterCtrl.text.trim().toLowerCase();
-    final rooms = filter.isEmpty
-        ? prov.rooms
+    final filtered = filter.isEmpty
+        ? List<ChatRoomModel>.from(prov.rooms)
         : prov.rooms
               .where(
                 (r) =>
@@ -794,6 +794,11 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                     (r.lastMessageText?.toLowerCase().contains(filter) ?? false),
               )
               .toList();
+    // Đẩy các hội thoại được ghim (giống Zalo) lên đầu danh sách nhưng vẫn giữ thứ tự mới nhất trong từng nhóm
+    final rooms = [
+      ...filtered.where((r) => prov.isRoomPinned(r.roomId)),
+      ...filtered.where((r) => !prov.isRoomPinned(r.roomId)),
+    ];
 
     if (rooms.isEmpty) {
       return RefreshIndicator(
@@ -826,6 +831,8 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
         itemBuilder: (_, idx) {
           final room = rooms[idx];
           final selected = isDesktop && activeRoomId == room.roomId;
+          final isPinned = prov.isRoomPinned(room.roomId);
+          final isMuted = prov.isRoomMuted(room.roomId);
           final hasUnread = room.unreadCount > 0;
           final preview = room.lastMessageText?.isNotEmpty == true
               ? room.lastMessageText!
@@ -879,7 +886,25 @@ class _ResidentSocialScreenState extends State<ResidentSocialScreen>
                                     ),
                                   ),
                                 ),
-                                if (room.lastMessageAt != null) ...[
+                                  if (isPinned) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.push_pin_rounded,
+                                      key: Key('room-pin-${room.roomId}'),
+                                      size: 13,
+                                      color: SmartStayColors.accentOf(context),
+                                    ),
+                                  ],
+                                  if (isMuted) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.notifications_off_outlined,
+                                      key: Key('room-mute-${room.roomId}'),
+                                      size: 13,
+                                      color: SmartStayColors.mutedInkOf(context),
+                                    ),
+                                  ],
+                                  if (room.lastMessageAt != null) ...[
                                   const SizedBox(width: 6),
                                   Text(
                                     socialShortTime(room.lastMessageAt!),

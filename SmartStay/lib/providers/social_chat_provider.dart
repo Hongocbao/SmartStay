@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/social_chat_models.dart';
 import '../services/api_service.dart';
 import '../services/api_transport.dart';
+import '../services/local_storage_service.dart';
 
 class SocialChatProvider extends ChangeNotifier {
   List<ResidentPeer> _searchResults = [];
@@ -15,6 +16,74 @@ class SocialChatProvider extends ChangeNotifier {
   final Map<int, List<ChatMessageItem>> _messagesByRoom = {};
   List<ActiveSpamPenalty> _activePenalties = [];
   List<Map<String, dynamic>> _callHistory = [];
+
+  static const String _kPinnedRoomsKey = 'ss_chat_pinned_rooms_v1';
+  static const String _kMutedRoomsKey = 'ss_chat_muted_rooms_v1';
+
+  final Set<int> _pinnedRoomIds = <int>{};
+  final Set<int> _mutedRoomIds = <int>{};
+  bool _prefsLoaded = false;
+
+  void _ensurePrefsLoaded() {
+    if (_prefsLoaded) return;
+    _prefsLoaded = true;
+    _pinnedRoomIds
+      ..clear()
+      ..addAll(_readIntSet(_kPinnedRoomsKey));
+    _mutedRoomIds
+      ..clear()
+      ..addAll(_readIntSet(_kMutedRoomsKey));
+  }
+
+  static Set<int> _readIntSet(String key) {
+    final raw = LocalStorageService.getString(key);
+    if (raw == null || raw.trim().isEmpty) return const <int>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<num>().map((e) => e.toInt()).toSet();
+      }
+    } catch (_) {}
+    return const <int>{};
+  }
+
+  bool isRoomPinned(int roomId) {
+    _ensurePrefsLoaded();
+    return _pinnedRoomIds.contains(roomId);
+  }
+
+  bool isRoomMuted(int roomId) {
+    _ensurePrefsLoaded();
+    return _mutedRoomIds.contains(roomId);
+  }
+
+  Future<void> togglePinRoom(int roomId) async {
+    _ensurePrefsLoaded();
+    if (_pinnedRoomIds.contains(roomId)) {
+      _pinnedRoomIds.remove(roomId);
+    } else {
+      _pinnedRoomIds.add(roomId);
+    }
+    notifyListeners();
+    await LocalStorageService.setString(
+      _kPinnedRoomsKey,
+      jsonEncode(_pinnedRoomIds.toList()),
+    );
+  }
+
+  Future<void> toggleMuteRoom(int roomId) async {
+    _ensurePrefsLoaded();
+    if (_mutedRoomIds.contains(roomId)) {
+      _mutedRoomIds.remove(roomId);
+    } else {
+      _mutedRoomIds.add(roomId);
+    }
+    notifyListeners();
+    await LocalStorageService.setString(
+      _kMutedRoomsKey,
+      jsonEncode(_mutedRoomIds.toList()),
+    );
+  }
 
   bool _isLoading = false;
   bool _isLoadingCalls = false;
@@ -496,6 +565,91 @@ class SocialChatProvider extends ChangeNotifier {
     }
   }
 
+  /// Tìm kiếm nhanh cư dân (SĐT / email / tên đăng nhập) cho hộp thoại Thêm thành viên nhóm mà không ảnh hưởng tab Tìm kiếm chính.
+  Future<List<ResidentPeer>> searchResidentsForPicker(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+    try {
+      final encoded = Uri.encodeQueryComponent(trimmed);
+      final res = await sendApiRequest(
+        method: 'GET',
+        uri: Uri.parse('${ApiService.baseUrl}/social/residents/search?q=$encoded'),
+        headers: _headers(),
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(res.body);
+        final list = decoded is Map ? decoded['data'] : null;
+        if (list is List) {
+          return list
+              .whereType<Map>()
+              .map((e) => ResidentPeer.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<({bool ok, String message})> updateGroupInfo(
+    int roomId, {
+    String? name,
+    String? avatarUrl,
+  }) async {
+    try {
+      final body = <String, dynamic>{};
+      if (name != null) body['name'] = name.trim();
+      if (avatarUrl != null) body['avatarUrl'] = avatarUrl.trim();
+      final res = await sendApiRequest(
+        method: 'PATCH',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId'),
+        headers: _headers(json: true),
+        body: jsonEncode(body),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        await Future.wait([loadRooms(), loadRoomMessages(roomId)]);
+        return (ok: true, message: msg.startsWith('Lỗi') ? 'Đã cập nhật thông tin nhóm.' : msg);
+      }
+      if (res.statusCode == 403) await loadMyActivePenalties();
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể cập nhật thông tin nhóm lúc này.');
+    }
+  }
+
+  Future<({bool ok, String message})> updateGroupAvatarFromImage({
+    required int roomId,
+    required String base64OrDataUrl,
+    required String fileName,
+    required String contentType,
+  }) async {
+    try {
+      final uploadRes = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/media'),
+        headers: _headers(json: true),
+        body: jsonEncode({
+          'base64Data': base64OrDataUrl,
+          'fileName': fileName,
+          'contentType': contentType,
+        }),
+        timeout: const Duration(seconds: 40),
+      );
+      if (uploadRes.statusCode < 200 || uploadRes.statusCode >= 300) {
+        if (uploadRes.statusCode == 403) await loadMyActivePenalties();
+        return (ok: false, message: _extractError(uploadRes.body, uploadRes.statusCode));
+      }
+      final uploadJson = jsonDecode(uploadRes.body);
+      final publicUrl = uploadJson is Map ? uploadJson['publicUrl']?.toString() : null;
+      if (publicUrl == null || publicUrl.isEmpty) {
+        return (ok: false, message: 'Không nhận được đường dẫn ảnh từ máy chủ.');
+      }
+      return await updateGroupInfo(roomId, avatarUrl: publicUrl);
+    } catch (_) {
+      return (ok: false, message: 'Không thể cập nhật ảnh đại diện nhóm.');
+    }
+  }
+
   Future<({bool ok, String message})> addGroupMembers(
     int roomId,
     List<int> userIds,
@@ -507,13 +661,79 @@ class SocialChatProvider extends ChangeNotifier {
         headers: _headers(json: true),
         body: jsonEncode({'userIds': userIds}),
       );
+      final msg = _extractError(res.body, res.statusCode);
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        await loadRooms();
-        return (ok: true, message: 'Đã thêm thành viên vào nhóm.');
+        await Future.wait([loadRooms(), loadRoomMessages(roomId)]);
+        return (ok: true, message: msg.startsWith('Lỗi') ? 'Đã thêm thành viên vào nhóm.' : msg);
       }
-      return (ok: false, message: _extractError(res.body, res.statusCode));
+      if (res.statusCode == 403) await loadMyActivePenalties();
+      return (ok: false, message: msg);
     } catch (_) {
       return (ok: false, message: 'Không thể thêm thành viên.');
+    }
+  }
+
+  Future<({bool ok, String message})> removeGroupMember(
+    int roomId,
+    int targetUserId,
+  ) async {
+    try {
+      final res = await sendApiRequest(
+        method: 'DELETE',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId/members/$targetUserId'),
+        headers: _headers(),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        await Future.wait([loadRooms(), loadRoomMessages(roomId)]);
+        return (ok: true, message: msg.startsWith('Lỗi') ? 'Đã xóa thành viên khỏi nhóm.' : msg);
+      }
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể xóa thành viên khỏi nhóm.');
+    }
+  }
+
+  Future<({bool ok, String message})> transferGroupOwner(
+    int roomId,
+    int targetUserId,
+  ) async {
+    try {
+      final res = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId/transfer-owner'),
+        headers: _headers(json: true),
+        body: jsonEncode({'targetUserId': targetUserId}),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        await Future.wait([loadRooms(), loadRoomMessages(roomId)]);
+        return (ok: true, message: msg.startsWith('Lỗi') ? 'Đã chuyển quyền trưởng nhóm.' : msg);
+      }
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể chuyển quyền trưởng nhóm.');
+    }
+  }
+
+  Future<({bool ok, String message})> dissolveGroup(int roomId) async {
+    try {
+      final res = await sendApiRequest(
+        method: 'DELETE',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId'),
+        headers: _headers(),
+      );
+      final msg = _extractError(res.body, res.statusCode);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _rooms = _rooms.where((r) => r.roomId != roomId).toList();
+        _messagesByRoom.remove(roomId);
+        notifyListeners();
+        unawaited(loadRooms());
+        return (ok: true, message: msg.startsWith('Lỗi') ? 'Đã giải tán nhóm chat.' : msg);
+      }
+      return (ok: false, message: msg);
+    } catch (_) {
+      return (ok: false, message: 'Không thể giải tán nhóm lúc này.');
     }
   }
 
@@ -730,14 +950,23 @@ class SocialChatProvider extends ChangeNotifier {
 
   Future<({bool ok, String? error})> sendTextMessage(
     int roomId,
-    String content,
-  ) async {
+    String content, {
+    List<int>? mentionedUserIds,
+    bool mentionAll = false,
+  }) async {
     try {
+      final payload = <String, dynamic>{
+        'messageType': 'text',
+        'content': content.trim(),
+        if (mentionedUserIds != null && mentionedUserIds.isNotEmpty)
+          'mentionedUserIds': mentionedUserIds,
+        if (mentionAll) 'mentionAll': true,
+      };
       final res = await sendApiRequest(
         method: 'POST',
         uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId/messages'),
         headers: _headers(json: true),
-        body: jsonEncode({'messageType': 'text', 'content': content.trim()}),
+        body: jsonEncode(payload),
       );
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(res.body);
