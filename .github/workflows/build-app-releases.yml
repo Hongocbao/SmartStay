@@ -101,15 +101,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          gh release create "$TAG_NAME" \
-            artifacts/SmartStay-Android/SmartStay-Android.apk \
-            artifacts/SmartStay-Windows/SmartStay-Windows.zip \
-            artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
-            --title "SmartStay $TAG_NAME" \
-            --notes "Bản phát hành đa nền tảng SmartStay: Android (.apk), Windows (.zip) và iOS Unsigned (.ipa cho AltStore/Sideloadly)." \
-            --clobber || \
-          gh release upload "$TAG_NAME" \
-            artifacts/SmartStay-Android/SmartStay-Android.apk \
-            artifacts/SmartStay-Windows/SmartStay-Windows.zip \
-            artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
-            --clobber
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" \
+              artifacts/SmartStay-Android/SmartStay-Android.apk \
+              artifacts/SmartStay-Windows/SmartStay-Windows.zip \
+              artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
+              --clobber
+          else
+            gh release create "$TAG_NAME" \
+              artifacts/SmartStay-Android/SmartStay-Android.apk \
+              artifacts/SmartStay-Windows/SmartStay-Windows.zip \
+              artifacts/SmartStay-iOS-Unsigned/SmartStay-iOS-Unsigned.ipa \
+              --title "SmartStay $TAG_NAME" \
+              --notes "Bản phát hành đa nền tảng SmartStay: Android (.apk), Windows (.zip) và iOS Unsigned (.ipa cho AltStore/Sideloadly)."
+          fi
