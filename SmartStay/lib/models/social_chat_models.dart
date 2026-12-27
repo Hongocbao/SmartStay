@@ -200,13 +200,21 @@ class ChatMessageItem {
   final String senderName;
   final String? senderAvatarUrl;
   final bool isMine;
-  final String messageType; // text | image | call | system | recalled
+  final String messageType; // text | image | video | call | system | recalled
   final String content;
   final String? mediaUrl;
   final DateTime createdAt;
   final List<ChatMessageReactionGroup> reactions;
 
   bool get isRecalled => messageType == 'recalled';
+  bool get isVideo => messageType == 'video';
+  bool get canBeRecalled =>
+      isMine &&
+      !isRecalled &&
+      (messageType == 'text' ||
+          messageType == 'image' ||
+          messageType == 'video') &&
+      DateTime.now().difference(createdAt) < const Duration(hours: 24);
 
   const ChatMessageItem({
     required this.messageId,

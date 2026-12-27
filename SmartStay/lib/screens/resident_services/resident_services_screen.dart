@@ -5438,9 +5438,11 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
     _listingPriceController.text = '50000';
     _listingCategory = 'Điện gia dụng';
     String? pickedDataUrl;
+    String? uploadedImageUrl;
     String? pickedFileName;
     String? pickedVideoUrl;
     String? pickedVideoName;
+    bool uploadingImage = false;
     bool uploadingVideo = false;
 
     await showDialog<void>(
@@ -5509,23 +5511,50 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                     const SizedBox(height: 8),
                   ],
                   OutlinedButton.icon(
-                    onPressed: () async {
-                      final picked = await pickMediaFile(
-                        acceptVideo: false,
-                        useCamera: true,
-                      );
-                      if (picked == null || !dialogCtx.mounted) return;
-                      setDialogState(() {
-                        pickedDataUrl = picked.dataUrl;
-                        pickedFileName = picked.fileName;
-                      });
-                    },
+                    onPressed: uploadingImage
+                        ? null
+                        : () async {
+                            final picked = await pickMediaFile(
+                              acceptVideo: false,
+                              useCamera: false,
+                            );
+                            if (picked == null || !dialogCtx.mounted) return;
+                            setDialogState(() {
+                              uploadingImage = true;
+                              pickedDataUrl = picked.dataUrl;
+                              pickedFileName = picked.fileName;
+                            });
+                            final bytes = picked.bytes ??
+                                _decodeDataUrlBytes(picked.dataUrl);
+                            String? cloudUrl;
+                            if (bytes != null && bytes.isNotEmpty) {
+                              cloudUrl = await _supabase.uploadMediaBytes(
+                                bytes: bytes,
+                                fileName: picked.fileName,
+                                contentType: picked.mimeType,
+                                folder: 'marketplace',
+                              );
+                            }
+                            if (!dialogCtx.mounted) return;
+                            setDialogState(() {
+                              uploadingImage = false;
+                              uploadedImageUrl = cloudUrl;
+                            });
+                          },
                     style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 17),
+                    icon: uploadingImage
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_photo_alternate_outlined, size: 17),
                     label: Text(
-                      pickedFileName == null
-                          ? 'Chụp / Tải ảnh sản phẩm'
-                          : 'Đổi ảnh ($pickedFileName)',
+                      uploadingImage
+                          ? 'Đang tải ảnh lên Cloud...'
+                          : (pickedFileName == null
+                              ? 'Chụp / Tải ảnh sản phẩm'
+                              : 'Đổi ảnh ($pickedFileName)'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),
@@ -5667,7 +5696,9 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                 ),
                 icon: const Icon(Icons.sell_rounded, size: 15, color: Colors.white),
                 label: const Text('Đăng Lên Chợ Cư Dân', style: TextStyle(color: Colors.white)),
-                onPressed: () async {
+                onPressed: (uploadingImage || uploadingVideo)
+                    ? null
+                    : () async {
                   final title = _listingTitleController.text.trim();
                   final desc = _listingDescriptionController.text.trim();
                   final price = int.tryParse(_listingPriceController.text.replaceAll('.', '')) ?? 0;
@@ -5676,7 +5707,8 @@ class _ResidentServicesScreenState extends State<ResidentServicesScreen>
                   final auth = context.read<AuthProvider>();
                   final room = auth.user?.effectiveRoomCode ?? 'P.305';
                   final seller = '${auth.user?.fullName ?? 'Hồ Ngọc Bảo'} ($room)';
-                  final effectiveImg = pickedDataUrl ??
+                  final effectiveImg = uploadedImageUrl ??
+                      pickedDataUrl ??
                       'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?auto=format&fit=crop&w=600&q=80';
                   final effectiveDesc = desc.isEmpty
                       ? 'Còn mới tốt, liên hệ nhận tại sảnh tòa nhà.'

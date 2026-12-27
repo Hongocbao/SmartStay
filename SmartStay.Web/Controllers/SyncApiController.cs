@@ -1492,10 +1492,11 @@ public class SyncApiController : ControllerBase
 
             var allowedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"
+                "image/jpeg", "image/png", "image/webp", "image/gif",
+                "video/mp4", "video/webm", "video/quicktime"
             };
             if (!allowedTypes.Contains(mimeType))
-                return BadRequest(new { success = false, message = "Chỉ chấp nhận ảnh JPEG/PNG/WebP hoặc video MP4/WebM." });
+                return BadRequest(new { success = false, message = "Chỉ chấp nhận ảnh JPEG/PNG/WebP/GIF hoặc video MP4/WebM/MOV." });
             folder = $"incident-media/{user.UserId}";
         }
         else if (string.Equals(folder, "avatars", StringComparison.OrdinalIgnoreCase))

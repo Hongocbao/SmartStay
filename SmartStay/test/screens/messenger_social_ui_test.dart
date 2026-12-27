@@ -1,3 +1,4 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -390,6 +391,116 @@ void main() {
       await tester.tapAt(const Offset(120, 400));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('account_avatar_dropdown')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'Image and video hover ... menu stays functional after mouse exit for React and Recall',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.now();
+      final auth = AuthProvider()
+        ..setSessionForTest(
+          user: makeResident(),
+          contract: null,
+          roommates: const [],
+        );
+      final room = makeGroupRoom();
+      final social = SocialChatProvider()
+        ..setSocialStateForTest(rooms: [room])
+        ..setRoomMessagesForTest(101, [
+          ChatMessageItem(
+            messageId: 41,
+            roomId: 101,
+            senderId: 501,
+            senderName: 'Trần Văn Nam',
+            isMine: true,
+            messageType: 'image',
+            content: '',
+            mediaUrl: 'https://example.com/photo.png',
+            createdAt: now.subtract(const Duration(minutes: 2)),
+          ),
+          ChatMessageItem(
+            messageId: 42,
+            roomId: 101,
+            senderId: 501,
+            senderName: 'Trần Văn Nam',
+            isMine: true,
+            messageType: 'video',
+            content: '',
+            mediaUrl: 'https://example.com/clip.mp4',
+            createdAt: now.subtract(const Duration(minutes: 1)),
+          ),
+        ]);
+      addTearDown(auth.dispose);
+      addTearDown(social.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<SocialChatProvider>.value(value: social),
+          ],
+          child: MaterialApp(
+            theme: SmartStayTheme.light(),
+            home: Scaffold(body: ChatConversationPane(room: room)),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Verify Gửi video composer button and Video bubble render
+      expect(find.byTooltip('Gửi ảnh'), findsOneWidget);
+      expect(find.byTooltip('Gửi video'), findsOneWidget);
+      expect(find.text('Video · Chạm để xem'), findsOneWidget);
+
+      // Hover over the image bubble to reveal hover actions
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      final imgCenter = tester.getCenter(find.byKey(const Key('bubble-41')));
+      await mouse.moveTo(imgCenter);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Tùy chọn tin nhắn'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tùy chọn tin nhắn'));
+      await tester.pumpAndSettle();
+
+      // Move mouse far away (triggers MouseRegion.onExit) while menu is open
+      await mouse.moveTo(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Clicking "Thả cảm xúc" from the ... menu MUST open the Emoji picker (not get silently swallowed!)
+      expect(find.text('Thả cảm xúc'), findsOneWidget);
+      expect(find.text('Thu hồi tin nhắn'), findsOneWidget);
+      await tester.tap(find.text('Thả cảm xúc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tìm emoji (vd: cười, tim, trà sữa)...'), findsOneWidget);
+
+      // Close Emoji picker by tapping outside
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+
+      // Hover over video bubble -> click ... -> click "Thu hồi tin nhắn" -> confirm dialog opens!
+      final vidCenter = tester.getCenter(find.byKey(const Key('bubble-42')));
+      await mouse.moveTo(vidCenter);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tùy chọn tin nhắn'));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thu hồi tin nhắn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Thu hồi tin nhắn?'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

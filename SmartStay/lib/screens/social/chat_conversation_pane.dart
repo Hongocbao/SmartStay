@@ -11,6 +11,7 @@ import '../../services/api_transport.dart';
 import '../../theme/smartstay_theme.dart';
 import '../../utils/provider_scope.dart';
 import '../../widgets/smartstay_delete_dialog.dart';
+import '../../widgets/smartstay_video_player_dialog.dart';
 import '../../widgets/social_call_modal.dart';
 import '../../widgets/u477_emoji_picker.dart';
 
@@ -159,15 +160,21 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   Timer? _pollTimer;
   bool _sending = false;
   bool _uploadingImage = false;
+  bool _uploadingVideo = false;
   bool _polling = false;
   bool _showInfo = false;
   bool _showComposerEmojiPicker = false;
   int? _hoveredMessageId;
+  int? _activeMenuMessageId;
   int _lastMessageCount = 0;
   final Map<int, GlobalKey> _reactionAnchorKeys = {};
+  final Map<int, GlobalKey> _moreButtonKeys = {};
 
   GlobalKey _anchorKeyFor(int messageId) =>
       _reactionAnchorKeys.putIfAbsent(messageId, () => GlobalKey());
+
+  GlobalKey _moreButtonKeyFor(int messageId) =>
+      _moreButtonKeys.putIfAbsent(messageId, () => GlobalKey());
 
   void _insertEmojiIntoComposer(String emoji) {
     final text = _msgController.text;
@@ -306,6 +313,14 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         );
       } else {
         _scrollController.jumpTo(target);
+        // Nhịp cuộn phụ sau khi ảnh/video cao ở đáy hoàn tất đo layout
+        Future<void>.delayed(const Duration(milliseconds: 180), () {
+          if (!mounted || !_scrollController.hasClients) return;
+          final settled = _scrollController.position.maxScrollExtent;
+          if ((settled - _scrollController.offset).abs() > 8) {
+            _scrollController.jumpTo(settled);
+          }
+        });
       }
     });
   }
@@ -348,7 +363,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 
   Future<void> _pickAndSendImage() async {
-    if (_uploadingImage) return;
+    if (_uploadingImage || _uploadingVideo) return;
     final picked = await pickImageFile();
     if (picked == null || !mounted) return;
     final rawBase64 = picked.dataUrl.isNotEmpty
@@ -372,6 +387,43 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       }
     } finally {
       if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
+  Future<void> _pickAndSendVideo() async {
+    if (_uploadingVideo || _uploadingImage) return;
+    final picked = await pickMediaFile(acceptVideo: true, useCamera: false);
+    if (picked == null || !mounted) return;
+    final bytes = picked.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      _snack('Không đọc được dữ liệu video đã chọn.', isError: true);
+      return;
+    }
+    if (bytes.length > 20 * 1024 * 1024) {
+      _snack('Kích thước video tối đa 20MB.', isError: true);
+      return;
+    }
+    final mime = picked.mimeType.trim().isNotEmpty
+        ? picked.mimeType.trim()
+        : 'video/mp4';
+    final rawBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
+
+    setState(() => _uploadingVideo = true);
+    try {
+      final res = await context.read<SocialChatProvider>().uploadAndSendVideo(
+        roomId: _roomId,
+        base64OrDataUrl: rawBase64,
+        fileName: picked.fileName,
+        contentType: mime,
+      );
+      if (!mounted) return;
+      if (res.ok) {
+        _scrollToBottom();
+      } else {
+        _snack(res.error ?? 'Không thể gửi video.', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingVideo = false);
     }
   }
 
@@ -439,7 +491,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
 
   void _showMessageActions(ChatMessageItem m) {
     if (m.isRecalled) return;
-    final canRecall = m.isMine && (m.messageType == 'text' || m.messageType == 'image');
+    final canRecall = m.canBeRecalled;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: SmartStayColors.surfaceOf(context),
@@ -510,7 +562,9 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     );
   }
 
-  void _showImagePreview(String url) {
+  void _showImagePreview(String url, {ChatMessageItem? message}) {
+    final canReact = message != null && !message.isRecalled;
+    final canRecall = message != null && message.canBeRecalled;
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -522,15 +576,73 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
             Positioned(
               top: 8,
               right: 8,
-              child: IconButton(
-                tooltip: 'Đóng ảnh',
-                icon: const Icon(Icons.close, color: Colors.white),
-                onPressed: () => Navigator.pop(ctx),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (canReact)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: IconButton(
+                        tooltip: 'Thả cảm xúc vào ảnh',
+                        icon: const Icon(
+                          Icons.add_reaction_outlined,
+                          color: Colors.white,
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openReactionPickerForMessage(message);
+                        },
+                      ),
+                    ),
+                  if (canRecall)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: IconButton(
+                        tooltip: 'Thu hồi ảnh',
+                        icon: const Icon(
+                          Icons.undo_rounded,
+                          color: Color(0xFFFDA4AF),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _confirmRecall(message);
+                        },
+                      ),
+                    ),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: IconButton(
+                      tooltip: 'Đóng ảnh',
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  void _showVideoPreview(String url, {ChatMessageItem? message}) {
+    showSmartStayVideoPlayerDialog(
+      context,
+      title: message != null ? 'Video từ ${message.senderName}' : 'Video trong đoạn chat',
+      videoUrl: url,
+      headerPrefix: 'Video tin nhắn',
     );
   }
 
@@ -584,6 +696,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
           myUserId: context.read<AuthProvider>().user?.userId,
           onClose: () => Navigator.pop(ctx),
           onPreviewImage: _showImagePreview,
+          onPreviewVideo: _showVideoPreview,
           onLeaveGroup: () {
             Navigator.pop(ctx);
             _leaveGroup();
@@ -638,6 +751,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                   myUserId: context.read<AuthProvider>().user?.userId,
                   onClose: () => setState(() => _showInfo = false),
                   onPreviewImage: _showImagePreview,
+                  onPreviewVideo: _showVideoPreview,
                   onLeaveGroup: _leaveGroup,
                 ),
               ),
@@ -762,7 +876,10 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
   }
 
   static bool _isChatBubble(ChatMessageItem m) =>
-      m.messageType == 'text' || m.messageType == 'image' || m.messageType == 'recalled';
+      m.messageType == 'text' ||
+      m.messageType == 'image' ||
+      m.messageType == 'video' ||
+      m.messageType == 'recalled';
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -903,10 +1020,98 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
     );
   }
 
+  Future<void> _openMessagePopupMenu(ChatMessageItem m, GlobalKey btnKey) async {
+    if (m.isRecalled || !mounted) return;
+    final canRecall = m.canBeRecalled;
+    final overlayBox =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final btnBox = btnKey.currentContext?.findRenderObject() as RenderBox?;
+    if (overlayBox == null || btnBox == null) {
+      _showMessageActions(m);
+      return;
+    }
+
+    final topLeft = btnBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final bottomRight = btnBox.localToGlobal(
+      btnBox.size.bottomRight(Offset.zero),
+      ancestor: overlayBox,
+    );
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(topLeft, bottomRight),
+      Offset.zero & overlayBox.size,
+    );
+
+    setState(() => _activeMenuMessageId = m.messageId);
+    String? action;
+    try {
+      action = await showMenu<String>(
+        context: context,
+        position: position,
+        color: SmartStayColors.surfaceOf(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: SmartStayColors.borderOf(context)),
+        ),
+        items: [
+          const PopupMenuItem<String>(
+            value: 'react',
+            child: Row(
+              children: [
+                Icon(Icons.add_reaction_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('Thả cảm xúc'),
+              ],
+            ),
+          ),
+          if (m.content.trim().isNotEmpty)
+            const PopupMenuItem<String>(
+              value: 'copy',
+              child: Row(
+                children: [
+                  Icon(Icons.copy_rounded, size: 18),
+                  SizedBox(width: 8),
+                  Text('Sao chép tin nhắn'),
+                ],
+              ),
+            ),
+          if (canRecall)
+            PopupMenuItem<String>(
+              value: 'recall',
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.undo_rounded,
+                    size: 18,
+                    color: SmartStayColors.dangerOf(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Thu hồi tin nhắn',
+                    style: TextStyle(color: SmartStayColors.dangerOf(context)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    } finally {
+      if (mounted && _activeMenuMessageId == m.messageId) {
+        setState(() => _activeMenuMessageId = null);
+      }
+    }
+
+    if (!mounted || action == null) return;
+    if (action == 'react') {
+      await _openReactionPickerForMessage(m);
+    } else if (action == 'copy') {
+      await _copyMessage(m);
+    } else if (action == 'recall' && canRecall) {
+      await _confirmRecall(m);
+    }
+  }
+
   Widget _buildHoverActions(ChatMessageItem m) {
-    final canRecall = m.isMine &&
-        !m.isRecalled &&
-        (m.messageType == 'text' || m.messageType == 'image');
+    final moreKey = _moreButtonKeyFor(m.messageId);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 6),
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
@@ -938,9 +1143,11 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               color: SmartStayColors.mutedInkOf(context),
             ),
           ),
-          PopupMenuButton<String>(
-            key: Key('msg_hover_more_${m.messageId}'),
+          IconButton(
+            key: moreKey,
             tooltip: 'Tùy chọn tin nhắn',
+            onPressed: () => _openMessagePopupMenu(m, moreKey),
+            visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: Icon(
@@ -948,56 +1155,6 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
               size: 18,
               color: SmartStayColors.mutedInkOf(context),
             ),
-            onSelected: (action) {
-              if (action == 'react') {
-                _openReactionPickerForMessage(m);
-              } else if (action == 'copy') {
-                _copyMessage(m);
-              } else if (action == 'recall' && canRecall) {
-                _confirmRecall(m);
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem<String>(
-                value: 'react',
-                child: Row(
-                  children: [
-                    Icon(Icons.add_reaction_outlined, size: 18),
-                    SizedBox(width: 8),
-                    Text('Thả cảm xúc'),
-                  ],
-                ),
-              ),
-              if (m.content.trim().isNotEmpty)
-                const PopupMenuItem<String>(
-                  value: 'copy',
-                  child: Row(
-                    children: [
-                      Icon(Icons.copy_rounded, size: 18),
-                      SizedBox(width: 8),
-                      Text('Sao chép tin nhắn'),
-                    ],
-                  ),
-                ),
-              if (canRecall)
-                PopupMenuItem<String>(
-                  value: 'recall',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.undo_rounded,
-                        size: 18,
-                        color: SmartStayColors.dangerOf(ctx),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Thu hồi tin nhắn',
-                        style: TextStyle(color: SmartStayColors.dangerOf(ctx)),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
           ),
         ],
       ),
@@ -1049,7 +1206,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         mainAxisSize: MainAxisSize.min,
         children: [
           GestureDetector(
-            onTap: () => _showImagePreview(mediaUrl),
+            onTap: () => _showImagePreview(mediaUrl, message: m),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: Image.network(
@@ -1085,6 +1242,112 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
             ),
         ],
       );
+    } else if (m.messageType == 'video' && (m.mediaUrl?.isNotEmpty ?? false)) {
+      final vidWidth = maxBubbleWidth < 248 ? maxBubbleWidth - 8 : 248.0;
+      final mediaUrl = _normalizeChatMediaUrl(m.mediaUrl!);
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            label: 'Phát video do ${m.senderName} gửi',
+            child: GestureDetector(
+              onTap: () => _showVideoPreview(mediaUrl, message: m),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: vidWidth,
+                  height: vidWidth * 0.62,
+                  color: const Color(0xFF0F172A),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: _kMineBubble,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 30,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Video · Chạm để xem',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.videocam_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'VIDEO',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (m.content.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+              child: Text(
+                m.content,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  color: isMe ? Colors.white : SmartStayColors.inkOf(context),
+                ),
+              ),
+            ),
+        ],
+      );
     } else {
       content = Text(
         m.content,
@@ -1096,7 +1359,8 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       );
     }
 
-    final isImage = m.messageType == 'image' && !m.isRecalled;
+    final isMedia =
+        (m.messageType == 'image' || m.messageType == 'video') && !m.isRecalled;
     final myUserId = context.read<AuthProvider>().user?.userId;
     final hasReactions = !m.isRecalled && m.reactions.isNotEmpty;
     final bubbleCore = GestureDetector(
@@ -1107,7 +1371,7 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
         constraints: BoxConstraints(maxWidth: maxBubbleWidth),
         child: Container(
           key: _anchorKeyFor(m.messageId),
-          padding: isImage
+          padding: isMedia
               ? const EdgeInsets.all(4)
               : const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
@@ -1150,7 +1414,10 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
           )
         : bubbleCore;
 
-    final hovered = _hoveredMessageId == m.messageId && !m.isRecalled;
+    final hovered =
+        (_hoveredMessageId == m.messageId ||
+            _activeMenuMessageId == m.messageId) &&
+        !m.isRecalled;
     final timeText = '${_two(m.createdAt.hour)}:${_two(m.createdAt.minute)}';
 
     final row = isMe
@@ -1260,7 +1527,9 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                 IconButton(
                   tooltip: 'Gửi ảnh',
                   constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                  onPressed: (locked || _uploadingImage) ? null : _pickAndSendImage,
+                  onPressed: (locked || _uploadingImage || _uploadingVideo)
+                      ? null
+                      : _pickAndSendImage,
                   icon: _uploadingImage
                       ? const SizedBox(
                           width: 18,
@@ -1268,6 +1537,23 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(Icons.image_outlined, color: SmartStayColors.accentOf(context)),
+                ),
+                IconButton(
+                  tooltip: 'Gửi video',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: (locked || _uploadingVideo || _uploadingImage)
+                      ? null
+                      : _pickAndSendVideo,
+                  icon: _uploadingVideo
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.video_library_outlined,
+                          color: SmartStayColors.accentOf(context),
+                        ),
                 ),
                 IconButton(
                   tooltip: 'Chèn Emoji',
@@ -1362,6 +1648,7 @@ class _ChatInfoPanel extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onLeaveGroup;
   final void Function(String url) onPreviewImage;
+  final void Function(String url) onPreviewVideo;
 
   const _ChatInfoPanel({
     required this.room,
@@ -1370,12 +1657,19 @@ class _ChatInfoPanel extends StatelessWidget {
     required this.onClose,
     required this.onLeaveGroup,
     required this.onPreviewImage,
+    required this.onPreviewVideo,
   });
 
   @override
   Widget build(BuildContext context) {
     final images = messages
         .where((m) => m.messageType == 'image' && (m.mediaUrl?.isNotEmpty ?? false))
+        .map((m) => _normalizeChatMediaUrl(m.mediaUrl!))
+        .toList()
+        .reversed
+        .toList();
+    final videos = messages
+        .where((m) => m.messageType == 'video' && (m.mediaUrl?.isNotEmpty ?? false))
         .map((m) => _normalizeChatMediaUrl(m.mediaUrl!))
         .toList()
         .reversed
@@ -1537,6 +1831,39 @@ class _ChatInfoPanel extends StatelessWidget {
                           .toList(),
                     ),
                   ),
+                if (videos.isNotEmpty) ...[
+                  sectionTitle('Video đã gửi (${videos.length})'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 4,
+                      children: videos
+                          .map(
+                            (url) => InkWell(
+                              onTap: () => onPreviewVideo(url),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  color: const Color(0xFF0F172A),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.play_circle_fill_rounded,
+                                      color: Colors.white,
+                                      size: 28,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                ],
                 if (room.isGroup) ...[
                   const SizedBox(height: 24),
                   Padding(

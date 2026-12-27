@@ -26,7 +26,7 @@ namespace SmartStay.Web.Controllers;
 [Authorize]
 public sealed class SocialChatApiController : ControllerBase
 {
-    private static readonly HttpClient _defaultStorageHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient _defaultStorageHttp = new() { Timeout = TimeSpan.FromSeconds(90) };
 
     private readonly SmartStayDbContext _db;
     private readonly ISpamPenaltyService _penalties;
@@ -615,6 +615,7 @@ public sealed class SocialChatApiController : ControllerBase
                     content = lastMsg.MessageType switch
                     {
                         "image" => "[Hình ảnh]",
+                        "video" => "[Video]",
                         RecalledMessageType => "Tin nhắn đã được thu hồi",
                         _ => lastMsg.Content ?? string.Empty
                     },
@@ -797,7 +798,7 @@ public sealed class SocialChatApiController : ControllerBase
             return NotFound(new { success = false, message = "Không tìm thấy tin nhắn." });
         if (msg.SenderId != uid.Value)
             return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn chỉ có thể thu hồi tin nhắn của chính mình." });
-        if (msg.MessageType is not ("text" or "image"))
+        if (msg.MessageType is not ("text" or "image" or "video"))
             return BadRequest(new { success = false, message = "Loại tin nhắn này không thể thu hồi." });
         if (DateTime.UtcNow - DateTime.SpecifyKind(msg.CreatedAt, DateTimeKind.Utc) > RecallWindow)
             return BadRequest(new { success = false, message = "Chỉ có thể thu hồi tin nhắn trong vòng 24 giờ." });
@@ -809,6 +810,13 @@ public sealed class SocialChatApiController : ControllerBase
         msg.MessageType = RecalledMessageType;
         msg.Content = null;
         msg.MediaUrl = null;
+        var orphanReactions = await _db.ChatMessageReactions
+            .Where(r => r.MessageId == msg.Id)
+            .ToListAsync(ct);
+        if (orphanReactions.Count > 0)
+        {
+            _db.ChatMessageReactions.RemoveRange(orphanReactions);
+        }
         await _db.SaveChangesAsync(ct);
 
         if (_hubContext != null)
@@ -1029,7 +1037,7 @@ public sealed class SocialChatApiController : ControllerBase
         }
 
         var msgType = (req.MessageType ?? "text").Trim().ToLowerInvariant();
-        if (msgType is not ("text" or "image")) msgType = "text";
+        if (msgType is not ("text" or "image" or "video")) msgType = "text";
 
         var content = (req.Content ?? string.Empty).Trim();
         var mediaUrl = string.IsNullOrWhiteSpace(req.MediaUrl) ? null : req.MediaUrl.Trim();
@@ -1038,6 +1046,8 @@ public sealed class SocialChatApiController : ControllerBase
             return BadRequest(new { success = false, message = "Nội dung tin nhắn phải từ 1 đến 2000 ký tự." });
         if (msgType == "image" && string.IsNullOrWhiteSpace(mediaUrl))
             return BadRequest(new { success = false, message = "Thiếu đường dẫn hình ảnh." });
+        if (msgType == "video" && string.IsNullOrWhiteSpace(mediaUrl))
+            return BadRequest(new { success = false, message = "Thiếu đường dẫn video." });
 
         var now = DateTime.UtcNow;
         var entity = new ChatMessage
@@ -1098,7 +1108,7 @@ public sealed class SocialChatApiController : ControllerBase
     }
 
     [HttpPost("api/chat/media")]
-    [RequestSizeLimit(12_000_000)]
+    [RequestSizeLimit(28_000_000)]
     public async Task<IActionResult> UploadChatImage([FromBody] UploadChatImageRequest req, CancellationToken ct)
     {
         var uid = GetCurrentUserId();
@@ -1117,7 +1127,7 @@ public sealed class SocialChatApiController : ControllerBase
         }
 
         if (string.IsNullOrWhiteSpace(req.Base64Data))
-            return BadRequest(new { success = false, message = "Thiếu dữ liệu hình ảnh." });
+            return BadRequest(new { success = false, message = "Thiếu dữ liệu tệp media." });
 
         var raw = req.Base64Data.Trim();
         var mimeType = string.IsNullOrWhiteSpace(req.ContentType) ? "image/jpeg" : req.ContentType.Trim().ToLowerInvariant();
@@ -1127,9 +1137,15 @@ public sealed class SocialChatApiController : ControllerBase
             mimeType = dataMatch.Groups[1].Value.Trim().ToLowerInvariant();
             raw = dataMatch.Groups[2].Value;
         }
+        // Chuẩn hóa codec suffix nếu trình duyệt gắn kiểu "video/webm;codecs=vp8,opus"
+        var semiIdx = mimeType.IndexOf(';');
+        if (semiIdx > 0) mimeType = mimeType[..semiIdx].Trim();
 
-        if (!mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { success = false, message = "Chỉ hỗ trợ tải lên tệp hình ảnh (JPG, PNG, WEBP, GIF)." });
+        var isImage = mimeType is "image/jpeg" or "image/jpg" or "image/png" or "image/webp" or "image/gif";
+        var isVideo = mimeType is "video/mp4" or "video/webm" or "video/quicktime";
+        if (!isImage && !isVideo)
+            return BadRequest(new { success = false, message = "Chỉ hỗ trợ ảnh (JPG, PNG, WEBP, GIF) hoặc video (MP4, WebM, MOV)." });
+        if (mimeType == "image/jpg") mimeType = "image/jpeg";
 
         byte[] bytes;
         try
@@ -1141,16 +1157,21 @@ public sealed class SocialChatApiController : ControllerBase
             return BadRequest(new { success = false, message = "Dữ liệu base64 không hợp lệ." });
         }
 
-        if (bytes.Length == 0 || bytes.Length > 10 * 1024 * 1024)
-            return BadRequest(new { success = false, message = "Kích thước ảnh phải nhỏ hơn 10MB." });
+        var maxBytes = isVideo ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+        if (bytes.Length == 0 || bytes.Length > maxBytes)
+            return BadRequest(new { success = false, message = isVideo ? "Kích thước video phải nhỏ hơn 20MB." : "Kích thước ảnh phải nhỏ hơn 10MB." });
 
         var ext = mimeType switch
         {
             "image/png" => ".png",
             "image/webp" => ".webp",
             "image/gif" => ".gif",
+            "video/mp4" => ".mp4",
+            "video/webm" => ".webm",
+            "video/quicktime" => ".mov",
             _ => ".jpg"
         };
+        var mediaKind = isVideo ? "video" : "image";
         var objectPath = $"u-{uid.Value}/{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}{ext}";
 
         var supabaseUrl = (_config["Supabase:Url"]
@@ -1195,7 +1216,7 @@ public sealed class SocialChatApiController : ControllerBase
             if (resp.IsSuccessStatusCode)
             {
                 var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
-                return Ok(new { success = true, publicUrl, bucket = "chat-media", persistent = true });
+                return Ok(new { success = true, publicUrl, bucket = "chat-media", mediaType = mediaKind, persistent = true });
             }
 
             // Nếu dùng ServiceRoleKey và bucket chưa tồn tại -> tự tạo public bucket chat-media rồi upload lại
@@ -1213,7 +1234,7 @@ public sealed class SocialChatApiController : ControllerBase
                 if (retryResp.IsSuccessStatusCode)
                 {
                     var publicUrl = $"{supabaseUrl}/storage/v1/object/public/chat-media/{objectPath}";
-                    return Ok(new { success = true, publicUrl, bucket = "chat-media", persistent = true });
+                    return Ok(new { success = true, publicUrl, bucket = "chat-media", mediaType = mediaKind, persistent = true });
                 }
             }
 

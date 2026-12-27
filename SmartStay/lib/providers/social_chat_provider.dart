@@ -546,6 +546,7 @@ class SocialChatProvider extends ChangeNotifier {
                         content: '',
                         mediaUrl: null,
                         createdAt: m.createdAt,
+                        reactions: const [],
                       )
                     : m,
               )
@@ -811,6 +812,59 @@ class SocialChatProvider extends ChangeNotifier {
       return (ok: false, error: _extractError(sendRes.body, sendRes.statusCode));
     } catch (_) {
       return (ok: false, error: 'Lỗi tải ảnh lên chat-media.');
+    }
+  }
+
+  Future<({bool ok, String? error})> uploadAndSendVideo({
+    required int roomId,
+    required String base64OrDataUrl,
+    required String fileName,
+    required String contentType,
+    String? caption,
+  }) async {
+    try {
+      final uploadRes = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/media'),
+        headers: _headers(json: true),
+        body: jsonEncode({
+          'base64Data': base64OrDataUrl,
+          'fileName': fileName,
+          'contentType': contentType,
+        }),
+        timeout: const Duration(seconds: 90),
+      );
+      if (uploadRes.statusCode < 200 || uploadRes.statusCode >= 300) {
+        if (uploadRes.statusCode == 403) await loadMyActivePenalties();
+        return (
+          ok: false,
+          error: _extractError(uploadRes.body, uploadRes.statusCode),
+        );
+      }
+      final uploadJson = jsonDecode(uploadRes.body);
+      final publicUrl = uploadJson is Map ? uploadJson['publicUrl']?.toString() : null;
+      if (publicUrl == null || publicUrl.isEmpty) {
+        return (ok: false, error: 'Không nhận được đường dẫn video từ chat-media.');
+      }
+
+      final sendRes = await sendApiRequest(
+        method: 'POST',
+        uri: Uri.parse('${ApiService.baseUrl}/chat/rooms/$roomId/messages'),
+        headers: _headers(json: true),
+        body: jsonEncode({
+          'messageType': 'video',
+          'content': caption?.trim() ?? '',
+          'mediaUrl': publicUrl,
+        }),
+      );
+      if (sendRes.statusCode >= 200 && sendRes.statusCode < 300) {
+        await loadRoomMessages(roomId);
+        return (ok: true, error: null);
+      }
+      if (sendRes.statusCode == 403) await loadMyActivePenalties();
+      return (ok: false, error: _extractError(sendRes.body, sendRes.statusCode));
+    } catch (_) {
+      return (ok: false, error: 'Lỗi tải video lên chat-media (tối đa 20MB).');
     }
   }
 
