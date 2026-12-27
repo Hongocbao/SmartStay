@@ -2013,7 +2013,7 @@
         }
     </style>
 </head>
-<body>
+<body data-ss-role="@role">
     <!-- Sidebar (u417 collapsible 240px <-> 68px Rail) -->
     <aside class="sidebar" id="ssSidebar" aria-label="Điều hướng chính SmartStay">
         <button type="button" class="u417-tg" id="ssSidebarRailToggle" aria-controls="ssSidebar" aria-expanded="true" aria-label="Thu gọn thanh bên" title="Thu gọn / Mở rộng thanh bên">
@@ -2155,6 +2155,9 @@
                     <i class="bi bi-layout-sidebar-inset-reverse"></i>
                     <span>AI Copilot</span>
                 </button>
+                <button type="button" id="ssPageGuideBtn" class="ss-guide-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="ssPageGuideBackdrop" title="Hướng dẫn sử dụng trang này" aria-label="Hướng dẫn sử dụng trang hiện tại">
+                    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                </button>
                 <button type="button" id="ssThemeToggleBtn" class="btn btn-sm btn-ghost px-2 py-1 d-inline-flex align-items-center justify-content-center" style="min-height: 38px; min-width: 38px;" title="Chuyển chế độ Sáng / Tối">
                     <i id="ssThemeToggleIcon" class="bi bi-moon"></i>
                 </button>
@@ -2213,6 +2216,41 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/smartstay-lucian.js" asp-append-version="true"></script>
+    <script src="~/js/smartstay-page-guide.js" asp-append-version="true"></script>
+
+    <!-- Contextual Step-by-Step Page Guide Panel (! button) -->
+    <div id="ssPageGuideBackdrop" class="ss-guide-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ssGuideTitle">
+        <div class="ss-guide-panel">
+            <div class="ss-guide-head">
+                <span class="ss-guide-badge-ic" aria-hidden="true"><i class="bi bi-exclamation-circle"></i></span>
+                <div class="ss-guide-title-wrap">
+                    <span class="ss-guide-role" id="ssGuideRole">@roleName</span>
+                    <h2 class="ss-guide-title" id="ssGuideTitle">Hướng dẫn sử dụng</h2>
+                    <p class="ss-guide-goal" id="ssGuideGoal"></p>
+                </div>
+                <button type="button" class="ss-guide-close" id="ssGuideCloseBtn" aria-label="Đóng hướng dẫn">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="ss-guide-progress-bar">
+                <div class="ss-guide-progress-meta">
+                    <span>Quy trình thao tác</span>
+                    <span id="ssGuideStepCounter">Bước 1 / 3</span>
+                </div>
+                <div class="ss-guide-progress" aria-hidden="true">
+                    <i id="ssGuideProgressFill" style="width: 33%"></i>
+                </div>
+            </div>
+            <div class="ss-guide-body">
+                <ol class="ss-guide-steps" id="ssGuideSteps"></ol>
+                <div class="ss-guide-tip" id="ssGuideTip"></div>
+            </div>
+            <div class="ss-guide-foot">
+                <button type="button" class="ss-guide-prev" id="ssGuidePrevBtn">Bước trước</button>
+                <button type="button" class="ss-guide-next" id="ssGuideNextBtn">Bước tiếp theo</button>
+            </div>
+        </div>
+    </div>
 
     <!-- u046 Command Palette Modal (RBAC-aware Quick Jump) -->
     <div id="ssCmdKBackdrop" class="ss-u046-backdrop" hidden role="dialog" aria-modal="true" aria-label="Tìm nhanh SmartStay">
@@ -4049,8 +4087,12 @@
                         if (act === 'toggle-theme' && themeBtn) {
                             themeBtn.click();
                         } else if (act === 'open-help') {
-                            var aiBtn = document.getElementById('ssAiLauncherBtn');
-                            if (aiBtn) aiBtn.click();
+                            if (window.SmartStayPageGuide && typeof window.SmartStayPageGuide.open === 'function') {
+                                window.SmartStayPageGuide.open();
+                            } else {
+                                var aiBtn = document.getElementById('ssAiLauncherBtn');
+                                if (aiBtn) aiBtn.click();
+                            }
                         }
                         close(false);
                     });

@@ -316,7 +316,13 @@ class _ChatConversationPaneState extends State<ChatConversationPane> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(msg),
+          content: Text(
+            msg,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           backgroundColor: isError ? SmartStayColors.danger : SmartStayColors.success,
           duration: const Duration(seconds: 3),
         ),

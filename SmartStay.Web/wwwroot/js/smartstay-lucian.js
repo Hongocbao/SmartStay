@@ -376,6 +376,18 @@
                 }
             });
 
+            if (document.getElementById('ssPageGuideBtn')) {
+                items.push({
+                    group: 'Thao tác nhanh',
+                    label: 'Hướng dẫn sử dụng trang hiện tại',
+                    icon: 'bi bi-exclamation-circle',
+                    sub: 'Hướng dẫn từng bước',
+                    action: function () {
+                        if (window.SmartStayPageGuide) window.SmartStayPageGuide.open();
+                    }
+                });
+            }
+
             if (document.getElementById('ssTopbarAiToggleBtn')) {
                 items.push({
                     group: 'Thao tác nhanh',

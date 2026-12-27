@@ -25,6 +25,7 @@ import 'social/resident_social_screen.dart';
 import 'ai_chat/ai_chat_screen.dart';
 import '../widgets/account_avatar_menu.dart';
 import '../widgets/ai_floating_bubble.dart';
+import '../widgets/smartstay_page_guide.dart';
 
 // Admin screens
 import 'admin/admin_dashboard_screen.dart';
@@ -1257,6 +1258,18 @@ class _MainLayoutState extends State<MainLayout> {
     return sidebarSurface;
   }
 
+  void _openCurrentPageGuide(AuthProvider auth, int safeIndex) {
+    final guide = SmartStayPageGuideCatalog.resolve(
+      isAdmin: auth.isAdmin,
+      isTechnician: auth.isTechnician,
+      hasAssignedRoom: auth.hasAssignedRoom,
+      screenIndex: safeIndex,
+      residentServiceTab: _residentServiceTab,
+      roomCode: auth.assignedRoomCode,
+    );
+    showSmartStayPageGuide(context, guide: guide);
+  }
+
   Widget _buildWebTopbar(
     BuildContext context,
     AuthProvider auth,
@@ -1296,7 +1309,7 @@ class _MainLayoutState extends State<MainLayout> {
 
     return Container(
       height: 60,
-      padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 24),
+      padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 24),
       decoration: BoxDecoration(
         color: topbarBg,
         border: Border(bottom: BorderSide(color: topbarBorder, width: 1)),
@@ -1306,7 +1319,7 @@ class _MainLayoutState extends State<MainLayout> {
           if (!isDesktop) ...[
             SizedBox(
               width: 40,
-              height: 40,
+              height: 44,
               child: IconButton(
                 padding: EdgeInsets.zero,
                 onPressed: () => _scaffoldKey.currentState?.openDrawer(),
@@ -1314,7 +1327,7 @@ class _MainLayoutState extends State<MainLayout> {
                 tooltip: 'Mở danh mục',
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: isCompact ? 4 : 6),
           ],
           Expanded(
             child: Text(
@@ -1401,12 +1414,52 @@ class _MainLayoutState extends State<MainLayout> {
                       ),
                     ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: isCompact ? 2 : 6),
           ],
+          IconButton(
+            key: const Key('topbar_page_guide_btn'),
+            tooltip: 'Hướng dẫn sử dụng trang này',
+            onPressed: () => _openCurrentPageGuide(auth, safeIndex),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minWidth: isCompact ? 38 : 44,
+              minHeight: 44,
+            ),
+            icon: ExcludeSemantics(
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: SmartStayColors.accentSoftOf(context),
+                  border: Border.all(
+                    color: SmartStayColors.accentOf(context)
+                        .withValues(alpha: 0.4),
+                    width: 1.25,
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    '!',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: SmartStayColors.accentOf(context),
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Làm mới dữ liệu',
             onPressed: _isSyncing ? null : () => _triggerRealtimeSync(silent: false),
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minWidth: isCompact ? 36 : 40,
+              minHeight: 44,
+            ),
             icon: Icon(
               Icons.refresh_outlined,
               color: mutedColor,
@@ -1416,7 +1469,11 @@ class _MainLayoutState extends State<MainLayout> {
           IconButton(
             tooltip: themeCtrl.isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối',
             onPressed: themeCtrl.toggle,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minWidth: isCompact ? 36 : 40,
+              minHeight: 44,
+            ),
             icon: Icon(
               themeCtrl.isDark
                   ? Icons.light_mode_outlined
@@ -1425,7 +1482,7 @@ class _MainLayoutState extends State<MainLayout> {
               size: 20,
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: isCompact ? 4 : 6),
           AccountAvatarMenu(
             user: auth.user,
             fullName: fullName,
@@ -1440,6 +1497,7 @@ class _MainLayoutState extends State<MainLayout> {
             onOpenAssistant: () => _onTabSelected(
               auth.isAdmin ? 8 : 3,
             ),
+            onOpenGuide: () => _openCurrentPageGuide(auth, safeIndex),
             onLogout: auth.logout,
           ),
         ],
