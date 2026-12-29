@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Smartstay</string>
+	<string>SmartStay</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -53,6 +53,8 @@
 	<string>SmartStay cần quyền truy cập Camera để thực hiện cuộc gọi Video trực tiếp và quét công tơ điện nước.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SmartStay cần quyền truy cập Microphone để truyền âm thanh hai chiều khi gọi điện.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SmartStay cần quyền truy cập Thư viện ảnh để gửi ảnh/video báo sự cố, đăng chợ đồ cũ và nhắn tin.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
