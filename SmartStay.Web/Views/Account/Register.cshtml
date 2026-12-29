@@ -1,7 +1,12 @@
 @model SmartStay.Web.Models.CuDanRegisterViewModel
 @{
     Layout = null;
-    ViewData["Title"] = "Đăng ký tài khoản Cư dân – SmartStay";
+    var staffOnlyPortal = ViewBag.StaffOnlyPortal is bool b ? b : SmartStay.Web.Controllers.AccountController.IsStaffOnlyWebPortal;
+    var residentPortalUrl = (ViewBag.ResidentPortalUrl as string) ?? SmartStay.Web.Controllers.AccountController.ResidentPortalUrl;
+    var defaultRole = string.IsNullOrWhiteSpace(Model?.VaiTro)
+        ? (staffOnlyPortal ? "QuanLy" : "CuDan")
+        : (staffOnlyPortal && Model.VaiTro == "CuDan" ? "QuanLy" : Model.VaiTro);
+    ViewData["Title"] = staffOnlyPortal ? "Đăng ký nhân sự vận hành – SmartStay" : "Đăng ký tài khoản Cư dân – SmartStay";
 }
 <!DOCTYPE html>
 <html lang="vi" data-theme="dark">
@@ -493,15 +498,18 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" asp-for="SoPhong" value="CHUA_CO_PHONG" />
                 <input type="hidden" asp-for="ToaNha" value="Chưa đăng ký phòng" />
-                <input type="hidden" asp-for="VaiTro" id="regVaiTro" value="@(string.IsNullOrWhiteSpace(Model?.VaiTro) ? "CuDan" : Model.VaiTro)" />
+                <input type="hidden" asp-for="VaiTro" id="regVaiTro" value="@defaultRole" />
                 <input type="hidden" asp-for="LoaiNguoiDung" id="regLoaiNguoiDung" value="@(string.IsNullOrWhiteSpace(Model?.LoaiNguoiDung) ? "SinhVien" : Model.LoaiNguoiDung)" />
 
-                <label class="reg-label">Loại tài khoản / Phân loại người dùng</label>
-                <div class="role-seg" role="tablist" aria-label="Chọn loại tài khoản">
-                    <button type="button" class="role-seg-btn is-active" data-role="CuDan" onclick="selectRegRole('CuDan')">
-                        <i class="bi bi-house-door"></i> Cư dân
-                    </button>
-                    <button type="button" class="role-seg-btn" data-role="QuanLy" onclick="selectRegRole('QuanLy')">
+                <label class="reg-label">@(staffOnlyPortal ? "Vai trò vận hành nội bộ" : "Loại tài khoản / Phân loại người dùng")</label>
+                <div class="role-seg" role="tablist" aria-label="Chọn loại tài khoản" style="@(staffOnlyPortal ? "grid-template-columns: repeat(2, 1fr);" : "")">
+                    @if (!staffOnlyPortal)
+                    {
+                        <button type="button" class="role-seg-btn is-active" data-role="CuDan" onclick="selectRegRole('CuDan')">
+                            <i class="bi bi-house-door"></i> Cư dân
+                        </button>
+                    }
+                    <button type="button" class="role-seg-btn @(staffOnlyPortal ? "is-active" : "")" data-role="QuanLy" onclick="selectRegRole('QuanLy')">
                         <i class="bi bi-building-gear"></i> Ban Quản lý
                     </button>
                     <button type="button" class="role-seg-btn" data-role="KyThuat" onclick="selectRegRole('KyThuat')">
@@ -636,7 +644,14 @@
 
             <div class="reg-footer">
                 <span>Đã có tài khoản? <a href="/Account/Login">Đăng nhập ngay</a></span>
-                <a href="/Account/CuDanLogin">Cổng Cư dân <i class="bi bi-box-arrow-in-right"></i></a>
+                @if (staffOnlyPortal)
+                {
+                    <a href="@residentPortalUrl" target="_blank" rel="noopener noreferrer">Mở App Cư dân <i class="bi bi-box-arrow-up-right"></i></a>
+                }
+                else
+                {
+                    <a href="/Account/CuDanLogin">Cổng Cư dân <i class="bi bi-box-arrow-in-right"></i></a>
+                }
             </div>
         </section>
     </main>

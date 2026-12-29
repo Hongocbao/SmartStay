@@ -4,19 +4,43 @@ import 'api_response.dart';
 
 export 'api_response.dart';
 
+typedef DebugApiRequestHandler =
+    Future<ApiResponse> Function({
+      required String method,
+      required Uri uri,
+      required Map<String, String> headers,
+      String? body,
+      Duration? timeout,
+    });
+
+/// Optional hook for unit/widget tests to stub HTTP responses cleanly.
+DebugApiRequestHandler? debugApiRequestOverride;
+
 Future<ApiResponse> sendApiRequest({
   required String method,
   required Uri uri,
   required Map<String, String> headers,
   String? body,
   Duration? timeout,
-}) => transport.sendApiRequest(
-  method: method,
-  uri: uri,
-  headers: headers,
-  body: body,
-  timeout: timeout,
-);
+}) {
+  final override = debugApiRequestOverride;
+  if (override != null) {
+    return override(
+      method: method,
+      uri: uri,
+      headers: headers,
+      body: body,
+      timeout: timeout,
+    );
+  }
+  return transport.sendApiRequest(
+    method: method,
+    uri: uri,
+    headers: headers,
+    body: body,
+    timeout: timeout,
+  );
+}
 
 Future<PickedImageFile?> pickMediaFile({
   bool acceptVideo = false,

@@ -62,7 +62,7 @@ class SmartStayApp extends StatelessWidget {
           final themeCtrl = context.watch<ThemeController>();
           return MaterialApp(
             navigatorKey: _rootNavigatorKey,
-            title: 'SmartStay - Quản Trị Hệ Sinh Thái Lưu Trú',
+            title: 'SmartStay - Ứng dụng Cư dân',
             debugShowCheckedModeBanner: false,
             theme: SmartStayTheme.light(),
             darkTheme: SmartStayTheme.dark(),

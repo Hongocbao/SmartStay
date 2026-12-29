@@ -1,7 +1,9 @@
 @model SmartStay.Web.Models.LoginViewModel
 @{
     Layout = null;
-    ViewData["Title"] = "Đăng nhập - SmartStay";
+    var staffOnlyPortal = ViewBag.StaffOnlyPortal is bool b ? b : SmartStay.Web.Controllers.AccountController.IsStaffOnlyWebPortal;
+    var residentPortalUrl = (ViewBag.ResidentPortalUrl as string) ?? SmartStay.Web.Controllers.AccountController.ResidentPortalUrl;
+    ViewData["Title"] = staffOnlyPortal ? "Đăng nhập Quản trị & Vận hành - SmartStay" : "Đăng nhập - SmartStay";
 }
 
 <!DOCTYPE html>
@@ -191,6 +193,40 @@
             gap: 8px;
             margin-bottom: 16px;
         }
+        .u062-roles.u062-roles-3 {
+            grid-template-columns: repeat(3, 1fr);
+        }
+        @@media (max-width: 460px) {
+            .u062-roles.u062-roles-3 {
+                grid-template-columns: 1fr;
+            }
+        }
+        .u062-resident-cta {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(56, 189, 248, .12);
+            border: 1px solid rgba(56, 189, 248, .35);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 12px;
+            color: #E0F2FE;
+        }
+        .u062-resident-cta a {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 11px;
+            border-radius: 9px;
+            background: #0EA5E9;
+            color: #082F49;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .u062-resident-cta a:hover { filter: brightness(1.08); }
         .u062-role-btn {
             display: inline-flex;
             align-items: center;
@@ -623,18 +659,21 @@
                 <span class="u062-logo" aria-hidden="true"><i class="bi bi-building"></i></span>
                 <div>
                     <div class="u062-brand-name">SmartStay</div>
-                    <div class="u062-brand-tag">Hệ thống quản lý lưu trú</div>
+                    <div class="u062-brand-tag">@(staffOnlyPortal ? "Cổng Quản trị & Vận hành nội bộ" : "Hệ thống quản lý lưu trú")</div>
                 </div>
             </div>
 
             <h3>Chào mừng trở lại</h3>
-            <p class="u062-sub">Đăng nhập hệ thống quản lý lưu trú SmartStay</p>
+            <p class="u062-sub">@(staffOnlyPortal ? "Dành cho Quản trị viên, Ban Quản lý và Kỹ thuật viên" : "Đăng nhập hệ thống quản lý lưu trú SmartStay")</p>
 
-            <div class="u062-roles" role="group" aria-label="Chọn nhanh vai trò đăng nhập">
-                <button type="button" class="u062-role-btn active" data-role="Admin" data-hint="admin"><i class="bi bi-shield-check"></i> Admin Hệ Thống</button>
-                <button type="button" class="u062-role-btn" data-role="QuanLy" data-hint="quanly"><i class="bi bi-briefcase"></i> Ban Quản Lý</button>
-                <button type="button" class="u062-role-btn" data-role="KyThuat" data-hint="kythuat"><i class="bi bi-wrench-adjustable"></i> Kỹ Thuật Viên</button>
-                <button type="button" class="u062-role-btn" data-role="CuDan" data-hint="2380600133"><i class="bi bi-person-badge"></i> Cư Dân</button>
+            <div class="u062-roles @(staffOnlyPortal ? "u062-roles-3" : "")" role="group" aria-label="Chọn nhanh vai trò đăng nhập">
+                <button type="button" class="u062-role-btn active" data-role="Admin" data-hint="admin"><i class="bi bi-shield-check"></i> Admin</button>
+                <button type="button" class="u062-role-btn" data-role="QuanLy" data-hint="quanly"><i class="bi bi-briefcase"></i> Quản Lý</button>
+                <button type="button" class="u062-role-btn" data-role="KyThuat" data-hint="kythuat"><i class="bi bi-wrench-adjustable"></i> Kỹ Thuật</button>
+                @if (!staffOnlyPortal)
+                {
+                    <button type="button" class="u062-role-btn" data-role="CuDan" data-hint="2380600133"><i class="bi bi-person-badge"></i> Cư Dân</button>
+                }
             </div>
 
             <div class="u062-f" id="ssUserField">
@@ -678,6 +717,12 @@
                         }
                     </span>
                 </div>
+                <div class="u062-resident-cta" id="ssResidentPortalCta" @(ViewBag.ResidentPortalRedirectUrl != null ? "" : "hidden")>
+                    <span>Bạn là Cư dân? Mở đúng cổng cư dân tại đây.</span>
+                    <a id="ssResidentPortalLink" href="@(ViewBag.ResidentPortalRedirectUrl ?? residentPortalUrl)" target="_blank" rel="noopener noreferrer">
+                        Mở App Cư dân <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                </div>
             </div>
 
             <div class="u062-row">
@@ -699,7 +744,14 @@
             </button>
 
             <div class="u062-foot">
-                Chưa có tài khoản cư dân? <a href="/Account/CuDanRegister">Đăng ký ngay</a>
+                @if (staffOnlyPortal)
+                {
+                    <span>Cần tạo tài khoản Quản lý / Kỹ thuật? <a href="/Account/Register">Đăng ký nội bộ</a></span>
+                }
+                else
+                {
+                    <span>Chưa có tài khoản cư dân? <a href="/Account/CuDanRegister">Đăng ký ngay</a></span>
+                }
             </div>
             <div style="margin-top:12px;">
                 <button type="button" data-ss-open-download="" style="width:100%;min-height:42px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.35);color:#E2E8F0;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;">
@@ -852,6 +904,8 @@
             var pwField = document.getElementById('ssPwField');
             var pwInp = document.getElementById('ssLoginPass');
             var errSpan = document.getElementById('ssLoginErr');
+            var residentCta = document.getElementById('ssResidentPortalCta');
+            var residentLink = document.getElementById('ssResidentPortalLink');
             var eyeBtn = document.getElementById('ssEyeBtn');
             var capsWarn = document.getElementById('ssCapsWarn');
             var submitBtn = document.getElementById('ssSubmitBtn');
@@ -881,6 +935,7 @@
             function clearError() {
                 pwField.classList.remove('bad');
                 pwInp.removeAttribute('aria-invalid');
+                if (residentCta) residentCta.hidden = true;
             }
 
             eyeBtn.addEventListener('click', function () {
@@ -952,6 +1007,10 @@
                         busy = false;
                         submitBtn.removeAttribute('aria-label');
                         showError((data && data.message) || 'Tài khoản hoặc mật khẩu không chính xác.');
+                        if (residentCta && data && data.isResidentPortalRedirect && data.residentPortalUrl) {
+                            if (residentLink) residentLink.href = data.residentPortalUrl;
+                            residentCta.hidden = false;
+                        }
                         pwInp.select();
                         return;
                     }

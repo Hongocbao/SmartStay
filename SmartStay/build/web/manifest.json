@@ -1,12 +1,12 @@
 {
-    "name": "SmartStay - Quản lý lưu trú",
+    "name": "SmartStay - Ứng dụng Cư dân",
     "short_name": "SmartStay",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
     "background_color": "#0F172A",
     "theme_color": "#4F46E5",
-    "description": "Hệ thống quản trị lưu trú đa nền tảng SmartStay dành cho Cư dân, Quản lý và Kỹ thuật viên.",
+    "description": "Ứng dụng lưu trú thông minh SmartStay dành cho Cư dân.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

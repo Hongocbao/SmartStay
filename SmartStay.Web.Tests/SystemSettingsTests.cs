@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartStay.Web.Controllers;
+using SmartStay.Web.Models;
 using SmartStay.Web.Services;
 using Xunit;
 
@@ -362,5 +363,55 @@ public class SystemSettingsTests
             .ToList();
         Assert.Contains("/Account/CuDanRegister", postTemplates);
         Assert.Contains("/Account/Register", postTemplates);
+    }
+
+    [Fact]
+    public async Task AccountLogin_BlocksCuDanOnStaffOnlyWebPortal_AndRedirectsCuDanLogin()
+    {
+        var prevEnv = Environment.GetEnvironmentVariable("SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL");
+        try
+        {
+            Environment.SetEnvironmentVariable("SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL", null);
+            Assert.True(AccountController.IsStaffOnlyWebPortal);
+
+            using var env = new TestEnv();
+            using var db = env.NewDb();
+            var ctrl = new AccountController(db, NullLogger<AccountController>.Instance);
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.Headers["X-Requested-With"] = "XMLHttpRequest";
+            ctrl.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+            // 1. Cư dân cố đăng nhập Web Admin (AJAX) -> trả 403 + residentPortalUrl
+            var loginRes = await ctrl.Login(new LoginViewModel
+            {
+                TenDangNhap = "2380600133",
+                MatKhau = "123456",
+                VaiTro = "Auto"
+            });
+
+            var objRes = Assert.IsType<ObjectResult>(loginRes);
+            Assert.Equal(StatusCodes.Status403Forbidden, objRes.StatusCode);
+            var payload = System.Text.Json.JsonSerializer.Serialize(objRes.Value);
+            Assert.Contains("isResidentPortalRedirect", payload);
+            Assert.Contains("smartstay-client-rp4w.onrender.com", payload);
+
+            // 2. GET /Account/CuDanLogin -> tự chuyển sang Cổng Cư dân
+            var cuDanLoginRes = ctrl.CuDanLogin();
+            var redirectRes = Assert.IsType<RedirectResult>(cuDanLoginRes);
+            Assert.Equal(AccountController.ResidentPortalUrl, redirectRes.Url);
+
+            // 3. GET /Account/Register -> mặc định vai trò nội bộ QuanLy khi tách cổng
+            var regRes = Assert.IsType<ViewResult>(ctrl.Register());
+            var regModel = Assert.IsType<CuDanRegisterViewModel>(regRes.Model);
+            Assert.Equal("QuanLy", regModel.VaiTro);
+
+            // 4. Có thể mở lại cổng Cư dân trên Web Admin qua biến môi trường (không xóa source code)
+            Environment.SetEnvironmentVariable("SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL", "true");
+            Assert.False(AccountController.IsStaffOnlyWebPortal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL", prevEnv);
+        }
     }
 }

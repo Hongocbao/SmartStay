@@ -249,7 +249,10 @@ class _LoginScreenState extends State<LoginScreen>
       _triggerFailure('Vui lòng nhập đầy đủ Họ tên, Số điện thoại và Mật khẩu.');
       return;
     }
-    if ((_regRole == 'QuanLy' || _regRole == 'KyThuat') && staffCode.isEmpty) {
+    final auth = context.read<AuthProvider>();
+    final residentOnly = auth.residentOnlyMode;
+    final effectiveRegRole = residentOnly ? 'CuDan' : _regRole;
+    if ((effectiveRegRole == 'QuanLy' || effectiveRegRole == 'KyThuat') && staffCode.isEmpty) {
       _triggerFailure(
         'Vui lòng nhập Mã xác thực nội bộ (VD: SMARTSTAY2026) để đăng ký vai trò vận hành.',
       );
@@ -273,18 +276,17 @@ class _LoginScreenState extends State<LoginScreen>
       _btnState = _LoginBtnState.busy;
     });
 
-    final auth = context.read<AuthProvider>();
     final ok = await auth.register(
       username: phone,
       password: pass,
       fullName: fullName,
       phone: phone,
       email: email.isEmpty ? '$phone@smartstay.vn' : email,
-      nationalId: _regRole == 'CuDan' ? idCard : '',
-      roomCode: _regRole == 'CuDan' ? 'CHUA_CO_PHONG' : null,
-      role: _regRole,
+      nationalId: effectiveRegRole == 'CuDan' ? idCard : '',
+      roomCode: effectiveRegRole == 'CuDan' ? 'CHUA_CO_PHONG' : null,
+      role: effectiveRegRole,
       userType: _regResidentSubType,
-      staffCode: _regRole == 'CuDan' ? null : staffCode,
+      staffCode: effectiveRegRole == 'CuDan' ? null : staffCode,
     );
 
     if (!mounted) return;
@@ -492,13 +494,13 @@ class _LoginScreenState extends State<LoginScreen>
                                                   ),
                                                 ),
                                                 const SizedBox(width: 12),
-                                                const Expanded(
+                                                Expanded(
                                                   child: Column(
                                                     crossAxisAlignment:
                                                         CrossAxisAlignment
                                                             .start,
                                                     children: [
-                                                      Text(
+                                                      const Text(
                                                         'SmartStay',
                                                         overflow: TextOverflow
                                                             .ellipsis,
@@ -511,10 +513,12 @@ class _LoginScreenState extends State<LoginScreen>
                                                         ),
                                                       ),
                                                       Text(
-                                                        'Hệ thống quản lý lưu trú',
+                                                        auth.residentOnlyMode
+                                                            ? 'Ứng dụng Cư dân thông minh'
+                                                            : 'Hệ thống quản lý lưu trú',
                                                         overflow: TextOverflow
                                                             .ellipsis,
-                                                        style: TextStyle(
+                                                        style: const TextStyle(
                                                           fontSize: 11.5,
                                                           color: muted,
                                                           fontWeight:
@@ -528,31 +532,33 @@ class _LoginScreenState extends State<LoginScreen>
                                             ),
                                             const SizedBox(height: 20),
 
-                                            if (!_isRegisterMode)
-                                              ..._buildLoginFields(
-                                                ink: ink,
-                                                labelInk: labelInk,
-                                                muted: muted,
-                                                inputBg: inputBg,
-                                                glassBorder: glassBorder,
-                                                cyanBlue: cyanBlue,
-                                                brightBlue: brightBlue,
-                                                danger: danger,
-                                                mint: mint,
-                                                warn: warn,
-                                              )
-                                            else
-                                              ..._buildRegisterFields(
-                                                ink: ink,
-                                                labelInk: labelInk,
-                                                muted: muted,
-                                                inputBg: inputBg,
-                                                glassBorder: glassBorder,
-                                                cyanBlue: cyanBlue,
-                                                brightBlue: brightBlue,
-                                                danger: danger,
-                                                mint: mint,
-                                              ),
+                                              if (!_isRegisterMode)
+                                                ..._buildLoginFields(
+                                                  residentOnly: auth.residentOnlyMode,
+                                                  ink: ink,
+                                                  labelInk: labelInk,
+                                                  muted: muted,
+                                                  inputBg: inputBg,
+                                                  glassBorder: glassBorder,
+                                                  cyanBlue: cyanBlue,
+                                                  brightBlue: brightBlue,
+                                                  danger: danger,
+                                                  mint: mint,
+                                                  warn: warn,
+                                                )
+                                              else
+                                                ..._buildRegisterFields(
+                                                  residentOnly: auth.residentOnlyMode,
+                                                  ink: ink,
+                                                  labelInk: labelInk,
+                                                  muted: muted,
+                                                  inputBg: inputBg,
+                                                  glassBorder: glassBorder,
+                                                  cyanBlue: cyanBlue,
+                                                  brightBlue: brightBlue,
+                                                  danger: danger,
+                                                  mint: mint,
+                                                ),
                                           ],
                                         ),
                                       ),
@@ -776,6 +782,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   List<Widget> _buildLoginFields({
+    required bool residentOnly,
     required Color ink,
     required Color labelInk,
     required Color muted,
@@ -799,52 +806,56 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       const SizedBox(height: 4),
       Text(
-        'Đăng nhập hệ thống quản lý lưu trú SmartStay',
+        residentOnly
+            ? 'Đăng nhập ứng dụng Cư dân SmartStay'
+            : 'Đăng nhập hệ thống quản lý lưu trú SmartStay',
         style: TextStyle(fontSize: 13, height: 1.45, color: muted),
       ),
       const SizedBox(height: 16),
 
-      // Role selector pills (Cư dân / Ban Quản lý & Kỹ thuật)
-      Row(
-        children: [
-          for (final r in const ['Cư dân', 'Ban Quản lý & Kỹ thuật'])
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: r == 'Cư dân' ? 8 : 0),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(11),
-                  onTap: () => setState(() => _selectedRole = r),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    height: 38,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: _selectedRole == r
-                          ? brightBlue.withValues(alpha: 0.28)
-                          : inputBg,
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: _selectedRole == r ? cyanBlue : glassBorder,
+      // Role selector pills (ẩn ở chế độ Cư dân thuần — giữ nguyên code để phục hồi khi cần)
+      if (!residentOnly) ...[
+        Row(
+          children: [
+            for (final r in const ['Cư dân', 'Ban Quản lý & Kỹ thuật'])
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: r == 'Cư dân' ? 8 : 0),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: () => setState(() => _selectedRole = r),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      height: 38,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedRole == r
+                            ? brightBlue.withValues(alpha: 0.28)
+                            : inputBg,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: _selectedRole == r ? cyanBlue : glassBorder,
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      r,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _selectedRole == r ? ink : labelInk,
+                      child: Text(
+                        r,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _selectedRole == r ? ink : labelInk,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 14),
+          ],
+        ),
+        const SizedBox(height: 14),
+      ],
 
       Text(
         'Tên đăng nhập / MSSV / SĐT',
@@ -1063,36 +1074,45 @@ class _LoginScreenState extends State<LoginScreen>
                   glassBorder,
                   labelInk,
                 ),
-                _demoChip(
-                  'Admin',
-                  () => _fillDemoAccount(
-                    'admin',
-                    '123456',
-                    'Ban Quản lý & Kỹ thuật',
+                if (residentOnly)
+                  _demoChip(
+                    'Bạn cùng phòng P.305',
+                    () => _fillDemoAccount('2380600154', '123456', 'Cư dân'),
+                    glassBorder,
+                    labelInk,
+                  )
+                else ...[
+                  _demoChip(
+                    'Admin',
+                    () => _fillDemoAccount(
+                      'admin',
+                      '123456',
+                      'Ban Quản lý & Kỹ thuật',
+                    ),
+                    glassBorder,
+                    labelInk,
                   ),
-                  glassBorder,
-                  labelInk,
-                ),
-                _demoChip(
-                  'Quản lý',
-                  () => _fillDemoAccount(
-                    'quanly',
-                    '123456',
-                    'Ban Quản lý & Kỹ thuật',
+                  _demoChip(
+                    'Quản lý',
+                    () => _fillDemoAccount(
+                      'quanly',
+                      '123456',
+                      'Ban Quản lý & Kỹ thuật',
+                    ),
+                    glassBorder,
+                    labelInk,
                   ),
-                  glassBorder,
-                  labelInk,
-                ),
-                _demoChip(
-                  'Kỹ thuật',
-                  () => _fillDemoAccount(
-                    'kythuat',
-                    '123456',
-                    'Ban Quản lý & Kỹ thuật',
+                  _demoChip(
+                    'Kỹ thuật',
+                    () => _fillDemoAccount(
+                      'kythuat',
+                      '123456',
+                      'Ban Quản lý & Kỹ thuật',
+                    ),
+                    glassBorder,
+                    labelInk,
                   ),
-                  glassBorder,
-                  labelInk,
-                ),
+                ],
               ],
             ),
           ],
@@ -1155,6 +1175,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   List<Widget> _buildRegisterFields({
+    required bool residentOnly,
     required Color ink,
     required Color labelInk,
     required Color muted,
@@ -1165,9 +1186,10 @@ class _LoginScreenState extends State<LoginScreen>
     required Color danger,
     required Color mint,
   }) {
+    final effectiveRegRole = residentOnly ? 'CuDan' : _regRole;
     return [
       Text(
-        'Tạo tài khoản SmartStay',
+        residentOnly ? 'Tạo tài khoản Cư dân' : 'Tạo tài khoản SmartStay',
         style: TextStyle(
           fontSize: 22,
           fontWeight: FontWeight.w800,
@@ -1177,58 +1199,70 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       const SizedBox(height: 4),
       Text(
-        _regRole == 'CuDan'
+        effectiveRegRole == 'CuDan'
             ? 'Đăng ký nhanh để khám phá phòng trống & nộp hồ sơ thuê trực tuyến'
             : 'Đăng ký tài khoản vận hành (yêu cầu mã xác thực nội bộ)',
         style: TextStyle(fontSize: 12.5, height: 1.45, color: muted),
       ),
       const SizedBox(height: 12),
 
-      Text(
-        'Loại tài khoản / Phân loại người dùng',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: labelInk,
+      if (!residentOnly) ...[
+        Text(
+          'Loại tài khoản / Phân loại người dùng',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: labelInk,
+          ),
         ),
-      ),
-      const SizedBox(height: 6),
-      Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: inputBg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: glassBorder),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: inputBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: glassBorder),
+          ),
+          child: Row(
+            children: [
+              _buildRegRoleTab(
+                role: 'CuDan',
+                label: 'Cư dân',
+                icon: Icons.home_outlined,
+                brightBlue: brightBlue,
+                muted: muted,
+              ),
+              _buildRegRoleTab(
+                role: 'QuanLy',
+                label: 'Ban Quản lý',
+                icon: Icons.admin_panel_settings_outlined,
+                brightBlue: brightBlue,
+                muted: muted,
+              ),
+              _buildRegRoleTab(
+                role: 'KyThuat',
+                label: 'Kỹ thuật viên',
+                icon: Icons.build_outlined,
+                brightBlue: brightBlue,
+                muted: muted,
+              ),
+            ],
+          ),
         ),
-        child: Row(
-          children: [
-            _buildRegRoleTab(
-              role: 'CuDan',
-              label: 'Cư dân',
-              icon: Icons.home_outlined,
-              brightBlue: brightBlue,
-              muted: muted,
-            ),
-            _buildRegRoleTab(
-              role: 'QuanLy',
-              label: 'Ban Quản lý',
-              icon: Icons.admin_panel_settings_outlined,
-              brightBlue: brightBlue,
-              muted: muted,
-            ),
-            _buildRegRoleTab(
-              role: 'KyThuat',
-              label: 'Kỹ thuật viên',
-              icon: Icons.build_outlined,
-              brightBlue: brightBlue,
-              muted: muted,
-            ),
-          ],
+        const SizedBox(height: 10),
+      ] else ...[
+        Text(
+          'Phân loại cư dân',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: labelInk,
+          ),
         ),
-      ),
-      const SizedBox(height: 10),
+        const SizedBox(height: 6),
+      ],
 
-      if (_regRole == 'CuDan') ...[
+      if (effectiveRegRole == 'CuDan') ...[
         Wrap(
           spacing: 8,
           runSpacing: 6,
@@ -1371,7 +1405,7 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       const SizedBox(height: 10),
 
-      if (_regRole == 'CuDan') ...[
+      if (effectiveRegRole == 'CuDan') ...[
         Text(
           _regResidentSubType == 'SinhVien'
               ? 'Mã số sinh viên / CCCD (tùy chọn)'

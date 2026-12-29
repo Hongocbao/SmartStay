@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import '../config/portal_config.dart';
 import '../models/user_model.dart';
 import '../models/contract_model.dart';
 import '../services/mock_data_service.dart';
@@ -37,6 +38,24 @@ class AuthProvider extends ChangeNotifier {
 
   final MockDataService _mock = MockDataService();
   final ApiService _api = ApiService();
+  final bool residentOnlyMode;
+
+  static const String _staffBlockedMessage =
+      'Tài khoản quản trị / vận hành nội bộ không hỗ trợ đăng nhập trên ứng dụng Cư dân SmartStay.';
+
+  static bool isStaffAccountRole({String? backendRole, String? displayRole}) {
+    final b = (backendRole ?? '').trim().toLowerCase();
+    if (b == 'admin' || b == 'quanly' || b == 'kythuat') return true;
+    final d = (displayRole ?? '').trim().toLowerCase();
+    return d == 'quản trị viên' ||
+        d == 'quản lý vận hành' ||
+        d == 'ban quản lý' ||
+        d == 'ban quản lý & kỹ thuật' ||
+        d == 'kỹ thuật viên' ||
+        d == 'admin' ||
+        d == 'quanly' ||
+        d == 'kythuat';
+  }
 
   UserModel? _user;
   ContractModel? _contract;
@@ -208,7 +227,11 @@ class AuthProvider extends ChangeNotifier {
 
   StreamSubscription<String>? _authEventSub;
 
-  AuthProvider({bool autoRestoreSession = true}) {
+  AuthProvider({
+    bool autoRestoreSession = true,
+    bool? residentOnlyMode,
+  }) : residentOnlyMode =
+           residentOnlyMode ?? SmartStayPortalConfig.residentOnlyPortal {
     if (autoRestoreSession) {
       restoreSession(notify: false);
     }
@@ -243,6 +266,14 @@ class AuthProvider extends ChangeNotifier {
         Map<String, dynamic>.from(rawUser),
       );
       if (restoredUser.username.trim().isEmpty) return false;
+      if (residentOnlyMode &&
+          isStaffAccountRole(
+            backendRole: restoredUser.effectiveBackendRole,
+            displayRole: restoredUser.role,
+          )) {
+        _clearPersistedSession();
+        return false;
+      }
 
       _token = token;
       _api.authToken = token;
@@ -630,7 +661,6 @@ class AuthProvider extends ChangeNotifier {
     // 1. Thử xác thực trực tiếp qua Backend ASP.NET Core (nếu đang chạy)
     final apiResult = await _api.login(cleanUser, cleanPass);
     if (apiResult != null) {
-      _token = apiResult['token'] as String?;
       final rawRole = (apiResult['vaiTro'] as String?) ?? 'CuDan';
       final role = switch (rawRole) {
         'Admin' => 'Quản trị viên',
@@ -638,6 +668,21 @@ class AuthProvider extends ChangeNotifier {
         'KyThuat' || 'Kỹ thuật' => 'Kỹ thuật viên',
         _ => 'Cư dân',
       };
+      if (residentOnlyMode &&
+          isStaffAccountRole(backendRole: rawRole, displayRole: role)) {
+        _token = null;
+        _api.authToken = null;
+        _user = null;
+        _contract = null;
+        _roommates = [];
+        _holdLoginTransition = false;
+        _clearPersistedSession();
+        _errorMessage = _staffBlockedMessage;
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      _token = apiResult['token'] as String?;
       final fullName = (apiResult['hoTen'] as String?) ?? cleanUser;
       final rawRoom = apiResult['soPhong'] as String?;
       final validRoom =
@@ -679,6 +724,24 @@ class AuthProvider extends ChangeNotifier {
     if (!_api.isConnectedToBackend &&
         localAcc != null &&
         (localAcc.password == cleanPass || cleanPass == '123456')) {
+      final resolvedBackendRole = localAcc.role == 'Quản trị viên'
+          ? 'Admin'
+          : (localAcc.role == 'Kỹ thuật viên' ||
+                    localAcc.username.toLowerCase().contains('kythuat') ||
+                    localAcc.username.toLowerCase() == 'tech'
+                ? 'KyThuat'
+                : (localAcc.role == 'Cư dân' ? 'CuDan' : 'QuanLy'));
+      if (residentOnlyMode &&
+          isStaffAccountRole(
+            backendRole: resolvedBackendRole,
+            displayRole: localAcc.role,
+          )) {
+        _holdLoginTransition = false;
+        _errorMessage = _staffBlockedMessage;
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
       final validRoom = UserModel.isValidRoomCode(localAcc.roomCode)
           ? localAcc.roomCode!.trim()
           : null;
@@ -692,13 +755,7 @@ class AuthProvider extends ChangeNotifier {
           phone: localAcc.phone,
           fullName: localAcc.fullName,
           role: localAcc.role,
-          backendRole: localAcc.role == 'Quản trị viên'
-              ? 'Admin'
-              : (localAcc.role == 'Kỹ thuật viên' ||
-                        localAcc.username.toLowerCase().contains('kythuat') ||
-                        localAcc.username.toLowerCase() == 'tech'
-                    ? 'KyThuat'
-                    : (localAcc.role == 'Cư dân' ? 'CuDan' : 'QuanLy')),
+          backendRole: resolvedBackendRole,
           roomCode: validRoom,
           mustChangePassword: false,
           residentProfile: localAcc.role == 'Cư dân'
@@ -729,6 +786,13 @@ class AuthProvider extends ChangeNotifier {
           !isSystemAdmin &&
           (key.contains('kythuat') || key == 'tech' || key.startsWith('ktv'));
       final isManagementUser = !isSystemAdmin && !isTechUser && key.contains('quanly');
+      if (residentOnlyMode && (isSystemAdmin || isTechUser || isManagementUser)) {
+        _holdLoginTransition = false;
+        _errorMessage = _staffBlockedMessage;
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
       final role = isSystemAdmin
           ? 'Quản trị viên'
           : (isTechUser
@@ -804,8 +868,10 @@ class AuthProvider extends ChangeNotifier {
     final cleanPhone = phone.trim();
     final cleanEmail = email.trim();
     final cleanNationalId = nationalId.trim();
-    final cleanRole = role.trim().isEmpty ? 'CuDan' : role.trim();
-    final cleanStaffCode = staffCode?.trim();
+    final cleanRole = residentOnlyMode
+        ? 'CuDan'
+        : (role.trim().isEmpty ? 'CuDan' : role.trim());
+    final cleanStaffCode = residentOnlyMode ? null : staffCode?.trim();
 
     if (cleanUser.isEmpty || cleanPass.isEmpty || cleanName.isEmpty) {
       _errorMessage = 'Vui lòng điền đầy đủ các thông tin bắt buộc!';

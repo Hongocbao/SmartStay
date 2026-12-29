@@ -20,6 +20,19 @@ public class AccountController : Controller
         _logger = logger;
     }
 
+    /// Chế độ tách cổng mặc định: Web Admin chỉ dành cho nhân sự nội bộ (Admin, Quản lý, Kỹ thuật viên).
+    /// Đặt SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL=true để mở lại cổng Cư dân trên Web Admin bất kỳ lúc nào (không xóa source code).
+    public static bool IsStaffOnlyWebPortal =>
+        !string.Equals(
+            Environment.GetEnvironmentVariable("SMARTSTAY_ENABLE_WEB_RESIDENT_PORTAL"),
+            "true",
+            StringComparison.OrdinalIgnoreCase);
+
+    public static string ResidentPortalUrl =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RESIDENT_PORTAL_URL"))
+            ? Environment.GetEnvironmentVariable("RESIDENT_PORTAL_URL")!.Trim()
+            : "https://smartstay-client-rp4w.onrender.com";
+
     private sealed record DemoAccountInfo(int UserId, string Username, string Role, string FullName, string Email, string? RoomCode);
 
     private static DemoAccountInfo? TryGetDemoAccount(string cleanUser, string cleanPass)
@@ -45,8 +58,15 @@ public class AccountController : Controller
         if (User.Identity?.IsAuthenticated == true)
         {
             var currentRole = User.FindFirst(ClaimTypes.Role)?.Value ?? "Admin";
+            if (IsStaffOnlyWebPortal && string.Equals(currentRole, "CuDan", StringComparison.OrdinalIgnoreCase))
+            {
+                return Redirect(ResidentPortalUrl);
+            }
             return RedirectToRoleHome(currentRole);
         }
+
+        ViewBag.StaffOnlyPortal = IsStaffOnlyWebPortal;
+        ViewBag.ResidentPortalUrl = ResidentPortalUrl;
 
         var model = new LoginViewModel
         {
@@ -171,6 +191,9 @@ public class AccountController : Controller
             }
         }
 
+        ViewBag.StaffOnlyPortal = IsStaffOnlyWebPortal;
+        ViewBag.ResidentPortalUrl = ResidentPortalUrl;
+
         if (!isAuthenticated)
         {
             const string errMsg = "Tài khoản hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.";
@@ -179,6 +202,24 @@ public class AccountController : Controller
                 return Unauthorized(new { success = false, message = errMsg });
             }
             ModelState.AddModelError("", errMsg);
+            return View(model);
+        }
+
+        if (IsStaffOnlyWebPortal && string.Equals(role, "CuDan", StringComparison.OrdinalIgnoreCase))
+        {
+            const string residentErrMsg = "Tài khoản Cư dân vui lòng đăng nhập tại Ứng dụng / Cổng Cư dân SmartStay.";
+            if (isAjax)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    success = false,
+                    isResidentPortalRedirect = true,
+                    residentPortalUrl = ResidentPortalUrl,
+                    message = residentErrMsg
+                });
+            }
+            ViewBag.ResidentPortalRedirectUrl = ResidentPortalUrl;
+            ModelState.AddModelError("", residentErrMsg);
             return View(model);
         }
 
@@ -258,6 +299,11 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult CuDanLogin(string? returnUrl = null)
     {
+        if (IsStaffOnlyWebPortal)
+        {
+            return Redirect(ResidentPortalUrl);
+        }
+
         if (User.Identity?.IsAuthenticated == true)
         {
             var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
@@ -401,8 +447,12 @@ public class AccountController : Controller
     [HttpGet("/Account/CuDanRegister")]
     public IActionResult Register()
     {
+        ViewBag.StaffOnlyPortal = IsStaffOnlyWebPortal;
+        ViewBag.ResidentPortalUrl = ResidentPortalUrl;
+
         var model = new CuDanRegisterViewModel
         {
+            VaiTro = IsStaffOnlyWebPortal ? "QuanLy" : "CuDan",
             ToaNha = "Chưa đăng ký phòng",
             SoPhong = "CHUA_CO_PHONG",
             GioiTinh = "Nam",
@@ -418,6 +468,9 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(CuDanRegisterViewModel model)
     {
+        ViewBag.StaffOnlyPortal = IsStaffOnlyWebPortal;
+        ViewBag.ResidentPortalUrl = ResidentPortalUrl;
+
         if (!ModelState.IsValid)
         {
             return View("~/Views/Account/Register.cshtml", model);
@@ -439,6 +492,12 @@ public class AccountController : Controller
 
         try
         {
+            if (IsStaffOnlyWebPortal && targetRole == "CuDan")
+            {
+                ModelState.AddModelError(string.Empty, "Đăng ký tài khoản Cư dân được thực hiện trực tiếp trên Ứng dụng Cư dân SmartStay.");
+                return View("~/Views/Account/Register.cshtml", model);
+            }
+
             if (targetRole is "QuanLy" or "KyThuat")
             {
                 var expectedCode = Environment.GetEnvironmentVariable("SMARTSTAY_STAFF_CODE");
